@@ -1,5 +1,8 @@
 const Block = require("./block");
-const { verifyECDSASignature, canonicalJson } = require("./signature");
+const {
+  verifyAuthoritySignature,
+  computeTransactionHash,
+} = require("./voteAuthority");
 
 const EC = require("elliptic").ec;
 const ec = new EC("p256");
@@ -56,8 +59,12 @@ class Blockchain {
     this.rebuildVoteIndex();
   }
 
+  // Rebuild the per-election vote index AND the used-nullifier set from the
+  // chain (plus still-pending votes). Must run after every load, block add,
+  // and chain replacement, otherwise a restart forgets which nullifiers voted.
   rebuildVoteIndex() {
     this.electionVoteIndex = new Map();
+    this.usedNullifiers = new Set();
     for (const block of this.chain) {
       if (block.data && block.data.transactions) {
         for (const tx of block.data.transactions) {
@@ -66,9 +73,17 @@ class Blockchain {
               this.electionVoteIndex.set(tx.electionId, []);
             }
             this.electionVoteIndex.get(tx.electionId).push(tx);
+            if (tx.nullifier) this.usedNullifiers.add(tx.nullifier);
           }
         }
       }
+    }
+    // Drop pending votes that are already on the chain; keep the rest reserved
+    this.pendingTransactions = this.pendingTransactions.filter(
+      (tx) => tx.type !== "VOTE" || !this.usedNullifiers.has(tx.nullifier),
+    );
+    for (const tx of this.pendingTransactions) {
+      if (tx.type === "VOTE" && tx.nullifier) this.usedNullifiers.add(tx.nullifier);
     }
   }
 
@@ -190,46 +205,55 @@ class Blockchain {
     return this.getLatestBlock().index + 1;
   }
 
-  // For voting system - add a vote transaction
-  addVoteTransaction(vote) {
-    // Validate vote transaction
+  // Structural + cryptographic checks for one ledger vote transaction.
+  // Returns an error string, or null when the transaction is valid.
+  static checkVoteTx(tx) {
+    if (!tx || tx.type !== "VOTE") return "not a vote transaction";
     if (
-      !vote.voterId ||
-      !vote.electionId ||
-      !vote.encryptedBallot ||
-      !vote.nullifier
+      typeof tx.electionId !== "string" ||
+      typeof tx.encryptedBallot !== "string" ||
+      typeof tx.nullifier !== "string" ||
+      !/^[0-9a-f]{64}$/.test(tx.nullifier) ||
+      !Number.isSafeInteger(tx.timestamp)
     ) {
-      throw new Error(
-        "Vote must include voterId, electionId, encryptedBallot, and nullifier",
-      );
+      return "vote must include electionId, encryptedBallot, nullifier (64 hex) and timestamp";
+    }
+    if (tx.transactionHash !== computeTransactionHash(tx)) {
+      return "transaction hash does not match vote contents";
+    }
+    if (!verifyAuthoritySignature(tx)) {
+      return "missing or invalid vote-authority signature";
+    }
+    return null;
+  }
+
+  // For voting system - add a vote transaction.
+  // Votes carry no voter identity: authorisation comes from the backend's
+  // vote-authority signature, uniqueness from the nullifier.
+  addVoteTransaction(vote) {
+    const tx = {
+      type: "VOTE",
+      electionId: String(vote.electionId),
+      encryptedBallot: vote.encryptedBallot,
+      nullifier: vote.nullifier,
+      timestamp: vote.timestamp,
+      authoritySignature: vote.authoritySignature,
+    };
+    tx.transactionHash = computeTransactionHash(tx);
+
+    const problem = Blockchain.checkVoteTx(tx);
+    if (problem) {
+      throw new Error(`Cannot add invalid vote to chain: ${problem}`);
     }
 
-    if (this.usedNullifiers.has(vote.nullifier)) {
+    if (this.usedNullifiers.has(tx.nullifier)) {
       throw new Error("Vote nullifier has already been used");
     }
 
-    // Verify vote signature
-    if (!this.verifyVoteSignature(vote)) {
-      throw new Error("Cannot add invalid vote to chain");
-    }
-
-    this.usedNullifiers.add(vote.nullifier);
-
-    const tx = {
-      type: "VOTE",
-      electionId: vote.electionId,
-      encryptedBallot: vote.encryptedBallot,
-      nullifier: vote.nullifier,
-      transactionHash: vote.transactionHash || "",
-      timestamp: vote.timestamp || Date.now(),
-      signature: vote.signature,
-      publicKey: vote.publicKey || "",
-      voterId: vote.voterId || null,
-    };
-
+    this.usedNullifiers.add(tx.nullifier);
     this.pendingTransactions.push(tx);
 
-    return this.getLatestBlock().index + 1;
+    return { blockIndex: this.getLatestBlock().index + 1, transaction: tx };
   }
 
   isNullifierUsed(nullifier) {
@@ -253,35 +277,6 @@ class Blockchain {
         )
         .digest();
       return key.verify(hash, Buffer.from(transaction.signature, "hex"));
-    } catch (e) {
-      return false;
-    }
-  }
-
-  verifyVoteSignature(vote) {
-    if (!vote.signature || !vote.publicKey) {
-      return false;
-    }
-    try {
-      const canonicalData = JSON.stringify(
-        {
-          encryptedBallot: vote.encryptedBallot,
-          nullifier: vote.nullifier,
-          electionId: vote.electionId,
-          timestamp: vote.timestamp,
-        },
-        Object.keys({
-          encryptedBallot: vote.encryptedBallot,
-          nullifier: vote.nullifier,
-          electionId: vote.electionId,
-          timestamp: vote.timestamp,
-        }).sort(),
-      );
-      return verifyECDSASignature(
-        vote.publicKey,
-        vote.signature,
-        canonicalData,
-      );
     } catch (e) {
       return false;
     }

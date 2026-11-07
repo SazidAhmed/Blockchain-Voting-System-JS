@@ -128,6 +128,7 @@ services:
       NODE_ENV: ${TEST_NODE_ENV:-development}
       PEERS: http://voting-test-blockchain-2:${TEST_BLOCKCHAIN_NODE2_PORT:-3011},http://voting-test-blockchain-3:${TEST_BLOCKCHAIN_NODE3_PORT:-3012},http://voting-test-blockchain-4:${TEST_BLOCKCHAIN_NODE4_PORT:-3013}
       BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
+      VOTE_AUTHORITY_PUBLIC_KEY: ${TEST_VOTE_AUTHORITY_PUBLIC_KEY:-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBKj1ZvWmBKxZVkth1mhSKGPsA43U3dz7vpDJSFLOpcBDOREDmGt6xGcfEN0rOhdvJ1tHB9jNPARctHX4HT0QiQ==}
       CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
     ports:
       - "127.0.0.1:${TEST_BLOCKCHAIN_NODE1_PORT:-3010}:${TEST_BLOCKCHAIN_NODE1_PORT:-3010}"
@@ -180,6 +181,7 @@ services:
       NODE_ENV: ${TEST_NODE_ENV:-development}
       PEERS: http://voting-test-blockchain:${TEST_BLOCKCHAIN_NODE1_PORT:-3010},http://voting-test-blockchain-3:${TEST_BLOCKCHAIN_NODE3_PORT:-3012},http://voting-test-blockchain-4:${TEST_BLOCKCHAIN_NODE4_PORT:-3013}
       BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
+      VOTE_AUTHORITY_PUBLIC_KEY: ${TEST_VOTE_AUTHORITY_PUBLIC_KEY:-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBKj1ZvWmBKxZVkth1mhSKGPsA43U3dz7vpDJSFLOpcBDOREDmGt6xGcfEN0rOhdvJ1tHB9jNPARctHX4HT0QiQ==}
       CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
     volumes:
       - blockchain_test_data_2:/app/data
@@ -235,6 +237,7 @@ services:
       NODE_ENV: ${TEST_NODE_ENV:-development}
       PEERS: http://voting-test-blockchain:${TEST_BLOCKCHAIN_NODE1_PORT:-3010},http://voting-test-blockchain-2:${TEST_BLOCKCHAIN_NODE2_PORT:-3011},http://voting-test-blockchain-4:${TEST_BLOCKCHAIN_NODE4_PORT:-3013}
       BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
+      VOTE_AUTHORITY_PUBLIC_KEY: ${TEST_VOTE_AUTHORITY_PUBLIC_KEY:-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBKj1ZvWmBKxZVkth1mhSKGPsA43U3dz7vpDJSFLOpcBDOREDmGt6xGcfEN0rOhdvJ1tHB9jNPARctHX4HT0QiQ==}
       CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
     volumes:
       - blockchain_test_data_3:/app/data
@@ -290,6 +293,7 @@ services:
       NODE_ENV: ${TEST_NODE_ENV:-development}
       PEERS: http://voting-test-blockchain:${TEST_BLOCKCHAIN_NODE1_PORT:-3010},http://voting-test-blockchain-2:${TEST_BLOCKCHAIN_NODE2_PORT:-3011},http://voting-test-blockchain-3:${TEST_BLOCKCHAIN_NODE3_PORT:-3012}
       BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
+      VOTE_AUTHORITY_PUBLIC_KEY: ${TEST_VOTE_AUTHORITY_PUBLIC_KEY:-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBKj1ZvWmBKxZVkth1mhSKGPsA43U3dz7vpDJSFLOpcBDOREDmGt6xGcfEN0rOhdvJ1tHB9jNPARctHX4HT0QiQ==}
       CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
     volumes:
       - blockchain_test_data_4:/app/data
@@ -349,6 +353,8 @@ services:
       DB_NAME: ${TEST_MYSQL_DATABASE:-voting_test_db}
       JWT_SECRET: ${TEST_JWT_SECRET:-test-jwt-secret-for-integration-tests}
       NULLIFIER_SECRET: ${TEST_NULLIFIER_SECRET:-test-nullifier-secret-for-integration-tests}
+      # Test-only vote-authority keypair (never use outside the isolated test stack)
+      VOTE_AUTHORITY_PRIVATE_KEY: ${TEST_VOTE_AUTHORITY_PRIVATE_KEY:-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg+e2VuXrvYQpBm5SvGn7DHGPaf4/CVAUqm16TDM/B9lGhRANCAAQEqPVm9aYErFlWS2HWaFIoY+wDjdTd3Pu+kMlIUs6lwEM5EQOYa3rEZx8Q3Ss6F28nW0cH2M08BFy0dfgdPRCJ}
       BLOCKCHAIN_NODE_URL: http://voting-test-blockchain:${TEST_BLOCKCHAIN_NODE1_PORT:-3010}
       BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
       INSTITUTION_API_KEY: ${TEST_INSTITUTION_API_KEY:-test-institution-key}

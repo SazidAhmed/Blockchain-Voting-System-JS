@@ -72,6 +72,20 @@ csrf_token() {
   awk '$6 == "csrf-token" {print $7}' "$1" 2>/dev/null | tail -1
 }
 
+# Build a signed vote package for the logged-in voter.
+# Usage: build_vote_package <cookie-jar> <electionId> <candidateId> <electionPublicKey> <institutionId>
+# Fetches the server-issued nullifier first. If the server refuses (e.g. admin
+# accounts get 403), a random well-formed nullifier is used so negative tests
+# still send a structurally valid package.
+build_vote_package() {
+  local jar="$1" eid="$2" cid="$3" epk="$4" iid="$5" nullifier
+  nullifier=$(curl -s -b "$jar" "$BACKEND_URL/elections/$eid/nullifier" | "$JQ_CMD" -r '.nullifier // empty' 2>/dev/null)
+  if [ -z "$nullifier" ]; then
+    nullifier=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+  fi
+  node "$VOTE_PACKAGE_HELPER" "$eid" "$cid" "$epk" "$nullifier" "$iid"
+}
+
 # Helper assert
 check() {
   local num="$1" desc="$2"

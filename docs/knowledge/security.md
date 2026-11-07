@@ -85,7 +85,7 @@ Role checks happen at the middleware level — before route handler code execute
 Double voting is the most critical threat to election integrity. The nullifier system prevents it:
 
 ```text
-voter registers → client generates nullifier → SHA-256(privateKey + "||" + electionId)
+voter asks to vote → backend derives nullifier → HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)
                                        ↓
                                backend stores nullifier hash
                                        ↓
@@ -94,7 +94,7 @@ voter registers → client generates nullifier → SHA-256(privateKey + "||" + e
 
 Properties:
 
-- **Client-supplied (C-05):** Nullifiers are generated client-side only. Server never derives nullifiers from user credentials, preventing nullifier collision attacks.
+- **Server-derived:** The backend issues the nullifier and rejects any other value, so a voter cannot mint a second one. Concurrent submissions are serialised by a row lock and the `UNIQUE` nullifier constraint.
 - **Deterministic**: Same voter + election always produces same nullifier
 - **Unique**: Different secret keys → different nullifiers
 - **Irreversible**: Cannot extract voter identity from nullifier

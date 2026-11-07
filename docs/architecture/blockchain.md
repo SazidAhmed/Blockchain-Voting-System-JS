@@ -40,7 +40,9 @@ Each vote is stored as a pending transaction. When a block is mined, pending tra
 
 Nullifiers enforce single-vote-per-election. `Blockchain.isNullifierUsed()` in `src/core/blockchain.js:174` scans all blocks and pending transactions. A matching nullifier rejects the vote.
 
-**Client-supplied nullifiers (C-05):** Nullifiers are generated client-side only using `SHA-256(privateKey + "||" + electionId)`. The server never derives nullifiers from user credentials, preventing nullifier collision attacks from ambiguous string concatenation.
+**Server-derived nullifiers:** Nullifiers are `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`, issued by the backend; client-chosen values are rejected. The node rebuilds its used-nullifier set from the chain on load, block add and chain replacement, so a restart does not forget which nullifiers voted.
+
+**Vote-authority signatures:** Vote transactions carry no voter identity. Each is signed by the backend's `VOTE_AUTHORITY_PRIVATE_KEY`; nodes verify it with `VOTE_AUTHORITY_PUBLIC_KEY` and reject unsigned or mis-signed votes. See [vote-integrity.md](./vote-integrity.md).
 
 **TOCTOU protection (H-06):** A UNIQUE constraint on `votes_meta.nullifier_hash` plus transaction isolation with `ER_DUP_ENTRY` handling prevents race conditions during concurrent vote submissions.
 

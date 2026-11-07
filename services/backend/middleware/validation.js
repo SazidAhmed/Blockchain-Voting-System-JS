@@ -100,36 +100,34 @@ const validateVote = [
   // DO NOT convert to int - keep as string for signature verification
 
   body("encryptedBallot")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Encrypted ballot is required")
+    .trim()
     .isLength({ min: 10, max: 10000 })
     .withMessage("Invalid encrypted ballot length"),
 
   body("nullifier")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Nullifier is required")
+    .trim()
     .isHexadecimal()
     .withMessage("Nullifier must be hexadecimal")
     .isLength({ min: 64, max: 64 })
     .withMessage("Nullifier must be 64 characters (SHA-256)"),
 
   body("signature")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Signature is required")
+    .trim()
+    .isBase64()
+    .withMessage("Signature must be base64 encoded")
     .isLength({ min: 64, max: 512 })
     .withMessage("Invalid signature length"),
 
   body("publicKey")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Public key is required")
+    .trim()
     .isBase64()
     .withMessage("Public key must be base64 encoded")
     .isLength({ min: 64, max: 1024 })
@@ -142,7 +140,6 @@ const validateVote = [
     .withMessage("Election ID must be a string"),
 
   body("timestamp")
-    .optional()
     .isInt({ min: 1000000000000 })
     .withMessage("Invalid timestamp"),
   // Keep timestamp as-is for signature verification

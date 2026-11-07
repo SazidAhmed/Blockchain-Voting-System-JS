@@ -48,14 +48,15 @@ Every port is configurable via `.env`. Defaults shown below:
 
 | Variable               | Default                                                | Description                                            |
 | ---------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key                                        |
-| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | Nullifier derivation key (required, separate from JWT) |
+| `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key (placeholder rejected at startup)      |
+| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers (required, separate from JWT; placeholder rejected) |
 | `FRONTEND_URL`         | `http://localhost:5173`                                | Frontend URL for blockchain-node CORS                  |
 | `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL for CORS                               |
 | `INSTITUTION_API_URL`  | `http://institution-api:4000`                          | Institution API host                                   |
 | `BACKEND_URL`          | `http://backend:3000`                                  | Internal backend URL                                   |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated CORS origins for backend               |
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
+| `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 
 ### MySQL
 
@@ -91,6 +92,7 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | --------------------- | ----------------------------- | -------------------------------------------- |
 | `BLOCKCHAIN_NODE_URL` | `http://blockchain-node:3001` | Internal node URL                            |
 | `BLOCKCHAIN_API_KEY`  | _(required)_                  | API key for node access (`x-api-key` header) |
+| `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
 | `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |

@@ -584,15 +584,23 @@ class CryptoService {
    * @param {string} electionId - Election identifier
    * @param {Object} voterKeys - Voter's keypairs
    * @param {CryptoKey|string} electionPublicKey - Election's public encryption key
+   * @param {string} serverNullifier - Nullifier issued by the backend for this voter/election
    * @returns {Promise<Object>} Complete vote package
    */
-  async createVotePackage(voteData, electionId, voterKeys, electionPublicKey) {
+  async createVotePackage(
+    voteData,
+    electionId,
+    voterKeys,
+    electionPublicKey,
+    serverNullifier,
+  ) {
     try {
-      // 1. Generate nullifier
-      const nullifier = await this.generateNullifier(
-        voterKeys.signing.privateKey,
-        electionId,
-      );
+      // 1. Nullifier is derived by the server (GET /elections/:id/nullifier);
+      //    the backend rejects any other value
+      if (!/^[0-9a-f]{64}$/.test(serverNullifier || "")) {
+        throw new Error("Missing or invalid nullifier from server");
+      }
+      const nullifier = serverNullifier;
 
       // 2. Create ballot data
       const ballot = {

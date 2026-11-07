@@ -173,7 +173,7 @@ SHA-256 serves several critical roles:
 #### Nullifiers (Double-Vote Prevention)
 
 ```text
-nullifier = SHA-256(privateKey || "||" || electionId)
+nullifier = HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)   // derived by the backend
 ```
 
 The nullifier is a unique, deterministic identifier for each voter-election pair. Because the private key is included, no two voters produce the same nullifier for the same election. The system checks nullifier uniqueness before accepting a vote.
@@ -306,7 +306,7 @@ services/backend/utils/tallyEncryption.js
 Nullifiers are the system's primary defense against double voting. A nullifier is:
 
 ```text
-nullifier = SHA-256(privateKey || "||" || electionId)
+nullifier = HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)   // derived by the backend
 ```
 
 Key properties:

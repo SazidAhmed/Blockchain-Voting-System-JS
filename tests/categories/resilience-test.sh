@@ -36,7 +36,7 @@ check "r1" "Node 3010 after restart: HTTP $R1" [ "$R1" = "200" ]
 
 # R2: Vote after node restart
 echo -e "\n${BLUE}[R2] Vote after restart${NC}"
-PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00004)
 R2=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$PKG")
 R2_TX=$(echo "$R2" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
 check "r2" "Vote post-restart: ${R2_TX:0:20}..." [ -n "$R2_TX" ]

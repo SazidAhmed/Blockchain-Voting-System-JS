@@ -23,7 +23,8 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 
 - **ECDSA P-256 signatures**: Every vote signed client-side via Web Crypto API. Backend verifies signature before acceptance.
 - **RSA-OAEP 2048-bit encryption**: Ballot encrypted with election public key. Only authorized tally decrypts.
-- **SHA-256 nullifiers**: Client-side hash of `privateKey || "||" || electionId` prevents double-vote. Nullifier checked for uniqueness on submission.
+- **Server-derived nullifiers**: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`; the backend rejects any other value, and a row lock plus `UNIQUE(nullifier_hash)` stop concurrent double votes.
+- **Vote-authority signatures**: nodes accept only vote transactions signed by the backend authority key; the ledger holds no voter identity.
 - **Transaction hashes**: SHA-256 of `{electionId, nullifier, encryptedBallot, timestamp}` — tamper-evident chain.
 
 ### Application Security

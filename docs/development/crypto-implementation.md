@@ -27,7 +27,7 @@ Keys generated during user registration via `generateUserKeypairs()`.
 
 ### Nullifier Generation
 
-Client-side SHA-256: `SHA-256(privateKey + "||" + electionId)`. Deterministic per voter+election pair. Prevents double-voting without revealing voter identity. Server never derives nullifiers; they are client-supplied and verified for uniqueness.
+Server-derived HMAC: `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:" + electionId + ":" + userId)`, fetched by the client from `GET /api/elections/:id/nullifier`. Deterministic per voter+election pair; the backend rejects any other value. See `docs/architecture/vote-integrity.md`.
 
 ### Key Storage
 
@@ -80,7 +80,7 @@ Registration
   → store private keys in IndexedDB
 
 Voting
-  → generateNullifier(privateKey, electionId)  (SHA-256, client-side)
+  → GET /api/elections/:id/nullifier  (server-derived HMAC)
   → encryptBallot(ballot, electionPublicKey)  (RSA-OAEP)
   → signData(votePackage, privateKey)  (ECDSA P-256)
   → submit { encryptedBallot, nullifier, electionId, timestamp, signature, publicKey }

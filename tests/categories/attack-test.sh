@@ -28,7 +28,7 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # A1: Tampered ballot (bad signature)
 echo -e "\n${BLUE}[A1] Tampered ballot${NC}"
-PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00003)
 BAD_PKG=$(echo "$PKG" | "$JQ_CMD" '.signature = "'"$(printf 'AA%.0s' $(seq 1 48))"'"')
 A1=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$BAD_PKG")
 A1_MSG=$(echo "$A1" | "$JQ_CMD" -r '.message // ""' | tr '[:upper:]' '[:lower:]')
@@ -67,7 +67,7 @@ check "a6" "Bad JWT: HTTP $A6" [ "$A6" = "401" -o "$A6" = "403" ]
 
 # A7: Large payload
 echo -e "\n${BLUE}[A7] Large payload${NC}"
-PKG2=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+PKG2=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00003)
 LARGE_PKG=$(echo "$PKG2" | "$JQ_CMD" ".signature = \"$(printf 'A%.0s' $(seq 1 50000))\"")
 A7=$(curl -s -o /dev/null -w "%{http_code}" -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" \
   -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$LARGE_PKG")
@@ -75,7 +75,7 @@ check "a7" "Large payload handled: HTTP $A7" [ "$A7" != "500" ]
 
 # A8: Invalid election ID
 echo -e "\n${BLUE}[A8] Invalid election ID${NC}"
-PKG3=$(node "$VOTE_PACKAGE_HELPER" "999999" "$CID" "$PUBKEY")
+PKG3=$(build_vote_package "$VOTER_COOKIE" "999999" "$CID" "$PUBKEY" STU00003)
 A8=$(curl -s -o /dev/null -w "%{http_code}" -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/999999/vote" \
   -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$PKG3")
 check "a8" "Bad election ID: HTTP $A8" [ "$A8" = "404" -o "$A8" = "400" ]

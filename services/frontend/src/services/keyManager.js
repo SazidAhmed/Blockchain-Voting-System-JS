@@ -252,7 +252,7 @@ class KeyManager {
    * @param {string} electionPublicKey - Election's encryption public key
    * @returns {Promise<Object>} Vote package ready for submission
    */
-  async generateVote(voteData, electionId, electionPublicKey) {
+  async generateVote(voteData, electionId, electionPublicKey, serverNullifier) {
     try {
       if (!this.currentKeys) {
         throw new Error("No keys loaded. Please login first.");
@@ -265,6 +265,7 @@ class KeyManager {
         electionId,
         this.currentKeys,
         electionPublicKey,
+        serverNullifier,
       );
 
       console.log("Vote package created successfully");

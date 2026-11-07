@@ -34,10 +34,9 @@ check "s1" "No-auth vote: HTTP $S1" [ "$S1" = "401" -o "$S1" = "403" ]
 
 # S2: Wrong role vote (admin tries to vote)
 echo -e "\n${BLUE}[S2] Admin vote attempt${NC}"
-PKG_ADMIN=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
-S2=$(curl -s -b "$ADMIN_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $ADMIN_CSRF" -d "$PKG_ADMIN")
-S2_MSG=$(echo "$S2" | "$JQ_CMD" -r '.message // ""')
-check "s2" "Admin vote: ${S2_MSG:0:40}" [ -n "$S2_MSG" ]
+PKG_ADMIN=$(build_vote_package "$ADMIN_COOKIE" "$EID" "$CID" "$PUBKEY" "$SEED_ADMIN_ID")
+S2_CODE=$(curl -s -o /dev/null -w "%{http_code}" -b "$ADMIN_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $ADMIN_CSRF" -d "$PKG_ADMIN")
+check "s2" "Admin vote refused: HTTP $S2_CODE" [ "$S2_CODE" = "403" ]
 
 # S3: XSS in login
 echo -e "\n${BLUE}[S3] XSS attempt${NC}"
@@ -48,7 +47,7 @@ check "s3" "XSS reflected" [ -z "$S3_USER" ]
 
 # S5: Nullifier uniqueness (BEFORE rate limit test)
 echo -e "\n${BLUE}[S5] Nullifier uniqueness${NC}"
-PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" TEACH0001)
 S5=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$PKG")
 S5_TX=$(echo "$S5" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
 S5_MSG=$(echo "$S5" | "$JQ_CMD" -r '.message // ""' | tr '[:upper:]' '[:lower:]')

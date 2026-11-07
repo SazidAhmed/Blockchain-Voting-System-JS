@@ -206,10 +206,10 @@ class SecurityMonitor extends EventEmitter {
 
     // Check required fields
     if (
-      !vote.voterId ||
       !vote.electionId ||
       !vote.encryptedBallot ||
-      !vote.nullifier
+      !vote.nullifier ||
+      !vote.authoritySignature
     ) {
       anomalies.push({
         type: "INCOMPLETE_VOTE",
@@ -221,23 +221,14 @@ class SecurityMonitor extends EventEmitter {
     }
 
     // Check timestamp
-    if (!vote.timestamp || vote.timestamp > Date.now() + 30000) {
+    // Same 2-minute clock-skew allowance as the backend
+    if (!vote.timestamp || vote.timestamp > Date.now() + 120000) {
       anomalies.push({
         type: "INVALID_VOTE_TIMESTAMP",
         severity: "medium",
         message: "Vote has invalid or future timestamp",
       });
       this.trackPeerBehavior(fromPeerId, "INVALID_VOTE_TIMESTAMP", "medium");
-    }
-
-    // Check voter ID format
-    if (typeof vote.voterId !== "string" || vote.voterId.length === 0) {
-      anomalies.push({
-        type: "INVALID_VOTER_ID",
-        severity: "medium",
-        message: "Invalid voter ID format",
-      });
-      this.trackPeerBehavior(fromPeerId, "INVALID_VOTER_ID", "medium");
     }
 
     return anomalies;

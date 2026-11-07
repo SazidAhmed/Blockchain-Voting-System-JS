@@ -1,5 +1,4 @@
 const express = require("express");
-const crypto = require("crypto");
 const { apiKeyAuth } = require("../../middleware/auth");
 const { voteLimiter } = require("../../middleware/rateLimiter");
 
@@ -13,6 +12,8 @@ module.exports = function createVotesRoutes(
   const router = express.Router();
   const nodeId = process.env.NODE_ID || "node1";
 
+  // Accepts only vote-authority-signed transactions from the backend.
+  // No voter identity (user ID, voter public key, voter signature) is stored.
   router.post("/vote", apiKeyAuth, voteLimiter, (req, res) => {
     const vote = req.body || {};
 
@@ -20,44 +21,28 @@ module.exports = function createVotesRoutes(
       typeof vote.electionId !== "string" ||
       typeof vote.nullifier !== "string" ||
       typeof vote.encryptedBallot !== "string" ||
-      typeof vote.signature !== "string" ||
-      typeof vote.publicKey !== "string"
+      typeof vote.authoritySignature !== "string" ||
+      !Number.isSafeInteger(vote.timestamp)
     ) {
       return res.status(400).json({
         message:
-          "Missing or invalid vote fields (electionId, nullifier, encryptedBallot, signature, publicKey)",
+          "Missing or invalid vote fields (electionId, nullifier, encryptedBallot, timestamp, authoritySignature)",
       });
     }
 
     try {
-      const voteTimestamp = vote.timestamp || Date.now();
-      const txData = JSON.stringify({
-        electionId: vote.electionId,
-        nullifier: vote.nullifier,
-        encryptedBallot: vote.encryptedBallot,
-        timestamp: voteTimestamp,
-      });
-      const transactionHash = crypto
-        .createHash("sha256")
-        .update(txData, "utf8")
-        .digest("hex");
-
-      vote.transactionHash = transactionHash;
-      vote.timestamp = voteTimestamp;
-
-      const index = blockchain.addVoteTransaction(vote);
+      const { blockIndex, transaction } = blockchain.addVoteTransaction(vote);
       nodeMonitor.recordVoteProcessed();
       metrics.recordVoteProcessed();
 
-      peerManager.broadcastVote(vote);
+      peerManager.broadcastVote(transaction);
 
       res.json({
-        message: `Vote will be added to Block ${index}`,
+        message: `Vote will be added to Block ${blockIndex}`,
         receipt: {
-          transactionHash: transactionHash,
-          nullifier: vote.nullifier,
-          timestamp: voteTimestamp,
-          blockIndex: index,
+          transactionHash: transaction.transactionHash,
+          timestamp: transaction.timestamp,
+          blockIndex,
         },
       });
     } catch (error) {

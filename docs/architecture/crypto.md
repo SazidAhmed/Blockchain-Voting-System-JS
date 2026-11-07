@@ -26,12 +26,12 @@ ECDSA uses P-256 (secp256r1) curve. RSA-OAEP uses SHA-256 as hash function with 
 
 `CryptoService.createVotePackage()` in `services/frontend/src/services/crypto.js:435`:
 
-1. Generate nullifier (SHA-256 of `privateKey || "||" || electionId`)
+1. Fetch the voter's nullifier from `GET /api/elections/:id/nullifier` (server-derived HMAC, see [vote-integrity.md](./vote-integrity.md))
 2. Create ballot `{candidateId, timestamp, electionId}`
 3. Encrypt ballot with election's RSA public key via RSA-OAEP
 4. Build vote package `{encryptedBallot, nullifier, electionId, timestamp}`
 5. Sign package with ECDSA private key
-6. Submit to backend `{votePackage, signature, publicKey}`
+6. Submit to backend `{votePackage, signature, publicKey}`. The backend requires `publicKey` to be the account's registered key, re-signs the ledger transaction with the vote-authority key, and stores no voter signature or public key with the ballot
 
 ### Backend Verification
 
@@ -59,15 +59,15 @@ Keypairs are never regenerated. If the LevelDB volume is destroyed, a new identi
 
 Nullifiers prevent double-voting without revealing voter identity.
 
-**Generation** (`crypto.js:364-387`):
+**Generation** (`services/backend/utils/nullifier.js`):
 
-Client-side nullifier derivation using SHA-256:
+Server-side derivation, returned to the voter by `GET /api/elections/:id/nullifier`:
 
 ```javascript
-SHA-256(privateKey + "||" + electionId)
+HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:" + electionId + ":" + userId)
 ```
 
-Deterministic per voter+election — same voter always produces the same nullifier for a given election. Different elections produce different nullifiers. The hash is one-way: given a nullifier, no one can determine the voter.
+Deterministic per voter+election, so a voter cannot obtain a second nullifier. Without `NULLIFIER_SECRET` a nullifier cannot be linked to a user. The backend rejects any vote whose nullifier differs from the derived value. See [vote-integrity.md](./vote-integrity.md).
 
 Server rejects duplicate nullifiers at both chain level (`Blockchain.isNullifierUsed()`) and vote submission via database unique constraint on `nullifier_hash`.
 

@@ -198,7 +198,7 @@ Random value added to password before hashing. Prevents rainbow table attacks (p
 ## Nullifiers
 
 **Nullifier**
-Unique per-voter-per-election identifier derived client-side: `SHA-256(privateKey + "||" + electionId)`. Prevents double-voting. Deterministic: same voter + same election = same nullifier. Different elections produce different nullifiers. Irreversible: cannot recover private key from nullifier.
+Unique per-voter-per-election identifier derived by the backend: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. Prevents double-voting. Deterministic: same voter + same election = same nullifier. Different elections produce different nullifiers. Irreversible: cannot recover private key from nullifier.
 
 **Double-Vote Prevention**
 Core election integrity mechanism. Backend checks nullifier uniqueness (via UNIQUE constraint on `nullifier_hash`) before accepting any vote. If nullifier already exists in `votes_meta`, vote rejected with 400. Nullifiers are client-supplied — server never derives them.

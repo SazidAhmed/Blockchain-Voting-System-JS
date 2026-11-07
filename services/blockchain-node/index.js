@@ -33,6 +33,12 @@ const createMetricsRoutes = require("./src/routes/metrics");
     );
     process.exit(1);
   }
+  try {
+    require("./src/core/voteAuthority").assertConfigured();
+  } catch (err) {
+    console.error(`FATAL: ${err.message} (base64 SPKI DER, P-256)`);
+    process.exit(1);
+  }
 }
 
 const nodeId = process.env.NODE_ID || "node1";
@@ -278,10 +284,10 @@ async function handleMessage(senderId, message) {
         break;
       }
       try {
-        blockchain.addVoteTransaction(message.data);
+        const { transaction } = blockchain.addVoteTransaction(message.data);
         nodeMonitor.recordVoteProcessed();
         metrics.recordVoteProcessed();
-        peerManager.broadcastVote(message.data);
+        peerManager.broadcastVote(transaction);
       } catch (error) {
         console.error("Error adding vote:", error.message);
       }
@@ -509,7 +515,10 @@ app.post("/validators/register", apiKeyAuth, (req, res) => {
 
 app.get("/elections/:electionId/results", (req, res) => {
   const electionId = req.params.electionId;
-  const votes = blockchain.getElectionVotes(electionId);
+  // Strip any identity fields that legacy (pre-authority) transactions carried
+  const votes = blockchain
+    .getElectionVotes(electionId)
+    .map(({ voterId, publicKey, signature, ...safe }) => safe);
 
   res.json({
     electionId: electionId,

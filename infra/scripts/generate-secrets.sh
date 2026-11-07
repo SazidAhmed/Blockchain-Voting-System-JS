@@ -80,6 +80,54 @@ sync_value() {
   fi
 }
 
+# Vote-authority EC P-256 keypair as single-line base64 DER.
+# Prints "<pkcs8-private-b64> <spki-public-b64>".
+gen_authority_keypair() {
+  if command -v openssl &>/dev/null; then
+    local priv pub
+    priv=$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null |
+      openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n')
+    pub=$(derive_authority_public "$priv")
+    printf '%s %s' "$priv" "$pub"
+  elif command -v node &>/dev/null; then
+    node -e "const c=require('crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'P-256',publicKeyEncoding:{type:'spki',format:'der'},privateKeyEncoding:{type:'pkcs8',format:'der'}});process.stdout.write(k.privateKey.toString('base64')+' '+k.publicKey.toString('base64'))"
+  else
+    echo "Error: openssl or node is required to generate the vote-authority key" >&2
+    exit 1
+  fi
+}
+
+# Public key (base64 SPKI DER) for a base64 PKCS#8 DER private key
+derive_authority_public() {
+  local priv="$1"
+  if command -v openssl &>/dev/null; then
+    printf '%s' "$priv" | openssl base64 -d -A |
+      openssl pkey -inform DER -pubout -outform DER | base64 | tr -d '\n'
+  else
+    node -e "const c=require('crypto');process.stdout.write(c.createPublicKey(c.createPrivateKey({key:Buffer.from(process.argv[1],'base64'),format:'der',type:'pkcs8'})).export({type:'spki',format:'der'}).toString('base64'))" "$priv"
+  fi
+}
+
+ensure_authority_keypair() {
+  if needs_value "VOTE_AUTHORITY_PRIVATE_KEY"; then
+    local pair
+    pair=$(gen_authority_keypair)
+    set_value "VOTE_AUTHORITY_PRIVATE_KEY" "${pair%% *}"
+    set_value "VOTE_AUTHORITY_PUBLIC_KEY" "${pair##* }"
+    echo "  generated VOTE_AUTHORITY_PRIVATE_KEY / VOTE_AUTHORITY_PUBLIC_KEY (P-256)"
+    changed=1
+    return
+  fi
+  # Keep the public key consistent with the (existing) private key
+  local pub
+  pub=$(derive_authority_public "$(get_value VOTE_AUTHORITY_PRIVATE_KEY)")
+  if [ -n "$pub" ] && [ "$(get_value VOTE_AUTHORITY_PUBLIC_KEY)" != "$pub" ]; then
+    set_value "VOTE_AUTHORITY_PUBLIC_KEY" "$pub"
+    echo "  derived VOTE_AUTHORITY_PUBLIC_KEY from the private key"
+    changed=1
+  fi
+}
+
 # ── Main ─────────────────────────────────────────────────────────────
 if [ ! -f "$ENV_FILE" ]; then
   if [ -f "$ENV_EXAMPLE" ]; then
@@ -99,6 +147,7 @@ ensure_secret "NULLIFIER_SECRET" "nullifier HMAC key" 32 || true
 ensure_secret "BLOCKCHAIN_API_KEY" "blockchain node API key (server-only)" 32 || true
 ensure_secret "INSTITUTION_API_KEY" "institution API key (server-only)" 32 || true
 ensure_secret "GRAFANA_ADMIN_PASSWORD" "Grafana admin password" 16 || true
+ensure_authority_keypair
 
 if ensure_secret "MYSQL_PASSWORD" "MySQL application user password" 24; then db_changed=1; fi
 if ensure_secret "MYSQL_ROOT_PASSWORD" "MySQL root password" 24; then db_changed=1; fi

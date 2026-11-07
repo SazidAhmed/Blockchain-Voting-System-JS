@@ -36,7 +36,7 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # Cast vote (client-side encrypted package)
 echo -e "\n${BLUE}→ Cast vote${NC}"
-VOTE_PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+VOTE_PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00002)
 VOTE=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$VOTE_PKG")
 TXHASH=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
 check "tx" "Transaction hash" [ -n "$TXHASH" ]

@@ -32,6 +32,24 @@ function collectEnvProblems(env = process.env) {
     problems.push("JWT_SECRET and NULLIFIER_SECRET must be different");
   }
 
+  const authorityKey = env.VOTE_AUTHORITY_PRIVATE_KEY || "";
+  if (!authorityKey || isPlaceholder(authorityKey)) {
+    problems.push("VOTE_AUTHORITY_PRIVATE_KEY is required (base64 PKCS#8 P-256)");
+  } else {
+    try {
+      const k = require("crypto").createPrivateKey({
+        key: Buffer.from(authorityKey, "base64"),
+        format: "der",
+        type: "pkcs8",
+      });
+      if (k.asymmetricKeyType !== "ec" || k.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+        problems.push("VOTE_AUTHORITY_PRIVATE_KEY must be an EC P-256 key");
+      }
+    } catch {
+      problems.push("VOTE_AUTHORITY_PRIVATE_KEY is not a valid base64 PKCS#8 DER key");
+    }
+  }
+
   return problems;
 }
 

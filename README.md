@@ -43,7 +43,7 @@ A secure, privacy-preserving blockchain-based voting system for university elect
 - **JWT Security** — HS256 algorithm restricted, token in httpOnly cookie only (not response body)
 - **Ballot Secrecy** — RSA-OAEP 2048-bit encryption
 - **Voter Authentication** — ECDSA P-256 digital signatures (native crypto.verify)
-- **Vote Privacy** — Client-supplied SHA-256 nullifiers (not server-derived)
+- **Vote Privacy** — Server-derived HMAC nullifiers; ledger votes carry no voter identity and are signed by the backend vote authority ([design](docs/architecture/vote-integrity.md))
 - **Double-vote Prevention** — UNIQUE constraint on nullifier_hash, ER_DUP_ENTRY handling [100% Test Pass]
 - **Transaction Integrity** — Deterministic SHA-256 transaction hashing [Verified]
 - **Non-Repudiation** — Cryptographic vote receipts with opaque receipt ID (nullifier never exposed)

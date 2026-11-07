@@ -100,17 +100,27 @@ fi
 
 VOTER_HASH=$(docker exec "$BACKEND_CONTAINER" node -e "console.log(require('bcryptjs').hashSync('$SEED_VOTER_PASS', 10))" 2>/dev/null || echo "")
 
+# TEST-ONLY deterministic signing keys (tests/helpers/test-voter-keys.js).
+# Votes must be signed with the registered key, so the seeded public key has
+# to match the key the vote-package helper signs with.
+VOTE_HELPER="$SCRIPT_DIR/../../tests/helpers/vote-package.js"
+test_pubkey() {
+  node "$VOTE_HELPER" --public-key "$1" 2>/dev/null || echo "missing-test-key-$1"
+}
+
 if [ -n "$VOTER_HASH" ] && [ -n "$MYSQL_CONTAINER" ]; then
   # Create multiple voters from institution seed data
   echo "  Inserting into database: $DB_NAME_SEED"
   docker exec "$MYSQL_CONTAINER" mysql -u root -p"$DB_PASS_SEED" "$DB_NAME_SEED" \
-    -N -e "INSERT IGNORE INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, registration_status) VALUES
-      ('STU00001','Student One','$VOTER_HASH','student','voter1@university.edu','test-key-1',SHA2('STU00001',256),'verified'),
-      ('STU00002','Student Two','$VOTER_HASH','student','voter2@university.edu','test-key-2',SHA2('STU00002',256),'verified'),
-      ('STU00003','Student Three','$VOTER_HASH','student','voter3@university.edu','test-key-3',SHA2('STU00003',256),'verified'),
-      ('STU00004','Student Four','$VOTER_HASH','student','voter4@university.edu','test-key-4',SHA2('STU00004',256),'verified'),
-      ('STU00005','Student Five','$VOTER_HASH','student','voter5@university.edu','test-key-5',SHA2('STU00005',256),'verified');"
-  echo -e "${GREEN}✓ Student users seeded (STU00001-STU00005) with pass: $SEED_VOTER_PASS${NC}"
+    -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, registration_status) VALUES
+      ('STU00001','Student One','$VOTER_HASH','student','voter1@university.edu','$(test_pubkey STU00001)',SHA2('STU00001',256),'verified'),
+      ('STU00002','Student Two','$VOTER_HASH','student','voter2@university.edu','$(test_pubkey STU00002)',SHA2('STU00002',256),'verified'),
+      ('STU00003','Student Three','$VOTER_HASH','student','voter3@university.edu','$(test_pubkey STU00003)',SHA2('STU00003',256),'verified'),
+      ('STU00004','Student Four','$VOTER_HASH','student','voter4@university.edu','$(test_pubkey STU00004)',SHA2('STU00004',256),'verified'),
+      ('STU00005','Student Five','$VOTER_HASH','student','voter5@university.edu','$(test_pubkey STU00005)',SHA2('STU00005',256),'verified'),
+      ('TEACH0001','Teacher One','$VOTER_HASH','teacher','teacher1@university.edu','$(test_pubkey TEACH0001)',SHA2('TEACH0001',256),'verified')
+    ON DUPLICATE KEY UPDATE public_key = VALUES(public_key);"
+  echo -e "${GREEN}✓ Test voters seeded (STU00001-STU00005, TEACH0001) with pass: $SEED_VOTER_PASS${NC}"
 else
   echo -e "${YELLOW}⚠ Could not generate password hash or find containers (Backend: $BACKEND_CONTAINER, MySQL: $MYSQL_CONTAINER)${NC}"
 fi

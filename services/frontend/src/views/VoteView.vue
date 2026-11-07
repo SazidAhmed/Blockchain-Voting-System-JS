@@ -245,10 +245,16 @@ export default {
             "Election public key not available. Cannot encrypt vote.",
           );
         }
+        // The server issues this voter's nullifier for the election
+        const { data: nullifierData } = await api.get(
+          `/elections/${this.electionId}/nullifier`,
+        );
+
         const votePackage = await keyManager.generateVote(
           { candidateId: this.selectedCandidate },
           this.electionId,
           electionPublicKey,
+          nullifierData.nullifier,
         );
 
         this.encryptingVote = false;
@@ -259,11 +265,10 @@ export default {
         });
 
         this.voteSubmitted = true;
-        // Merge backend receipt with client-side nullifier, signature, and election info
+        // Receipt shows only the opaque receipt ID and transaction hash; the
+        // nullifier and signature stay off the receipt (H-02)
         this.voteReceipt = {
           ...response.receipt,
-          nullifier: votePackage.nullifier,
-          signature: votePackage.signature,
           electionName: this.election.title,
           electionDescription: this.election.description,
         };
