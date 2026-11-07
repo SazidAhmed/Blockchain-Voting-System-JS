@@ -104,7 +104,9 @@ New migrations run automatically on Docker boot. The `schema_migrations` table t
 
 | Role  | Institution ID | Password |
 | ----- | -------------- | -------- |
-| Admin | ADMIN001       | admin123 |
+| Admin | ADMIN001       | Random, printed once by the seeder (or the value of `SEED_ADMIN_PASSWORD`). The isolated test stack sets `SEED_ADMIN_PASSWORD=admin123`. |
+
+The seeder deletes users, votes, receipts and audit logs first. It refuses to run when `NODE_ENV=production`, and when votes are recorded unless `--force` is given.
 
 ## Scripts
 

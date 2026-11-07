@@ -68,7 +68,7 @@ class DatabaseSeeder {
       {
         institution_id: 'ADMIN001',
         username: 'Admin User',
-        password: await bcrypt.hash('admin123', 10),
+        password: await bcrypt.hash(this.adminPassword, 12),
         role: 'admin',
         email: 'admin@university.edu',
         registration_status: 'verified'
@@ -186,8 +186,21 @@ class DatabaseSeeder {
 
     console.log('⚠️  WARNING: This will delete existing data!\n');
 
+    // Never wipe a production database
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Refusing to seed: NODE_ENV=production. The seeder deletes users, votes and audit logs.');
+    }
+
+    // Admin password: explicit SEED_ADMIN_PASSWORD (test stack), otherwise a
+    // random one shown once. A fixed default (admin123) was a known credential.
+    this.adminPassword = process.env.SEED_ADMIN_PASSWORD || require('crypto').randomBytes(12).toString('base64url');
+
     try {
       await this.connect();
+      const [[{ votes }]] = await this.connection.query('SELECT COUNT(*) AS votes FROM votes_meta');
+      if (Number(votes) > 0 && !process.argv.includes('--force')) {
+        throw new Error(`Refusing to seed: ${votes} recorded vote(s) would be deleted. Re-run with --force if this is really a disposable database.`);
+      }
       await this.clearExistingData();
       await this.seedUsers();
       await this.seedNodes();
@@ -201,7 +214,8 @@ class DatabaseSeeder {
       console.log('\n  ℹ️  Elections and candidates are not seeded - create them via the admin panel.');
       console.log('\n✓ Database seeding completed successfully!');
       console.log('\n📝 Login Credentials (Development Only):');
-      console.log('  Admin:    ADMIN001 / admin123\n');
+      console.log(`  Admin:    ADMIN001 / ${process.env.SEED_ADMIN_PASSWORD ? '(SEED_ADMIN_PASSWORD)' : this.adminPassword}`);
+      if (!process.env.SEED_ADMIN_PASSWORD) console.log('  This password is shown only once. Change it after first login.\n');
 
     } catch (error) {
       console.error('\n✗ Seeding failed:', error.message);
