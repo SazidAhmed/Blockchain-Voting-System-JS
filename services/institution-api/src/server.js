@@ -3,7 +3,18 @@ const { initDatabase } = require('./config/database');
 
 const PORT = process.env.PORT || 4000;
 
+// Refuse to start with a missing or placeholder API key (the .env.example value is public)
+function validateEnv() {
+  const key = process.env.INSTITUTION_API_KEY || '';
+  if (!key || /change[-_]?me/i.test(key) || key.length < 16) {
+    console.error('FATAL: INSTITUTION_API_KEY is missing, too short (<16), or a placeholder.');
+    console.error('Run `bash infra/scripts/generate-secrets.sh .env` to generate secrets.');
+    process.exit(1);
+  }
+}
+
 async function start() {
+  validateEnv();
   for (let attempt = 1; attempt <= 15; attempt++) {
     try { await initDatabase(); break; }
     catch (err) {

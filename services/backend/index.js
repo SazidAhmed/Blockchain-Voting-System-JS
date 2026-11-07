@@ -1,32 +1,9 @@
 const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
 
-// Environment validation (M-55): run at startup, not at module scope
-function validateEnv() {
-  if (!process.env.NULLIFIER_SECRET) {
-    console.error("FATAL: NULLIFIER_SECRET environment variable is required");
-    process.exit(1);
-  }
-
-  // M-02: require a strong JWT secret (>=32 chars), reject known-weak values
-  const jwtSecret = process.env.JWT_SECRET || "";
-  if (jwtSecret.length < 32) {
-    console.error(
-      "CRITICAL: JWT_SECRET must be at least 32 characters. Generate a random secret and update .env",
-    );
-    process.exit(1);
-  }
-  if (
-    process.env.NODE_ENV === "production" &&
-    jwtSecret ===
-      "your-super-secret-jwt-key-change-in-production-minimum-32-chars"
-  ) {
-    console.error(
-      "CRITICAL: Default JWT_SECRET detected. Generate a random secret and update .env",
-    );
-    process.exit(1);
-  }
-}
+// Environment validation (M-55): run at startup, not at module scope.
+// Rejects missing, short, and placeholder secrets in every NODE_ENV.
+const { validateEnv } = require("./config/env");
 
 const express = require("express");
 const cors = require("cors");

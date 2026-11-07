@@ -21,6 +21,20 @@ const createSecurityRoutes = require("./src/routes/security");
 const createMetricsRoutes = require("./src/routes/metrics");
 
 // Get node ID from environment or use default
+// Refuse to start with a missing or placeholder API key (the .env.example value is public)
+{
+  const key = process.env.BLOCKCHAIN_API_KEY || "";
+  if (!key || /change[-_]?me/i.test(key) || key.length < 16) {
+    console.error(
+      "FATAL: BLOCKCHAIN_API_KEY is missing, too short (<16), or a placeholder.",
+    );
+    console.error(
+      "Run `bash infra/scripts/generate-secrets.sh .env` to generate secrets.",
+    );
+    process.exit(1);
+  }
+}
+
 const nodeId = process.env.NODE_ID || "node1";
 const nodeType = process.env.NODE_TYPE || "validator";
 const PORT = process.env.PORT || 3001;
