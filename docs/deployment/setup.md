@@ -34,6 +34,16 @@ docker compose -f infra/docker/docker-compose.yml up --build -d
 
 First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; to upgrade an existing database run `npm run migrate` in `services/backend` (the backend does not migrate on boot).
 
+### Upgrading an existing installation (security hardening)
+
+These changes are not backward compatible with existing data. On an existing checkout:
+
+1. **Regenerate secrets.** Run `bash infra/scripts/generate-secrets.sh .env`. It replaces every `change-me` placeholder and adds `NULLIFIER_SECRET`, `TALLY_KEY_ENCRYPTION_KEY` and the `VOTE_AUTHORITY_*` key pair. Services now refuse to start with placeholder secrets. Remove `VITE_BLOCKCHAIN_API_KEY` and `VITE_INSTITUTION_API_KEY` from `.env`; browsers no longer receive any API key.
+2. **Reset ledger data.** The genesis block and the block-hash format changed, and vote transactions now need a vote-authority signature. A node with old data refuses to start. Run `docker compose -f infra/docker/docker-compose.yml down -v` (this also resets MySQL; if MySQL passwords were regenerated, it is required anyway).
+3. **If you keep an existing database**, run `npm run migrate` in `services/backend` (adds `otp_codes.verification_token_hash`), then `node scripts/wrap-election-keys.js --apply` to encrypt stored election private keys.
+4. **Seed an admin** with `bash infra/scripts/docker-bootstrap.sh`. The admin password is now random and printed once, unless `SEED_ADMIN_PASSWORD` is set.
+5. **In production**, keep `TRUST_PROXY=1` only behind the provided nginx (it overwrites `X-Forwarded-For`), and pin node keys with `TRUSTED_VALIDATORS` (each node's key is returned by `GET /node`).
+
 ### 4. Verify
 
 ```bash

@@ -11,7 +11,7 @@
 - **Engine:** MySQL 8.0
 - **Database name:** `voting_db` (default; set via `DB_NAME` env var)
 - **Connection config:** `services/backend/config/db.js`
-- **phpMyAdmin:** `http://localhost:8080` (when Docker stack is running)
+- **phpMyAdmin:** `http://localhost:8080` (when Docker stack is running). Log in with `MYSQL_USER` / `MYSQL_PASSWORD` from `.env`; there is no auto-login.
 
 ## Quick Start (Docker)
 
