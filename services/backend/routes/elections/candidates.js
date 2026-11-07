@@ -7,7 +7,8 @@ const AdminAuditLogger = require('../../utils/adminAuditLogger');
 const adminLogger = new AdminAuditLogger(pool);
 
 function getClientIp(req) {
-  return req.headers['x-forwarded-for']?.split(',')[0] || req.connection.remoteAddress || 'unknown';
+  // req.ip honours the trust-proxy setting; raw X-Forwarded-For is client-controlled
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
 // @route   POST /api/elections/:id/candidates

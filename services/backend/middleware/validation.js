@@ -224,8 +224,78 @@ const validateCreateElection = [
   validate,
 ];
 
+/**
+ * Validation rules for updating an election (same sanitising as create;
+ * candidates optional). Without this, PUT stored unescaped text.
+ */
+const validateUpdateElection = [
+  param("id").isInt({ min: 1 }).withMessage("Invalid election ID"),
+
+  body("title")
+    .trim()
+    .notEmpty()
+    .withMessage("Title is required")
+    .isLength({ min: 5, max: 255 })
+    .withMessage("Title must be 5-255 characters")
+    .escape(),
+
+  body("description")
+    .optional()
+    .trim()
+    .isLength({ max: 5000 })
+    .withMessage("Description must be at most 5000 characters")
+    .escape(),
+
+  body("startDate")
+    .notEmpty()
+    .withMessage("Start date is required")
+    .isISO8601()
+    .withMessage("Invalid start date format"),
+
+  body("endDate")
+    .notEmpty()
+    .withMessage("End date is required")
+    .isISO8601()
+    .withMessage("Invalid end date format")
+    .custom((value, { req }) => {
+      if (new Date(value) <= new Date(req.body.startDate)) {
+        throw new Error("End date must be after start date");
+      }
+      return true;
+    }),
+
+  body("candidates")
+    .optional()
+    .isArray({ min: 2, max: 50 })
+    .withMessage("Between 2 and 50 candidates required"),
+
+  body("candidates.*.id")
+    .optional({ values: "null" })
+    .isInt({ min: 1 })
+    .withMessage("Invalid candidate ID")
+    .toInt(),
+
+  body("candidates.*.name")
+    .trim()
+    .notEmpty()
+    .withMessage("Candidate name is required")
+    .isLength({ min: 2, max: 255 })
+    .withMessage("Candidate name must be 2-255 characters")
+    .escape(),
+
+  body("candidates.*.description")
+    .optional({ values: "null" })
+    .trim()
+    .isLength({ max: 1000 })
+    .withMessage("Candidate description too long")
+    .escape(),
+
+  validate,
+];
+
 module.exports = {
   validate,
+  validateUpdateElection,
   validateRegistration,
   validateLogin,
   validateVote,

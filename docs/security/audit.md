@@ -43,7 +43,7 @@
 | V-005 | No request size limits              | MEDIUM   | 1MB body limit                                             |
 | V-006 | No request timeout                  | MEDIUM   | 30s timeout                                                |
 | V-007 | X-Powered-By header leaked stack    | LOW      | Header removed                                             |
-| V-008 | Elections mutable after activation  | HIGH     | Mutation locking with is_locked flag                       |
+| V-008 | Elections mutable after activation  | HIGH     | Mutation locking with is_locked flag; `PUT` now enforces the lock and pending status and only updates candidates of the same election (the previous upsert could rename another election's candidates) |
 
 ## Security Hardening Measures
 

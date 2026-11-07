@@ -330,11 +330,13 @@ Create an election. Auto-registers all existing verified users.
 
 ### `PUT /api/elections/:id`
 
-Update election details. Cannot modify an active or already-started election.
+Update a **pending, unlocked** election that has not started. The new start date must be in the future. Text fields are validated and HTML-escaped as on create. Candidates with an `id` must belong to this election (any other id returns 400); candidates without an `id` are added; omitted ones are removed. The change is recorded in the admin audit log.
 
 **Auth:** adminAuth
 
-**Body:** `{ "title", "description", "startDate", "endDate", "candidates" }`
+**Body:** `{ "title", "description", "startDate", "endDate", "candidates": [{ "id"?, "name", "description"? }] }`
+
+**Response 403:** election locked, not pending, or already started.
 
 ### `PATCH /api/elections/:id/status`
 
@@ -360,7 +362,7 @@ Lock an election to prevent further mutations. Sets `is_locked=true` on election
 
 ### `DELETE /api/elections/:id`
 
-Delete an election and all related data. Cannot delete an active election that has started.
+Delete an election and its candidates and registrations. Refused (403) for an active election that has started, and for any election with recorded votes.
 
 **Auth:** adminAuth
 

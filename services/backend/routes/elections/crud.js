@@ -6,6 +6,7 @@ const { auth, adminAuth } = require("../../middleware/auth");
 const {
   validateElectionId,
   validateCreateElection,
+  validateUpdateElection,
 } = require("../../middleware/validation");
 const { withAdminAudit } = require("../../middleware/auditMiddleware");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
@@ -14,12 +15,9 @@ const { computeElectionTally } = require("../../services/tally");
 
 const adminLogger = new AdminAuditLogger(pool);
 
+// req.ip honours the trust-proxy setting; raw X-Forwarded-For is client-controlled
 function getClientIp(req) {
-  return (
-    req.headers["x-forwarded-for"]?.split(",")[0] ||
-    req.connection.remoteAddress ||
-    "unknown"
-  );
+  return req.ip || req.socket?.remoteAddress || "unknown";
 }
 
 // @route   POST /api/elections
@@ -285,21 +283,14 @@ router.get("/:id", validateElectionId, async (req, res) => {
 // @route   PUT /api/elections/:id
 // @desc    Update election details
 // @access  Admin only
-router.put("/:id", auth, adminAuth, async (req, res) => {
+router.put("/:id", auth, adminAuth, validateUpdateElection, async (req, res) => {
   try {
     const { title, description, startDate, endDate, candidates } = req.body;
-    const electionId = req.params.id;
-
-    // Validate required fields
-    if (!title || !startDate || !endDate) {
-      return res
-        .status(400)
-        .json({ message: "Title, start date, and end date are required" });
-    }
+    const electionId = Number(req.params.id);
 
     // Check if election exists and get current details
     const [elections] = await pool.query(
-      "SELECT id, start_date, status FROM elections WHERE id = ?",
+      "SELECT id, start_date, status, is_locked FROM elections WHERE id = ?",
       [electionId],
     );
 
@@ -309,41 +300,71 @@ router.put("/:id", auth, adminAuth, async (req, res) => {
 
     const election = elections[0];
     const now = new Date();
-    const electionStartDate = new Date(election.start_date);
 
-    // Prevent updates if election is active
-    if (election.status === "active") {
+    if (election.is_locked) {
       return res.status(403).json({
-        message: "Cannot update an active election",
-        reason: "Deactivate the election before making changes",
+        message: "Cannot update a locked election",
+        reason: "Locked elections are immutable",
       });
     }
 
-    // Prevent updates if election has already started
-    if (electionStartDate <= now) {
+    // Prevent updating active elections
+    if (election.status !== "pending") {
+      return res.status(403).json({
+        message: "Only pending elections can be updated",
+        reason: "Elections cannot be modified once activated or completed",
+      });
+    }
+
+    // Prevent updating elections that have already started
+    if (new Date(election.start_date) <= now) {
       return res.status(403).json({
         message: "Cannot update election after it has started",
         reason: "Election has already begun and cannot be modified",
       });
     }
 
-    // Update election
-    const [result] = await pool.query(
-      "UPDATE elections SET title = ?, description = ?, start_date = ?, end_date = ? WHERE id = ?",
-      [title, description, new Date(startDate), new Date(endDate), electionId],
-    );
+    if (new Date(startDate) <= now) {
+      return res
+        .status(400)
+        .json({ message: "Start date must be in the future" });
+    }
 
-    // Handle candidates if provided
-    if (candidates && Array.isArray(candidates)) {
-      const connection = await pool.getConnection();
-      try {
-        await connection.beginTransaction();
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
 
-        const updatedIds = candidates.filter((c) => c.id).map((c) => c.id);
-        if (updatedIds.length > 0) {
+      await connection.query(
+        "UPDATE elections SET title = ?, description = ?, start_date = ?, end_date = ? WHERE id = ?",
+        [title, description || "", new Date(startDate), new Date(endDate), electionId],
+      );
+
+      if (Array.isArray(candidates)) {
+        // Only candidates of THIS election may be updated. The previous
+        // INSERT ... ON DUPLICATE KEY UPDATE with a client-supplied id could
+        // rename a candidate of any other (even active or locked) election.
+        const [existing] = await connection.query(
+          "SELECT id FROM candidates WHERE election_id = ? FOR UPDATE",
+          [electionId],
+        );
+        const ownIds = new Set(existing.map((c) => Number(c.id)));
+        const keepIds = [];
+        for (const c of candidates) {
+          if (c.id !== undefined && c.id !== null) {
+            if (!ownIds.has(Number(c.id))) {
+              await connection.rollback();
+              return res.status(400).json({
+                message: `Candidate ${c.id} does not belong to this election`,
+              });
+            }
+            keepIds.push(Number(c.id));
+          }
+        }
+
+        if (keepIds.length > 0) {
           await connection.query(
             "DELETE FROM candidates WHERE election_id = ? AND id NOT IN (?)",
-            [electionId, updatedIds],
+            [electionId, keepIds],
           );
         } else {
           await connection.query(
@@ -352,28 +373,37 @@ router.put("/:id", auth, adminAuth, async (req, res) => {
           );
         }
 
-        for (const candidate of candidates) {
-          if (candidate.name) {
+        for (const c of candidates) {
+          if (c.id !== undefined && c.id !== null) {
             await connection.query(
-              "INSERT INTO candidates (id, election_id, name, description) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description)",
-              [
-                candidate.id || null,
-                electionId,
-                candidate.name,
-                candidate.description || "",
-              ],
+              "UPDATE candidates SET name = ?, description = ? WHERE id = ? AND election_id = ?",
+              [c.name, c.description || "", Number(c.id), electionId],
+            );
+          } else {
+            await connection.query(
+              "INSERT INTO candidates (election_id, name, description, is_locked) VALUES (?, ?, ?, FALSE)",
+              [electionId, c.name, c.description || ""],
             );
           }
         }
-
-        await connection.commit();
-      } catch (txErr) {
-        await connection.rollback();
-        throw txErr;
-      } finally {
-        connection.release();
       }
+
+      await connection.commit();
+    } catch (txErr) {
+      await connection.rollback();
+      throw txErr;
+    } finally {
+      connection.release();
     }
+
+    await adminLogger.logAdminAction(
+      req.user.id,
+      "UPDATE_ELECTION",
+      "elections",
+      electionId,
+      { title, startDate, endDate, candidateCount: candidates?.length },
+      { ipAddress: getClientIp(req) },
+    );
 
     res.json({ message: "Election updated successfully" });
   } catch (err) {
@@ -381,6 +411,7 @@ router.put("/:id", auth, adminAuth, async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
 
 // @route   PATCH /api/elections/:id/status
 // @desc    Update election status
@@ -524,12 +555,21 @@ router.delete("/:id", auth, adminAuth, async (req, res) => {
     }
 
     // Delete related data first
+    // Recorded votes are evidence of the election; never delete them
+    const [[{ votes }]] = await pool.query(
+      "SELECT COUNT(*) AS votes FROM votes_meta WHERE election_id = ?",
+      [electionId],
+    );
+    if (Number(votes) > 0) {
+      return res.status(403).json({
+        message: "Elections with recorded votes cannot be deleted",
+        election: election.title,
+      });
+    }
+
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
-      await connection.query("DELETE FROM votes_meta WHERE election_id = ?", [
-        electionId,
-      ]);
       await connection.query(
         "DELETE FROM voter_registrations WHERE election_id = ?",
         [electionId],
