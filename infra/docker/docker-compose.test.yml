@@ -514,10 +514,9 @@ services:
           cpus: "1.0"
     environment:
       PMA_HOST: mysql
+      # No PMA_USER/PMA_PASSWORD: log in with DB credentials (auto-login gave
+      # anyone who could reach this port full access, including tally keys)
       PMA_PORT: 3306
-      PMA_USER: ${TEST_MYSQL_USER:-voting_test_user}
-      PMA_PASSWORD: ${TEST_MYSQL_PASSWORD:-voting_test_pass}
-      MYSQL_ROOT_PASSWORD: ${TEST_MYSQL_ROOT_PASSWORD:-voting_test_root_pass}
     depends_on:
       mysql:
         condition: service_healthy

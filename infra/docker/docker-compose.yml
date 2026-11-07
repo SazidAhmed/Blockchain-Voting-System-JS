@@ -516,10 +516,9 @@ services:
           cpus: "1.0"
     environment:
       PMA_HOST: ${DB_HOST:?DB_HOST is required}
+      # No PMA_USER/PMA_PASSWORD: log in with DB credentials (auto-login gave
+      # anyone who could reach this port full access, including tally keys)
       PMA_PORT: ${DB_PORT:?DB_PORT is required}
-      PMA_USER: ${MYSQL_USER}
-      PMA_PASSWORD: ${MYSQL_PASSWORD}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     depends_on:
       mysql:
         condition: service_healthy
