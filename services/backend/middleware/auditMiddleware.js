@@ -7,14 +7,21 @@ function withAdminAudit(actionType, resourceType) {
   return (req, res, next) => {
     res.on("finish", () => {
       const adminId = req.user?.id;
-      const clientIp =
-        req.headers["x-forwarded-for"]?.split(",")[0] ||
-        req.connection?.remoteAddress ||
-        "unknown";
-      const resourceId = req.params.id
-        ? Number(req.params.id)
-        : res.locals.body?.electionId || null;
-      const body = res.locals.body || req.body || {};
+      // req.ip honours the configured trust-proxy setting; the raw
+      // X-Forwarded-For header is client-controlled and must not be logged as fact
+      const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
+      const numericId = Number(req.params.id);
+      const resourceId =
+        req.params.id && Number.isSafeInteger(numericId)
+          ? numericId
+          : res.locals.body?.electionId || null;
+      const body = {
+        ...(res.locals.body || req.body || {}),
+        // Non-numeric resource keys (e.g. institution IDs) go into the details
+        ...(req.params.id && !Number.isSafeInteger(numericId)
+          ? { resourceKey: String(req.params.id) }
+          : {}),
+      };
       if (res.statusCode < 400) {
         adminLogger.logAdminAction(
           adminId,

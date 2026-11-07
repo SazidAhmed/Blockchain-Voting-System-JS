@@ -117,7 +117,7 @@ tests/
 ## Gotchas
 
 - Backend `CORS` allows `localhost:5173`, `127.0.0.1:5173`, `localhost:5174`, `127.0.0.1:5174` (fallback in dev) — add new frontend ports to `services/backend/index.js`
-- Frontend uses `VITE_API_BASE_URL`, `VITE_BLOCKCHAIN_URL`, and `VITE_INSTITUTION_API_URL` env vars (set in docker-compose, not `.env`)
+- Frontend and admin panel only call the backend (`VITE_API_BASE_URL`). Explorers read `/api/blockchain/*`; directory admin uses `/api/admin/institution/*`. Never pass node or institution API keys to the browser apps
 - Blockchain node peer discovery uses `PEERS` env var with comma-separated URLs, staggered 2s connections
 - Install githooks: `git config core.hooksPath .githooks` (pre-commit checks secrets/syntax, pre-push runs `scripts/run-all-checks.sh`)
 - Convenience aliases in `.shell_aliases`: `dc` (docker compose up), `dcm` (+monitoring), `health` (health check)

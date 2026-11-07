@@ -83,8 +83,8 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | Variable                   | Default                 | Description         |
 | -------------------------- | ----------------------- | ------------------- |
 | `VITE_API_BASE_URL`        | `http://localhost:3000` | Backend API URL     |
-| `VITE_BLOCKCHAIN_URL`      | `http://localhost:3001` | Blockchain node URL |
-| `VITE_INSTITUTION_API_URL` | `http://localhost:4000` | Institution API URL |
+| `VITE_BLOCKCHAIN_URL`      | `http://localhost:3001` | Unused by the apps; explorers read `/api/blockchain/*`. No node API key is ever passed to the browser |
+| `VITE_INSTITUTION_API_URL` | `http://localhost:4000` | Unused by the apps; directory admin goes through `/api/admin/institution/*`. No institution API key is passed to the browser |
 
 ### Blockchain Node (port ${BLOCKCHAIN_NODE1_PORT})
 

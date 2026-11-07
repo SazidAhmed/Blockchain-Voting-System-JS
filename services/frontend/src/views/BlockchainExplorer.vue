@@ -339,7 +339,7 @@
 </template>
 
 <script>
-import axios from "axios";
+import api from "@/services/api";
 import {
   PhLink,
   PhCheckCircle,
@@ -351,12 +351,8 @@ import {
   PhMagnifyingGlass,
 } from "@phosphor-icons/vue";
 
-const BLOCKCHAIN_URL =
-  import.meta.env.VITE_BLOCKCHAIN_URL || "http://localhost:3001";
-
-const blockchainHeaders = import.meta.env.VITE_BLOCKCHAIN_API_KEY
-  ? { "x-api-key": import.meta.env.VITE_BLOCKCHAIN_API_KEY }
-  : {};
+// Ledger data comes from the backend (/api/blockchain/*); browsers never
+// hold a blockchain-node API key.
 
 export default {
   name: "BlockchainExplorer",
@@ -469,19 +465,15 @@ export default {
       this.error = null;
       try {
         const [chainRes, statusRes, networkRes] = await Promise.all([
-          axios.get(`${BLOCKCHAIN_URL}/chain`, { headers: blockchainHeaders }),
-          axios.get(`${BLOCKCHAIN_URL}/node/status`, {
-            headers: blockchainHeaders,
-          }),
-          axios.get(`${BLOCKCHAIN_URL}/network/status`, {
-            headers: blockchainHeaders,
-          }),
+          api.get("/blockchain/chain"),
+          api.get("/blockchain/node-status"),
+          api.get("/blockchain/network-status"),
         ]);
         this.chain = chainRes.data.chain || [];
         this.nodeStatus = statusRes.data || {};
         this.networkStatus = networkRes.data || {};
       } catch (e) {
-        this.error = `Cannot connect to blockchain node at ${BLOCKCHAIN_URL} — is it running?`;
+        this.error = "Cannot load blockchain data — is the blockchain node running?";
       } finally {
         this.loading = false;
       }

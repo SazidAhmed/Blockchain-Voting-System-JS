@@ -139,6 +139,10 @@ app.disable("x-powered-by");
 // Routes
 app.use("/api/users", userRoutes);
 app.use("/api/elections", electionRoutes);
+// Read-only, sanitised ledger view for the explorers (node key stays server-side)
+app.use("/api/blockchain", require("./routes/blockchain"));
+// Admin directory management (institution key stays server-side)
+app.use("/api/admin/institution", require("./routes/adminInstitution"));
 
 // 404 handler
 app.use((req, res) => {

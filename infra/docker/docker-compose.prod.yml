@@ -386,7 +386,6 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
         VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-        VITE_BLOCKCHAIN_API_KEY: ${VITE_BLOCKCHAIN_API_KEY:?VITE_BLOCKCHAIN_API_KEY is required}
         VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
     container_name: voting-frontend-prod
     restart: always
@@ -424,9 +423,7 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
         VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-        VITE_BLOCKCHAIN_API_KEY: ${VITE_BLOCKCHAIN_API_KEY:?VITE_BLOCKCHAIN_API_KEY is required}
         VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
-        VITE_INSTITUTION_API_KEY: ${VITE_INSTITUTION_API_KEY:?VITE_INSTITUTION_API_KEY is required}
     container_name: voting-admin-panel-prod
     restart: always
     deploy:

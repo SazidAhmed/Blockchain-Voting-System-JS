@@ -74,13 +74,17 @@ Look up a member in the institutional directory. Proxies to institution-api `GET
 
 **Auth:** none
 
+**Rate limit:** lookupLimiter (20 per 15 min)
+
+**Validation:** `institutionId` must match `^[A-Za-z0-9_-]{3,50}$` (normalised to upper case); anything else returns 400. The email is masked.
+
 **Response 200:**
 
 ```json
 {
   "institutionId": "STU00001",
   "fullName": "John Smith",
-  "email": "john.smith1@university.edu",
+  "email": "j****1@university.edu",
   "role": "student",
   "department": "Computer Science",
   "year": "1st Year",
@@ -421,22 +425,36 @@ Remove a candidate. Fails if election is locked or active.
 
 ## Voting
 
+### `GET /api/elections/:id/nullifier`
+
+Returns the caller's nullifier for the election: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. The client signs its vote package over exactly this value. See [vote-integrity.md](../architecture/vote-integrity.md).
+
+**Auth:** required. `admin` and `board_member` get 403.
+
+**Response 200:** `{ "nullifier": "64-hex" }`
+
 ### `POST /api/elections/:id/vote`
 
-Cast a vote. Client encrypts ballot, derives nullifier, signs the vote, and provides the ECDSA public key — all cryptography is handled client-side to protect user privacy.
+Cast a vote. The client encrypts the ballot with the election key and signs the package with the key registered for the account. The backend then:
+
+- refuses `admin` / `board_member` accounts (403);
+- requires the timestamp to be within 15 minutes in the past / 2 minutes in the future;
+- requires the election to be `active` and between its start and end dates;
+- requires `publicKey` to equal the account's registered key and `nullifier` to equal the server-derived value;
+- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing.
 
 **Auth:** required
 
 **Rate limit:** voteLimiter (10/h)
 
-**Request payload:**
+**Request payload** (all fields except `electionId` are required):
 
 ```json
 {
   "encryptedBallot": "base64-encrypted-ballot",
-  "nullifier": "sha256-hex-nullifier",
-  "signature": "ecdsa-signature-base64",
-  "publicKey": "ecdsa-public-key-base64",
+  "nullifier": "64-hex value from GET /api/elections/:id/nullifier",
+  "signature": "ecdsa-p1363-signature-base64",
+  "publicKey": "registered-ecdsa-public-key-base64 (SPKI)",
   "timestamp": 1720000000000,
   "electionId": "1"
 }
@@ -451,10 +469,12 @@ Cast a vote. Client encrypts ballot, derives nullifier, signs the vote, and prov
     "receiptId": "opaque-receipt-id-hex",
     "transactionHash": "sha256-tx-hash",
     "blockIndex": 0,
-    "timestamp": "2026-07-15T12:00:00.000Z"
+    "timestamp": 1720000000000
   }
 }
 ```
+
+**Errors:** 400 (invalid package, nullifier, key or signature; already voted), 403 (administrator; voting closed), 409 (vote already recorded / in progress), 503 (blockchain node unavailable — nothing was recorded).
 
 ### Vote Lifecycle
 
@@ -464,9 +484,10 @@ Cast a vote. Client encrypts ballot, derives nullifier, signs the vote, and prov
 4. `POST /api/users/register` — create account (keys generated client-side)
 5. `POST /api/users/login` — authenticate, receive JWT
 6. `GET /api/elections` — list active elections
-7. `POST /api/elections/:id/vote` — cast encrypted ballot
-8. Vote submitted to blockchain node `POST /vote`, mined into block
-9. Receipt returned with transaction hash for verification
+7. `GET /api/elections/:id/nullifier` — get the voter's server-derived nullifier
+8. `POST /api/elections/:id/vote` — cast encrypted, signed ballot
+9. Backend submits the vote-authority-signed transaction to the node `POST /vote`; mined into a block
+10. Receipt returned with transaction hash for verification
 
 ---
 
@@ -499,6 +520,28 @@ Get all elections with statistics (candidates count, registrations, votes, per-c
 **Response:** `{ "valid": true, "logId": 1 }`
 
 ---
+
+## Blockchain (read-only, public)
+
+Sanitised, cached (3 s) copies of node data for the explorers. Browsers never call the nodes and never hold a node API key. Vote transactions are returned without `voterId`, `publicKey` or `signature`.
+
+- `GET /api/blockchain/chain` → `{ chain, length }`
+- `GET /api/blockchain/node-status`
+- `GET /api/blockchain/network-status`
+
+**Response 503:** node unavailable.
+
+## Admin / Institution Directory
+
+Manage the institutional directory (voter eligibility). **Auth:** required, admin or board_member. Writes are recorded in `admin_audit_logs`. The backend forwards to institution-api with the server-side `INSTITUTION_API_KEY`; the admin panel no longer receives that key.
+
+- `GET /api/admin/institution/members?page&limit&role&voter` — `limit` ≤ 100; `role` ∈ student/teacher/staff; `voter` ∈ true/false
+- `GET /api/admin/institution/search?q` — 2-100 characters
+- `POST /api/admin/institution/members` — `{ institution_id, full_name, email, role, department, year_level? }`
+- `PUT /api/admin/institution/members/:id` — same fields except `institution_id`
+- `DELETE /api/admin/institution/members/:id`
+
+Invalid IDs, emails, roles or missing fields return 400.
 
 ## Health
 
