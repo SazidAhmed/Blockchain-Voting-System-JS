@@ -49,7 +49,7 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 
 - SecurityMonitor module: real-time peer behavior tracking, anomaly detection (replay, sybil, eclipse).
 - Quarantine mechanism: peer auto-isolated after 5 violations. Manual review required for release.
-- Byzantine fault tolerance: 5-node network tolerates 1 faulty node.
+- Peer validation: nodes accept only fully validated blocks signed by known validators, with authority-signed votes and unique nullifiers; chain replacement may not drop recorded votes. This is not BFT consensus (see `docs/architecture/blockchain.md`).
 
 ## Trust Boundaries
 

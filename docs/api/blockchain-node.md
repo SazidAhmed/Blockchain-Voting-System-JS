@@ -45,8 +45,12 @@ Configured via environment:
 | `NODE_TYPE` | validator | validator or observer     |
 | `PORT`      | 3001      | HTTP + Socket.IO port     |
 | `PEERS`     | —         | Comma-separated peer URLs |
+| `VOTE_AUTHORITY_PUBLIC_KEY` | _(required)_ | Base64 SPKI P-256 key; only votes signed by the backend authority are accepted |
+| `TRUSTED_VALIDATORS` | — | Optional `nodeId=<pubhex>,…` pin list. When set, only these validators' blocks are accepted |
 
 Peer discovery reads `PEERS` env var. Each peer connection is staggered by 2 seconds to avoid connection storms.
+
+**Validator keys.** In the authenticated handshake (`NODE_JOIN`) each node announces its block-signing public key. Without `TRUSTED_VALIDATORS`, a key is trusted on first use and can never be replaced afterwards. With `TRUSTED_VALIDATORS`, only the pinned keys are trusted. `GET /node` returns this node's `publicKey` so operators can build the pin list.
 
 ---
 
@@ -119,7 +123,7 @@ Add a general transaction to the mempool. Validates fromAddress, toAddress (stri
 
 ### `POST /vote`
 
-Submit an encrypted vote. Validates all required fields (electionId, nullifier, encryptedBallot, signature, voterId as strings), generates a deterministic transaction hash (SHA-256 of `{electionId, nullifier, encryptedBallot, timestamp}`), checks for security anomalies, records vote via `addVoteTransaction`, and broadcasts to peers.
+Submit a vote transaction. **Only the backend calls this.** The node recomputes the transaction hash (SHA-256 of `{electionId, nullifier, encryptedBallot, timestamp}`), verifies the backend's vote-authority signature against `VOTE_AUTHORITY_PUBLIC_KEY`, rejects nullifiers already on the chain or pending, then queues the vote and broadcasts it to peers. No voter identity is accepted or stored.
 
 **Auth:** API key required (`x-api-key` header)
 
@@ -127,11 +131,11 @@ Submit an encrypted vote. Validates all required fields (electionId, nullifier, 
 
 ```json
 {
-  "voterId": 1,
-  "electionId": 1,
+  "electionId": "1",
   "encryptedBallot": "base64-encrypted-ballot",
-  "nullifier": "sha256-nullifier",
-  "signature": "ecdsa-signature"
+  "nullifier": "64-hex server-derived nullifier",
+  "timestamp": 1720000000000,
+  "authoritySignature": "base64 P-1363 ECDSA signature by the vote authority"
 }
 ```
 
@@ -142,12 +146,13 @@ Submit an encrypted vote. Validates all required fields (electionId, nullifier, 
   "message": "Vote will be added to Block 3",
   "receipt": {
     "transactionHash": "sha256-hash",
-    "nullifier": "...",
     "timestamp": 1720000000000,
     "blockIndex": 3
   }
 }
 ```
+
+**Response 400:** missing fields, hash mismatch, invalid/missing authority signature, or `Vote nullifier has already been used`.
 
 ---
 

@@ -130,16 +130,27 @@ const securityMonitor = new SecurityMonitor({ nodeId });
 
 // Load or create persistent node keypair (C-02 — never regenerate on restart)
 let nodeKeyPair;
-blockchain
+const nodeReady = blockchain
   .getOrCreateNodeKey()
   .then((kp) => {
     nodeKeyPair = kp;
     blockchain.registerValidator(nodeId, kp.publicKey);
+    peerManager.setIdentity({ publicKey: kp.publicKey });
   })
   .catch((err) => {
-    console.error("FATAL: failed to load/create node keypair:", err.message);
+    console.error("FATAL: failed to initialise node:", err.message);
     process.exit(1);
   });
+
+// Identity announced to peers; the public key lets them verify our blocks
+function nodeIdentity() {
+  return {
+    nodeId,
+    nodeType,
+    publicKey: nodeKeyPair && nodeKeyPair.publicKey,
+    timestamp: Date.now(),
+  };
+}
 
 // Listen for peer manager events
 peerManager.on("peer_connected", (data) => {
@@ -189,7 +200,7 @@ io.on("connection", (socket) => {
   console.log("New peer connected");
 
   socket.on("message", (message) => {
-    console.log("Received message:", message);
+    console.log(`Received message: ${message && message.type}`);
     handleMessage(socket, message).catch((err) =>
       console.error("Error handling socket message:", err.message),
     );
@@ -199,6 +210,8 @@ io.on("connection", (socket) => {
     console.log("Peer disconnected");
   });
 
+  // Identity first, so the peer can verify our blocks before it sees the chain
+  socket.emit("message", { type: MessageTypes.NODE_JOIN, data: nodeIdentity() });
   socket.emit("message", { type: "CHAIN", data: blockchain.chain });
 });
 
@@ -215,9 +228,19 @@ async function handleMessage(senderId, message) {
   }
 
   switch (message.type) {
-    case MessageTypes.NODE_JOIN:
-      console.log(`[MSG] Node join: ${message.data.nodeId}`);
-      if (message.data.nodeId && typeof senderId === "object") {
+    case MessageTypes.NODE_JOIN: {
+      const joinId = message.data && message.data.nodeId;
+      console.log(`[MSG] Node join: ${joinId}`);
+      if (joinId && joinId !== nodeId && message.data.publicKey) {
+        if (blockchain.registerValidator(joinId, message.data.publicKey)) {
+          console.log(`[MSG] Validator key trusted for ${joinId}`);
+        } else {
+          console.warn(
+            `[SECURITY] Refused validator key for ${joinId} (not pinned, or differs from the trusted key)`,
+          );
+        }
+      }
+      if (joinId && typeof senderId === "object") {
         if (
           !peerManager.peers.has(message.data.nodeId) ||
           !peerManager.peers.get(message.data.nodeId)?.socket?.connected
@@ -229,9 +252,10 @@ async function handleMessage(senderId, message) {
         }
       }
       break;
+    }
 
     case "CHAIN":
-      validateAndAcceptChain(message.data);
+      await acceptPeerChain(message.data);
       break;
 
     case MessageTypes.CHAIN_REQUEST:
@@ -239,7 +263,7 @@ async function handleMessage(senderId, message) {
       break;
 
     case MessageTypes.CHAIN_RESPONSE:
-      validateAndAcceptChain(message.data);
+      await acceptPeerChain(message.data);
       break;
 
     case MessageTypes.HEARTBEAT:
@@ -307,12 +331,20 @@ async function handleMessage(senderId, message) {
         break;
       }
       if (
-        await blockchain.addBlock(
-          receivedBlock,
-          receivedBlock.validator,
-          receivedBlock.signature,
-        )
+        receivedBlock &&
+        Number.isSafeInteger(receivedBlock.index) &&
+        receivedBlock.index > blockchain.getLatestBlock().index + 1
       ) {
+        // We are behind: ask the sender for its full chain (validated on receipt)
+        const request = { type: MessageTypes.CHAIN_REQUEST, timestamp: Date.now() };
+        if (senderId && typeof senderId.emit === "function") {
+          senderId.emit("message", request);
+        } else {
+          peerManager.sendToPeer(senderId, request);
+        }
+        break;
+      }
+      if (await blockchain.addBlock(receivedBlock)) {
         nodeMonitor.recordBlockProduced(receivedBlock);
         nodeMonitor.updateChainHeight(blockchain.chain.length);
         metrics.recordBlockReceived(receivedBlock);
@@ -364,65 +396,16 @@ async function handlePeerMessage(peerId, message) {
   return handleMessage(peerId, message);
 }
 
-async function validateAndAcceptChain(receivedChain) {
-  if (!receivedChain || receivedChain.length <= blockchain.chain.length) {
-    return;
-  }
-  console.log("[MSG] Received longer chain. Validating...");
-
-  let chainValid = true;
-  for (let i = 0; i < receivedChain.length; i++) {
-    const block = receivedChain[i];
-
-    if (block.index !== i) {
-      console.log(
-        `[MSG] Chain invalid: block index ${block.index} expected ${i}`,
-      );
-      chainValid = false;
-      break;
-    }
-
-    if (i > 0 && block.previousHash !== receivedChain[i - 1].hash) {
-      console.log(`[MSG] Chain invalid: broken link at block ${i}`);
-      chainValid = false;
-      break;
-    }
-
-    const tempBlock = new Block(
-      block.index,
-      block.timestamp,
-      block.data,
-      block.previousHash,
-    );
-    tempBlock.nonce = block.nonce;
-    tempBlock.merkleRoot = block.merkleRoot;
-    if (tempBlock.calculateHash() !== block.hash) {
-      console.log(`[MSG] Chain invalid: hash mismatch at block ${i}`);
-      chainValid = false;
-      break;
-    }
-
-    if (block.signature && block.validator) {
-      const validatorKey = blockchain.validators.get(block.validator);
-      if (validatorKey) {
-        tempBlock.signature = block.signature;
-        if (!tempBlock.verifySignature(validatorKey)) {
-          console.log(`[MSG] Chain invalid: bad signature at block ${i}`);
-          chainValid = false;
-          break;
-        }
-      }
-    }
-  }
-
-  if (chainValid) {
-    blockchain.chain = receivedChain;
-    blockchain.rebuildVoteIndex();
-    await blockchain.saveChain();
-    nodeMonitor.updateChainHeight(receivedChain.length);
+// Accept a peer's chain only if it is longer, fully valid (genesis, linkage,
+// hashes, proof of work, validator signatures, vote-authority signatures,
+// unique nullifiers) and keeps every vote we already hold.
+async function acceptPeerChain(receivedChain) {
+  const { accepted, reason } = await blockchain.replaceChain(receivedChain);
+  if (accepted) {
+    nodeMonitor.updateChainHeight(blockchain.chain.length);
     console.log("Chain synchronized");
-  } else {
-    console.log("[MSG] Rejected invalid chain from peer");
+  } else if (reason !== "not longer than local chain") {
+    console.warn(`[SECURITY] Rejected peer chain: ${reason}`);
   }
 }
 
@@ -565,6 +548,9 @@ app.use((err, req, res, next) => {
   });
 });
 
+// Start serving and dialling peers only once the node key is loaded,
+// so every handshake can announce our block-signing key.
+nodeReady.then(() => {
 // Start the server
 const serverInstance = server.listen(PORT, () => {
   console.log(`
@@ -657,6 +643,8 @@ if (process.env.PEERS) {
 }
 
 // Graceful shutdown
+});
+
 process.on("SIGINT", async () => {
   console.log("\nShutting down gracefully...");
   await blockchain.saveChain();

@@ -21,6 +21,7 @@ const MessageTypes = {
 class PeerManager extends EventEmitter {
   constructor(nodeId, nodeType = "validator") {
     super();
+    this.identity = {};
     this.nodeId = nodeId;
     this.nodeType = nodeType;
     this.peers = new Map(); // nodeId -> { socket, info, lastHeartbeat, status }
@@ -99,6 +100,11 @@ class PeerManager extends EventEmitter {
   /**
    * Connect to a peer
    */
+  // Identity announced in NODE_JOIN (set once the node key is loaded)
+  setIdentity(identity) {
+    this.identity = { ...(this.identity || {}), ...identity };
+  }
+
   connectToPeer(peerUrl, peerInfo = {}) {
     return new Promise((resolve, reject) => {
       try {
@@ -119,6 +125,8 @@ class PeerManager extends EventEmitter {
             data: {
               nodeId: this.nodeId,
               nodeType: this.nodeType,
+              // Block-signing key, so the peer can verify blocks we produce
+              publicKey: this.identity.publicKey,
               timestamp: Date.now(),
             },
           });

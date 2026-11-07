@@ -42,18 +42,44 @@ class Block {
     }
   }
 
+  // Unambiguous serialisation of every hashed field (the previous string
+  // concatenation added index + timestamp numerically before joining)
   calculateHash() {
     return crypto
       .createHash("sha256")
       .update(
-        this.index +
-          this.timestamp +
-          JSON.stringify(this.data) +
-          this.previousHash +
-          this.nonce +
-          (this.merkleRoot || ""),
+        JSON.stringify([
+          this.index,
+          this.timestamp,
+          this.data,
+          this.previousHash,
+          this.nonce,
+          this.merkleRoot || "",
+        ]),
       )
       .digest("hex");
+  }
+
+  // Rebuild a Block instance from plain JSON (peer messages, LevelDB).
+  // merkleRoot is always recomputed from the data, never trusted.
+  static fromJSON(d) {
+    const block = new Block(d.index, d.timestamp, d.data, d.previousHash);
+    block.nonce = d.nonce;
+    block.validator = d.validator || "";
+    block.signature = d.signature || "";
+    block.hash = d.hash;
+    return block;
+  }
+
+  // Every node must start from the same genesis block, otherwise honest nodes
+  // can never agree and any "longer" chain looks like a valid replacement.
+  static genesis() {
+    return new Block(
+      0,
+      Block.GENESIS_TIMESTAMP,
+      { message: "Genesis Block", transactions: [] },
+      "0",
+    );
   }
 
   mineBlock(difficulty) {
@@ -103,5 +129,8 @@ class Block {
     }
   }
 }
+
+// 2025-01-01T00:00:00Z — fixed so all nodes share one genesis hash
+Block.GENESIS_TIMESTAMP = 1735689600000;
 
 module.exports = Block;

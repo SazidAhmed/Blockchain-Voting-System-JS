@@ -2,7 +2,19 @@
 
 ## Consensus
 
-Development uses simplified **Proof of Work** (difficulty 2, leading zeros). `Block.mineBlock()` in `services/blockchain-node/src/core/block.js:59` increments nonce until hash meets difficulty target. Production path is BFT consensus (Byzantine Fault Tolerance) — `ByzantineValidator` module exists but PoW remains default.
+Blocks use a light **Proof of Work** (difficulty 2, leading zeros) plus a **validator signature**. Every node starts from the same fixed genesis block (`Block.genesis()`); a node holding a ledger with a different genesis or the old hash format refuses to start until its data is reset.
+
+Every block received from a peer — singly (`BLOCK_BROADCAST`) or as a whole chain (`CHAIN`) — is fully validated (`Blockchain.validateBlock` / `validateChain`):
+
+- index and `previousHash` linkage, non-decreasing timestamp, not more than 2 minutes in the future
+- Merkle root and block hash recomputed from the contents (supplied values are never trusted)
+- proof-of-work target
+- signature by a **known validator** (see *Validator keys* in the [API doc](../api/blockchain-node.md#node-identity))
+- every vote transaction: hash, vote-authority signature, and a nullifier not already on the chain
+
+A longer chain replaces the local one only if it is valid **and still contains every vote the node already holds**, so a fork can never drop recorded votes.
+
+This is not Byzantine fault tolerant consensus. A node holding the shared API key can still join, and without `TRUSTED_VALIDATORS` it can register a new validator identity and extend the chain with empty blocks. It cannot add, alter, replay or drop votes. Use `TRUSTED_VALIDATORS` in production.
 
 ## Peer Network
 
@@ -124,9 +136,9 @@ If the LevelDB volume is destroyed, a new identity is created. Keypairs are neve
 
 ## Network Recovery & Byzantine Tolerance
 
-`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations; manual review required for release. Chain sync uses longest-chain rule with block index, previousHash, hash integrity, and validator signature validation.
+`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations; manual review required for release. Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus); a node that receives a block ahead of its tip requests the sender's chain.
 
-The 4-node network tolerates faults via peer health monitoring and quarantine — a quarantined node is excluded from consensus until manually released. Full BFT consensus (PBFT) is a documented production target but not yet implemented.
+Quarantine excludes misbehaving peers until manually released. Full BFT consensus (PBFT) is a production target and is not implemented.
 
 ## Further Reading
 
