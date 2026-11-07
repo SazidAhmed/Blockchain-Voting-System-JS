@@ -204,7 +204,7 @@ One-time password codes for voter registration.
 | Column           | Type            | Constraints        | Description                              |
 | ---------------- | --------------- | ------------------ | ---------------------------------------- |
 | `id`             | BIGINT UNSIGNED | PK, AUTO_INCREMENT | Surrogate key (avoids string clustering) |
-| `institution_id` | VARCHAR(20)     | UNIQUE, NOT NULL   | University ID (lookup index)             |
+| `institution_id` | VARCHAR(50)     | UNIQUE, NOT NULL   | University ID (lookup index)             |
 | `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP                              |
 | `email`          | VARCHAR(255)    | NOT NULL           | Email for OTP delivery                   |
 | `expires_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
@@ -212,6 +212,7 @@ One-time password codes for voter registration.
 | `attempts`       | INT             | DEFAULT 0          | Verification attempts                    |
 | `verified`       | BOOLEAN         | DEFAULT FALSE      | Whether OTP was verified                 |
 | `verified_at`    | BIGINT          | NULL               | Unix timestamp when verified             |
+| `verification_token_hash` | CHAR(64) | NULL          | SHA-256 of the single-use registration token from `/verify-otp` |
 
 **Indexes:** `institution_id` (UNIQUE)
 

@@ -116,7 +116,7 @@ Send OTP to the member's institutional email.
 
 ### `POST /api/users/verify-otp`
 
-Verify the OTP code. Required before registration.
+Verify the OTP code. Required before registration. Attempts are counted atomically (3 per code). On success the response carries a single-use `registrationToken` (valid 15 minutes) that must be sent to `/api/users/register` from the same client; while it is valid, nobody can request a new code for the same ID.
 
 **Auth:** none
 
@@ -129,12 +129,12 @@ Verify the OTP code. Required before registration.
 **Response 200:**
 
 ```json
-{ "message": "OTP verified successfully", "verified": true }
+{ "message": "Email verified successfully.", "verified": true, "registrationToken": "64-hex single-use token" }
 ```
 
 ### `POST /api/users/register`
 
-Register a new voter. Requires a previously verified OTP. Client-side key generation required — server does not generate keys. Auto-registers user for all active/pending elections.
+Register a new voter. Requires the `registrationToken` from `/verify-otp`; it is consumed atomically, so only one registration can use it. Client-side key generation required — server does not generate keys. Auto-registers user for all active/pending elections.
 
 **Auth:** none
 
@@ -147,9 +147,12 @@ Register a new voter. Requires a previously verified OTP. Client-side key genera
   "institutionId": "STU00001",
   "password": "strongPassword123",
   "publicKey": "ecdsa-p256-public-key-base64",
-  "encryptionPublicKey": "rsa-oaep-public-key-base64"
+  "encryptionPublicKey": "rsa-oaep-public-key-base64",
+  "registrationToken": "token from /verify-otp"
 }
 ```
+
+**Response 403:** `{ "message": "...", "requiresOTP": true }` when the token is missing, wrong, expired or already used.
 
 **Response 201:**
 

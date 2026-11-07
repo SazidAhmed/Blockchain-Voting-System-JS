@@ -328,6 +328,7 @@ export default {
   data() {
     return {
       currentStep: 1,
+      registrationToken: "",
       studentId: "",
       name: "",
       email: "",
@@ -428,10 +429,13 @@ export default {
       this.localError = "";
 
       try {
-        await api.post("/users/verify-otp", {
+        const { data } = await api.post("/users/verify-otp", {
           institutionId: this.studentId.trim().toUpperCase(),
           code: this.otpCode,
         });
+        // Single-use token proving THIS browser completed the email check;
+        // the backend requires it on /users/register
+        this.registrationToken = data.registrationToken || "";
 
         this.currentStep = 3;
         this.localError = "";
@@ -515,6 +519,7 @@ export default {
           password: this.password,
           publicKey: publicKeys.signingPublicKey,
           encryptionPublicKey: publicKeys.encryptionPublicKey,
+          registrationToken: this.registrationToken,
         });
 
         this.$store.commit("SET_ERROR", null);

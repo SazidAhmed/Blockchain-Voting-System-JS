@@ -23,8 +23,16 @@ const emailService = require("./services/emailService");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Trust proxy (required for correct IP behind reverse proxy / load balancer)
-app.set("trust proxy", 1);
+// Trust X-Forwarded-For only when a reverse proxy really is in front
+// (TRUST_PROXY=1 behind nginx in docker-compose.prod.yml). Trusting it while
+// the backend is reachable directly lets any client spoof its IP and bypass
+// every per-IP rate limit (login, OTP, registration, votes).
+function parseTrustProxy(value) {
+  if (value === undefined || value === "" || value === "false") return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value; // e.g. "loopback, 10.0.0.0/8"
+}
+app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 
 // Health check endpoint (before CORS so Docker healthcheck without Origin header works)
 app.get("/health", (req, res) => {

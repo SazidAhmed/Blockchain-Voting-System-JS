@@ -100,7 +100,9 @@ class EmailService {
    * Get the appropriate transporter for an email address
    */
   async getTransporter(email) {
-    if (this.isInstitutionalDomain(email)) {
+    // Ethereal is a public test mailbox: never use it in production, where
+    // the OTP must reach the student's real inbox
+    if (process.env.NODE_ENV !== "production" && this.isInstitutionalDomain(email)) {
       await this.initializeEthereal();
       return this.etherealTransporter;
     }
@@ -117,12 +119,18 @@ class EmailService {
    * @returns {Promise<{success: boolean, messageId?: string, previewUrl?: string}>}
    */
   async sendOTPEmail(to, otp, fullName, institutionId) {
-    const isEthereal = this.isInstitutionalDomain(to);
+    const isProduction = process.env.NODE_ENV === "production";
+    // OTPs are printed only on explicit opt-in, and never in production
+    const debugOtp = !isProduction && process.env.DEV_OTP_DEBUG === "true";
+    const isEthereal = !isProduction && this.isInstitutionalDomain(to);
     const transporter = await this.getTransporter(to);
 
     if (!transporter) {
       console.error("No email transporter available");
-      if (process.env.NODE_ENV !== "production") {
+      if (isProduction) {
+        throw new Error("Email delivery is not configured. Please contact support.");
+      }
+      if (debugOtp) {
         console.log(`\n${"=".repeat(50)}`);
         console.log(`📧 EMAIL FALLBACK (no transporter)`);
         console.log(`To: ${to}`);
@@ -159,7 +167,7 @@ class EmailService {
         `✅ OTP email sent to ${to} (ID: ${institutionId}) — MessageID: ${info.messageId}`,
       );
 
-      if (process.env.DEV_OTP_DEBUG === "true") {
+      if (debugOtp) {
         console.log(`🔑 [DEV] OTP for ${institutionId}: ${otp}`);
       }
 
@@ -167,7 +175,7 @@ class EmailService {
     } catch (error) {
       console.error(`❌ Failed to send OTP email to ${to}:`, error.message);
 
-      if (process.env.DEV_OTP_DEBUG === "true") {
+      if (debugOtp) {
         console.log(`\n${"=".repeat(50)}`);
         console.log(`📧 EMAIL FALLBACK (send failed)`);
         console.log(`To: ${to}`);
@@ -204,7 +212,12 @@ If you did not request this code, please ignore this email.
   /**
    * Generate HTML email content
    */
-  getHTMLEmail(otp, fullName, institutionId) {
+  getHTMLEmail(otp, rawFullName, rawInstitutionId) {
+    // Directory values are interpolated into HTML: escape them
+    const esc = (v) =>
+      String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const fullName = esc(rawFullName);
+    const institutionId = esc(rawInstitutionId);
     return `
 <!DOCTYPE html>
 <html>

@@ -1,9 +1,16 @@
-const rateLimit = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
-function createLimiter({ windowMs, max, message }) {
+// Operators can raise limits for shared campus NATs, e.g. RATE_LIMIT_GENERAL_MAX=1000
+const envInt = (name, fallback) => {
+  const n = parseInt(process.env[name], 10);
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+};
+
+function createLimiter({ windowMs, max, message, keyGenerator }) {
   return rateLimit({
     windowMs,
     max,
+    ...(keyGenerator ? { keyGenerator } : {}),
     message: { message },
     standardHeaders: true,
     legacyHeaders: false,
@@ -28,14 +35,18 @@ const loginLimiter = createLimiter({
   message:
     "Too many login attempts from this IP, please try again after 15 minutes",
 });
+// Per account (must run after auth): voters behind one campus NAT share an
+// IP, so an IP-keyed vote limit would lock out everyone after 10 votes.
 const voteLimiter = createLimiter({
   windowMs: 60 * 60 * 1000,
-  max: 10,
-  message: "Too many voting attempts from this IP, please slow down",
+  max: envInt("RATE_LIMIT_VOTE_MAX", 10),
+  message: "Too many voting attempts, please slow down",
+  keyGenerator: (req) =>
+    req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip),
 });
 const generalLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: envInt("RATE_LIMIT_GENERAL_MAX", 100),
   message: "Too many requests from this IP, please try again later",
 });
 const otpLimiter = createLimiter({

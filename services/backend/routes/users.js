@@ -193,7 +193,12 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
       return res.status(400).json({ message: result.message });
     }
 
-    res.json({ message: result.message, verified: true });
+    // Single-use token that must accompany /register from this client
+    res.json({
+      message: result.message,
+      verified: true,
+      registrationToken: result.registrationToken,
+    });
   } catch (err) {
     console.error("OTP verify error:", err);
     res.status(500).json({ message: "Verification failed. Please try again." });
@@ -215,8 +220,10 @@ router.post(
         return res.status(400).json({ message: INVALID_ID_MESSAGE });
       }
 
-      // ✅ Verify that email OTP was completed for this institution ID
-      if (!(await otpService.isVerified(institutionId))) {
+      // ✅ Verify that email OTP was completed for this institution ID BY THIS
+      // CLIENT: the registration token from /verify-otp is required
+      const { registrationToken } = req.body;
+      if (!(await otpService.isVerified(institutionId, registrationToken))) {
         return res.status(403).json({
           message:
             "Email verification required. Please verify your email before registering.",
@@ -273,6 +280,15 @@ router.post(
         .createHash("sha256")
         .update(institutionId)
         .digest("hex");
+
+      // Consume the verification atomically: exactly one request can use it
+      if (!(await otpService.consumeVerification(institutionId, registrationToken))) {
+        return res.status(403).json({
+          message:
+            "Email verification is no longer valid. Please verify your email again.",
+          requiresOTP: true,
+        });
+      }
 
       // Insert user into database
       const [result] = await pool.query(
@@ -370,9 +386,6 @@ router.post(
           markErr.message,
         );
       }
-
-      // Consume the OTP verification (one-time use)
-      await otpService.consumeVerification(institutionId);
 
       res.status(201).json(response);
     } catch (err) {

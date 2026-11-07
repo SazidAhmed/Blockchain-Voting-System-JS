@@ -21,7 +21,7 @@ cp .env.example .env
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-Services wait for healthchecks before starting. Backend runs migrations automatically on boot.
+Services wait for healthchecks before starting. On a fresh MySQL volume the `.sql` files in `services/backend/migrations/` run via the MySQL init; `.js` migrations (upgrades for existing databases) run only with `npm run migrate` in `services/backend` — the backend does not migrate on boot.
 
 ## Commands
 

@@ -479,14 +479,17 @@ CREATE TABLE IF NOT EXISTS system_config (
 -- =====================================================
 CREATE TABLE IF NOT EXISTS otp_codes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institution_id VARCHAR(20) UNIQUE NOT NULL,
+    institution_id VARCHAR(50) UNIQUE NOT NULL,
     code VARCHAR(10) NOT NULL,
     email VARCHAR(255) NOT NULL,
     expires_at BIGINT NOT NULL,
     created_at BIGINT NOT NULL,
     attempts INT DEFAULT 0,
     verified BOOLEAN DEFAULT FALSE,
-    verified_at BIGINT NULL
+    verified_at BIGINT NULL,
+    -- SHA-256 of the single-use registration token issued by /verify-otp
+    -- (existing databases get this column from migration 002)
+    verification_token_hash CHAR(64) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP codes for voter registration';
 
 -- =====================================================

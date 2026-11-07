@@ -42,7 +42,7 @@ Every port is configurable via `.env`. Defaults shown below:
 | Variable        | Default       | Description                          |
 | --------------- | ------------- | ------------------------------------ |
 | `NODE_ENV`      | `development` | Runtime mode                         |
-| `DEV_OTP_DEBUG` | `false`       | Log OTP codes to console for dev use |
+| `DEV_OTP_DEBUG` | `false`       | Log OTP codes to console for dev use. Ignored when `NODE_ENV=production`; OTPs are never logged otherwise |
 
 ### Backend (port ${BACKEND_PORT})
 
@@ -58,6 +58,9 @@ Every port is configurable via `.env`. Defaults shown below:
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 | `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
+| `TRUST_PROXY`          | _(unset = off)_                                        | Set to `1` only when a reverse proxy (nginx) is in front and overwrites `X-Forwarded-For`. When off, client-supplied `X-Forwarded-For` is ignored |
+| `RATE_LIMIT_GENERAL_MAX` | `100`                                                | Requests per IP per 15 min. Raise for large shared campus NATs |
+| `RATE_LIMIT_VOTE_MAX`  | `10`                                                   | Vote attempts per **account** per hour |
 
 ### MySQL
 
@@ -94,6 +97,7 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | `BLOCKCHAIN_NODE_URL` | `http://blockchain-node:3001` | Internal node URL                            |
 | `BLOCKCHAIN_API_KEY`  | _(required)_                  | API key for node access (`x-api-key` header) |
 | `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
+| `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
 | `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |

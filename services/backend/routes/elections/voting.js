@@ -163,7 +163,7 @@ router.get("/:id/nullifier", auth, async (req, res) => {
 // @route   POST /api/elections/:id/vote
 // @desc    Cast a vote in an election
 // @access  Private
-router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
+router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
   const electionId = String(req.params.id);
   const userId = req.user.id;
   let connection;

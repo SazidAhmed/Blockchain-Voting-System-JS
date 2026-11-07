@@ -32,7 +32,7 @@ Edit `.env` to change secrets (JWT_SECRET, DB passwords, BLOCKCHAIN_API_KEY, INS
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-First build takes 2-3 minutes. Backend runs migrations automatically on boot.
+First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; to upgrade an existing database run `npm run migrate` in `services/backend` (the backend does not migrate on boot).
 
 ### 4. Verify
 

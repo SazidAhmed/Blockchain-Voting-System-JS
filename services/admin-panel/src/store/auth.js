@@ -58,7 +58,14 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
-  function logout() {
+  async function logout() {
+    // Revoke the session server-side (blacklists the JWT and clears the
+    // httpOnly admin cookie); clearing local state alone left it valid
+    try {
+      await api.post("/users/logout");
+    } catch {
+      // Already expired or offline: still clear local state
+    }
     user.value = null;
     localStorage.removeItem("admin_user");
     error.value = null;

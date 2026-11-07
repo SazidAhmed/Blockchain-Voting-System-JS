@@ -147,7 +147,14 @@ export default createStore({
       }
     },
 
-    logout({ commit }) {
+    async logout({ commit }) {
+      // Revoke the session server-side (blacklists the JWT and clears the
+      // httpOnly cookie); clearing local state alone left the cookie valid
+      try {
+        await api.post("/users/logout");
+      } catch {
+        // Already expired or offline: still clear local state
+      }
       commit("CLEAR_AUTH");
       // Clear cryptographic keys from memory
       keyManager.clearKeys();

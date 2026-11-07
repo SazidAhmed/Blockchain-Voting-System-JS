@@ -332,6 +332,8 @@ services:
       DB_NAME: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       NULLIFIER_SECRET: ${NULLIFIER_SECRET:?NULLIFIER_SECRET is required}
+      # Behind nginx (one hop) — nginx overwrites X-Forwarded-For with $remote_addr
+      TRUST_PROXY: "1"
       TALLY_KEY_ENCRYPTION_KEY: ${TALLY_KEY_ENCRYPTION_KEY:?TALLY_KEY_ENCRYPTION_KEY is required}
       VOTE_AUTHORITY_PRIVATE_KEY: ${VOTE_AUTHORITY_PRIVATE_KEY:?VOTE_AUTHORITY_PRIVATE_KEY is required}
       BLOCKCHAIN_NODE_URL: ${BLOCKCHAIN_NODE_URL:?BLOCKCHAIN_NODE_URL is required}
