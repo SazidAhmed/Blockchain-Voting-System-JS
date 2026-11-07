@@ -27,8 +27,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Check PR title format
+        # The title is attacker-controlled: pass it via env, never interpolate
+        # ${{ }} into the script (a crafted title would run as shell code)
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
         run: |
-          TITLE="${{ github.event.pull_request.title }}"
           PATTERN='^(feat|fix|docs|style|refactor|test|chore|ci|build|perf|revert)(\(.+\))?: .{1,72}$'
           if [[ ! "$TITLE" =~ $PATTERN ]]; then
             echo "::error::PR title must follow Conventional Commits format."
@@ -78,8 +81,10 @@ jobs:
               '|-------|--------|',
               ...checks.map(c => `| ${c.name} | ${c.status} |`),
               '',
-              `> PR by @${{ github.event.pull_request.user.login }}`,
-              `> Target: **${{ github.event.pull_request.base.ref }}**`,
+              // Read PR fields from the event payload instead of ${{ }} so
+              // they are data, not code spliced into this script
+              `> PR by @${context.payload.pull_request.user.login}`,
+              `> Target: **${context.payload.pull_request.base.ref}**`,
             ].join('\n');
 
             // Find existing bot comment
