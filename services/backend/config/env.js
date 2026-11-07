@@ -32,6 +32,11 @@ function collectEnvProblems(env = process.env) {
     problems.push("JWT_SECRET and NULLIFIER_SECRET must be different");
   }
 
+  const tallyWrapKey = env.TALLY_KEY_ENCRYPTION_KEY || "";
+  if (!/^[0-9a-fA-F]{64}$/.test(tallyWrapKey)) {
+    problems.push("TALLY_KEY_ENCRYPTION_KEY must be 64 hex characters (32 bytes)");
+  }
+
   const authorityKey = env.VOTE_AUTHORITY_PRIVATE_KEY || "";
   if (!authorityKey || isPlaceholder(authorityKey)) {
     problems.push("VOTE_AUTHORITY_PRIVATE_KEY is required (base64 PKCS#8 P-256)");

@@ -9,6 +9,8 @@ const {
 } = require("../../middleware/validation");
 const { withAdminAudit } = require("../../middleware/auditMiddleware");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
+const { wrapElectionKey } = require("../../utils/electionKeys");
+const { computeElectionTally } = require("../../services/tally");
 
 const adminLogger = new AdminAuditLogger(pool);
 
@@ -102,7 +104,8 @@ router.post(
           "pending",
           adminId,
           electionPublicKey,
-          tallyKey,
+          // Stored encrypted under TALLY_KEY_ENCRYPTION_KEY, never as plain PEM
+          wrapElectionKey(tallyKey),
           false,
         ],
       );
@@ -235,60 +238,41 @@ router.get("/:id", validateElectionId, async (req, res) => {
       [req.params.id],
     );
 
-    // Tally votes per candidate from votes_meta (RSA-encrypted ballots)
-    const [votes] = await pool.query(
-      "SELECT encrypted_ballot FROM votes_meta WHERE election_id = ?",
-      [req.params.id],
-    );
-    const tally = {};
-    for (const v of votes) {
-      try {
-        let ballot;
-        if (election.tally_key) {
-          const decrypted = crypto.privateDecrypt(
-            { key: election.tally_key, oaepHash: "sha256" },
-            Buffer.from(v.encrypted_ballot, "base64"),
-          );
-          ballot = JSON.parse(decrypted.toString("utf8"));
-        } else {
-          // ponytail: tally with no key — skip encrypted ballots
-          continue;
-        }
-        const cid = ballot.candidateId;
-        if (cid) tally[cid] = (tally[cid] || 0) + 1;
-      } catch (err) {
-        console.warn("Ballot decrypt error:", err.message);
-      }
-    }
+    const { tally_key, ...safeElection } = election;
 
-    const totalVotes = Object.values(tally).reduce(
-      (sum, count) => sum + count,
-      0,
-    );
-
-    if (election.results_released) {
-      // Results released — return plaintext tally
-      const candidatesWithVotes = candidates.map((c) => ({
-        ...c,
-        votes_count: tally[c.id] || 0,
-      }));
-
-      const { tally_key, ...safeElection } = election;
-      res.json({
-        ...safeElection,
-        candidates: candidatesWithVotes,
-        totalVotes,
-        resultsReleased: true,
-      });
-    } else {
-      // Results not released — do not expose any tally (H-17)
-      const { tally_key, ...safeElection } = election;
-      res.json({
+    // Nothing is decrypted before results are released (H-17, M-44); after
+    // release the tally is computed from the blockchain ledger (cached).
+    if (!election.results_released) {
+      return res.json({
         ...safeElection,
         candidates: candidates.map((c) => ({ ...c, votes_count: null })),
         resultsReleased: false,
       });
     }
+
+    let result;
+    try {
+      result = await computeElectionTally(election, candidates);
+    } catch (tallyErr) {
+      console.error(`Tally for election #${election.id} failed:`, tallyErr.message);
+      return res.json({
+        ...safeElection,
+        candidates: candidates.map((c) => ({ ...c, votes_count: null })),
+        resultsReleased: true,
+        tallyError: "Results are temporarily unavailable (ledger unreachable)",
+      });
+    }
+
+    res.json({
+      ...safeElection,
+      candidates: candidates.map((c) => ({
+        ...c,
+        votes_count: result.tally[String(c.id)] || 0,
+      })),
+      totalVotes: result.totalVotes,
+      resultsReleased: true,
+      integrity: result.integrity,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

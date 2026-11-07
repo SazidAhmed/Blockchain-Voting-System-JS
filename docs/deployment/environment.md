@@ -57,6 +57,7 @@ Every port is configurable via `.env`. Defaults shown below:
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated CORS origins for backend               |
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
+| `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
 
 ### MySQL
 

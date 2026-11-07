@@ -144,6 +144,7 @@ echo "Checking secrets in $ENV_FILE ..."
 
 ensure_secret "JWT_SECRET" "JWT signing key (HS256, 128 hex)" 64 || true
 ensure_secret "NULLIFIER_SECRET" "nullifier HMAC key" 32 || true
+ensure_secret "TALLY_KEY_ENCRYPTION_KEY" "encrypts election private keys at rest (AES-256)" 32 || true
 ensure_secret "BLOCKCHAIN_API_KEY" "blockchain node API key (server-only)" 32 || true
 ensure_secret "INSTITUTION_API_KEY" "institution API key (server-only)" 32 || true
 ensure_secret "GRAFANA_ADMIN_PASSWORD" "Grafana admin password" 16 || true

@@ -49,7 +49,14 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
   Removing that requires blind signatures or anonymous credentials.
 - Votes are mined one per block right after submission, so timing still correlates a voter's request with a block.
   Batching or mixing would reduce this.
-- Election private keys still live with the backend; see the tally design for how they are stored.
+- The backend still holds the election private keys (encrypted at rest, see below). Threshold decryption would remove this single point of trust.
+
+## Tally
+
+- Results are counted from the **ledger**, not from `votes_meta` (`services/backend/services/tally.js`). The backend re-verifies each vote's authority signature, counts one ballot per nullifier, and accepts a ballot only if it decrypts, names this election and names one of its candidates.
+- The ledger count is compared with `votes_meta`; any difference is returned as `integrity.consistent = false` and logged as `TALLY INTEGRITY WARNING`.
+- Nothing is decrypted before results are released, and results can only be released after voting ends.
+- Election private keys are stored in `elections.tally_key` encrypted with `TALLY_KEY_ENCRYPTION_KEY` (AES-256-GCM, prefix `enc:v1:`). A database dump or backup alone cannot decrypt ballots. Keys created earlier are plaintext; encrypt them with `node scripts/wrap-election-keys.js --apply` (dry run without `--apply`). Keep `TALLY_KEY_ENCRYPTION_KEY` out of the database and its backups.
 
 ## Operational notes
 

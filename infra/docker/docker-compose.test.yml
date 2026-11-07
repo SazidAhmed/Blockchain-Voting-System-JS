@@ -353,6 +353,7 @@ services:
       DB_NAME: ${TEST_MYSQL_DATABASE:-voting_test_db}
       JWT_SECRET: ${TEST_JWT_SECRET:-test-jwt-secret-for-integration-tests}
       NULLIFIER_SECRET: ${TEST_NULLIFIER_SECRET:-test-nullifier-secret-for-integration-tests}
+      TALLY_KEY_ENCRYPTION_KEY: ${TEST_TALLY_KEY_ENCRYPTION_KEY:-59f0f701917338d6188d801940a749d7fd940e0b769028414fe7babe24b95147}
       # Test-only vote-authority keypair (never use outside the isolated test stack)
       VOTE_AUTHORITY_PRIVATE_KEY: ${TEST_VOTE_AUTHORITY_PRIVATE_KEY:-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg+e2VuXrvYQpBm5SvGn7DHGPaf4/CVAUqm16TDM/B9lGhRANCAAQEqPVm9aYErFlWS2HWaFIoY+wDjdTd3Pu+kMlIUs6lwEM5EQOYa3rEZx8Q3Ss6F28nW0cH2M08BFy0dfgdPRCJ}
       BLOCKCHAIN_NODE_URL: http://voting-test-blockchain:${TEST_BLOCKCHAIN_NODE1_PORT:-3010}

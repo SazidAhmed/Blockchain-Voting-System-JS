@@ -255,7 +255,7 @@ List all elections, ordered by created_at descending.
 
 ### `GET /api/elections/:id`
 
-Get a single election with candidates and vote tally. Results are encrypted until released.
+Get a single election with candidates and, once results are released, the vote tally. Nothing is decrypted before release. After release the tally is computed from the blockchain ledger (authority signatures re-verified, one ballot per nullifier, only ballots for this election's candidates) and cached; the response adds `totalVotes` and an `integrity` object (`source`, `ledgerVotes`, `recordedVotes`, `consistent`, `invalidBallots`, …). If the ledger is unreachable the response carries `tallyError` and null counts.
 
 **Auth:** none
 
@@ -366,7 +366,7 @@ Delete an election and all related data. Cannot delete an active election that h
 
 ### `POST /api/elections/:id/release`
 
-Release election results — makes plaintext vote tallies publicly visible. Once released, the `encryptedTally` field is replaced with actual `votes_count` values. Cannot release results that are already released.
+Release election results. Allowed only after voting has ended (`status = completed` or `end_date` passed); results are also auto-released once `end_date` passes. After release, `GET /api/elections/:id` returns per-candidate `votes_count` tallied from the blockchain ledger.
 
 **Auth:** adminAuth
 
@@ -380,6 +380,8 @@ Release election results — makes plaintext vote tallies publicly visible. Once
 ```
 
 **Response 400:** `{ "message": "Results already released" }`
+
+**Response 403:** `{ "message": "Results can only be released after voting has ended" }`
 
 **Response 404:** `{ "message": "Election not found" }`
 
