@@ -2,8 +2,10 @@ const { Router } = require("express");
 
 const router = Router();
 
+// Dev-only tool. Mounted only when NODE_ENV !== "production" and
+// ENABLE_VOTER_PICKER=true (see app.js). The API key is never embedded in the
+// page: the operator enters it once and it stays in sessionStorage.
 router.get("/voter-picker", (_req, res) => {
-  const apiKey = process.env.INSTITUTION_API_KEY || "";
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -99,7 +101,11 @@ router.get("/voter-picker", (_req, res) => {
 
 <script>
 function h(s) { return String(s).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#x27;'}[c]; }); }
-const API_KEY = ${JSON.stringify(apiKey)};
+const API_KEY = sessionStorage.getItem('institutionApiKey') || (function () {
+  const k = window.prompt('Institution API key (dev tool):') || '';
+  if (k) sessionStorage.setItem('institutionApiKey', k);
+  return k;
+})();
 const AUTH_HEADERS = API_KEY ? { 'x-api-key': API_KEY } : {};
 const LIMIT = 20;
 let state = { page: 1, role: '', voterFilter: null, search: '', lastPage: 1 };

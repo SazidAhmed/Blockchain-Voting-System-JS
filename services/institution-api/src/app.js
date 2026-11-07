@@ -76,7 +76,13 @@ app.use("/api/lookup", lookupLimiter);
 app.use("/api/search", lookupLimiter);
 app.use(membersRoute);
 app.use(lookupRoute);
-app.use(voterPickerRoute);
+// Dev tool: opt-in and never in production
+if (
+  process.env.NODE_ENV !== "production" &&
+  process.env.ENABLE_VOTER_PICKER === "true"
+) {
+  app.use(voterPickerRoute);
+}
 
 // 404 handler
 app.use((req, res) => {

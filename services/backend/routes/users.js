@@ -9,7 +9,12 @@ const {
   registerLimiter,
   loginLimiter,
   otpLimiter,
+  lookupLimiter,
 } = require("../middleware/rateLimiter");
+const {
+  normalizeInstitutionId,
+  maskEmail,
+} = require("../utils/institutionId");
 const {
   validateRegistration,
   validateLogin,
@@ -27,42 +32,75 @@ const INSTITUTION_API_URL =
   process.env.INSTITUTION_API_URL || "http://localhost:4000";
 const INSTITUTION_API_KEY = process.env.INSTITUTION_API_KEY || "";
 
-// Helper: look up a member in the institutional directory
+const INVALID_ID_MESSAGE =
+  "Institution ID can only contain letters, numbers, hyphens, and underscores (3-50 characters).";
+
+// Helper: look up a member in the institutional directory.
+// `institutionId` must already be normalised by normalizeInstitutionId().
 async function lookupInstitutionMember(institutionId) {
+  if (!normalizeInstitutionId(institutionId)) return null;
+  let response;
   try {
-    const response = await axios.get(
-      `${INSTITUTION_API_URL}/api/lookup/${institutionId}`,
+    response = await axios.get(
+      `${INSTITUTION_API_URL}/api/lookup/${encodeURIComponent(institutionId)}`,
       {
         timeout: 5000,
+        maxRedirects: 0,
         headers: INSTITUTION_API_KEY
           ? { "x-api-key": INSTITUTION_API_KEY }
           : {},
       },
     );
-    return response.data;
   } catch (err) {
     if (err.response && err.response.status === 404) return null;
     throw new Error(
       "Institutional directory is currently unavailable. Please try again later.",
     );
   }
+
+  // Only accept the expected record shape for the requested ID
+  const m = response.data;
+  if (
+    !m ||
+    typeof m !== "object" ||
+    typeof m.fullName !== "string" ||
+    typeof m.email !== "string" ||
+    typeof m.role !== "string" ||
+    String(m.institutionId || "").toUpperCase() !== institutionId
+  ) {
+    throw new Error(
+      "Institutional directory returned an unexpected response. Please try again later.",
+    );
+  }
+  return m;
 }
 
 // @route   GET /api/users/institution-lookup/:institutionId
 // @desc    Look up a member in the institutional directory (proxy)
-// @access  Public
-router.get("/institution-lookup/:institutionId", async (req, res) => {
+// @access  Public — returns only what the registration form displays,
+//          with the email masked
+router.get("/institution-lookup/:institutionId", lookupLimiter, async (req, res) => {
+  const institutionId = normalizeInstitutionId(req.params.institutionId);
+  if (!institutionId) {
+    return res.status(400).json({ message: INVALID_ID_MESSAGE });
+  }
   try {
-    const member = await lookupInstitutionMember(
-      req.params.institutionId.toUpperCase(),
-    );
+    const member = await lookupInstitutionMember(institutionId);
     if (!member) {
       return res.status(404).json({
         message:
           "Institution ID not found. Please check your ID and try again.",
       });
     }
-    res.json(member);
+    res.json({
+      institutionId,
+      fullName: member.fullName,
+      email: maskEmail(member.email),
+      role: member.role,
+      department: member.department || "",
+      year: member.year || "",
+      isVoter: !!member.isVoter,
+    });
   } catch (err) {
     res.status(503).json({ message: err.message });
   }
@@ -73,16 +111,16 @@ router.get("/institution-lookup/:institutionId", async (req, res) => {
 // @access  Public
 router.post("/send-otp", otpLimiter, async (req, res) => {
   try {
-    const { institutionId } = req.body;
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
 
     if (!institutionId) {
-      return res.status(400).json({ message: "Institution ID is required." });
+      return res.status(400).json({ message: INVALID_ID_MESSAGE });
     }
 
     // Look up the member in the institutional directory
     let member;
     try {
-      member = await lookupInstitutionMember(institutionId.toUpperCase());
+      member = await lookupInstitutionMember(institutionId);
     } catch (err) {
       return res.status(503).json({ message: err.message });
     }
@@ -94,7 +132,7 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
     // Check if already registered as a voter
     const [existingUsers] = await pool.query(
       "SELECT id FROM users WHERE institution_id = ?",
-      [institutionId.toUpperCase()],
+      [institutionId],
     );
     if (existingUsers.length > 0) {
       return res.status(400).json({
@@ -115,11 +153,11 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
       member.email,
       otpData.code,
       member.fullName,
-      institutionId.toUpperCase(),
+      institutionId,
     );
 
     console.log(
-      `📧 OTP sent to ${otpData.maskedEmail} for ${institutionId.toUpperCase()}`,
+      `📧 OTP sent to ${otpData.maskedEmail} for ${institutionId}`,
     );
 
     res.json({
@@ -140,7 +178,8 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
 // @access  Public
 router.post("/verify-otp", otpLimiter, async (req, res) => {
   try {
-    const { institutionId, code } = req.body;
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
+    const code = req.body.code;
 
     if (!institutionId || !code) {
       return res.status(400).json({
@@ -170,8 +209,11 @@ router.post(
   validateRegistration,
   async (req, res) => {
     try {
-      const { institutionId, password, publicKey, encryptionPublicKey } =
-        req.body;
+      const { password, publicKey, encryptionPublicKey } = req.body;
+      const institutionId = normalizeInstitutionId(req.body.institutionId);
+      if (!institutionId) {
+        return res.status(400).json({ message: INVALID_ID_MESSAGE });
+      }
 
       // ✅ Verify that email OTP was completed for this institution ID
       if (!(await otpService.isVerified(institutionId))) {
@@ -185,7 +227,7 @@ router.post(
       // Verify institution ID against the institutional directory
       let member;
       try {
-        member = await lookupInstitutionMember(institutionId.toUpperCase());
+        member = await lookupInstitutionMember(institutionId);
       } catch (err) {
         return res.status(503).json({ message: err.message });
       }
@@ -317,7 +359,7 @@ router.post(
           patchHeaders.headers = { "x-api-key": institutionApiKey };
         }
         await axios.patch(
-          `${INSTITUTION_API_URL}/api/members/${institutionId.toUpperCase()}/voter`,
+          `${INSTITUTION_API_URL}/api/members/${encodeURIComponent(institutionId)}/voter`,
           { is_voter: true },
           patchHeaders,
         );

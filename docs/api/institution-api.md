@@ -12,7 +12,7 @@ http://localhost:4000
 
 ## Authentication
 
-**All endpoints require an API key via `x-api-key` header** (set via `INSTITUTION_API_KEY` env var). Except `/api/health` and `/voter-picker` which are public.
+**All endpoints require an API key via `x-api-key` header** (set via `INSTITUTION_API_KEY` env var). Except `/api/health`, which is public. The dev-only `/voter-picker` page is disabled unless `ENABLE_VOTER_PICKER=true` (never in production).
 
 **As of audit resolution C-09:** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require authentication to prevent PII disclosure.
 
@@ -191,7 +191,9 @@ Search members by institution ID or full name.
 
 Returns an HTML page that renders a browser-based member browser with filtering, search, and pagination. Provides a developer-friendly way to pick an unused member ID for registration testing.
 
-**Auth:** none
+**Availability:** dev only. Mounted only when `NODE_ENV !== "production"` **and** `ENABLE_VOTER_PICKER=true`; otherwise the route returns 404.
+
+**Auth:** the page itself is static. It asks for the institution API key once (kept in `sessionStorage`) and sends it as `x-api-key` on its data requests. The key is never embedded in the HTML.
 
 **Response 200:** `text/html`
 

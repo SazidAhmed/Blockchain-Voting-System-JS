@@ -45,7 +45,15 @@ const otpLimiter = createLimiter({
     "Too many verification code requests. Please try again after 15 minutes.",
 });
 
+// Public directory lookup proxy: tight limit to slow directory enumeration
+const lookupLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: "Too many directory lookups. Please try again after 15 minutes.",
+});
+
 module.exports = {
+  lookupLimiter,
   registerLimiter,
   loginLimiter,
   voteLimiter,

@@ -62,7 +62,7 @@ Blockchain node and institution API endpoints use API key authentication via `x-
 
 **Blockchain node (C-06, C-07):** All chain data endpoints (`/chain`, `/node`, `/node/status`, `/network/status`) and Merkle verification (`/merkle/verify`) require `BLOCKCHAIN_API_KEY`. Only `/health` is public (used by Docker healthchecks and monitoring).
 
-**Institution API (C-09):** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require `INSTITUTION_API_KEY` to prevent PII disclosure. Only `/api/health` and `/voter-picker` are public.
+**Institution API (C-09):** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require `INSTITUTION_API_KEY` to prevent PII disclosure. Only `/api/health` is public; the dev-only `/voter-picker` tool is opt-in (`ENABLE_VOTER_PICKER=true`, never in production) and does not embed the key.
 
 ---
 
