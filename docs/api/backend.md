@@ -151,7 +151,6 @@ Register a new voter. Requires the `registrationToken` from `/verify-otp`; it is
   "institutionId": "STU00001",
   "password": "strongPassword123",
   "publicKey": "ecdsa-p256-public-key-base64",
-  "encryptionPublicKey": "rsa-oaep-public-key-base64",
   "registrationToken": "token from /verify-otp"
 }
 ```
@@ -168,8 +167,7 @@ Register a new voter. Requires the `registrationToken` from `/verify-otp`; it is
     "username": "John Smith",
     "role": "student",
     "email": "john.smith1@university.edu",
-    "publicKey": "...",
-    "encryptionPublicKey": "..."
+    "publicKey": "..."
   },
   "electionsRegistered": 2
 }
@@ -217,8 +215,7 @@ Authenticate. JWT set as httpOnly cookie.
     "username": "John Smith",
     "role": "student",
     "email": "...",
-    "publicKey": "...",
-    "encryptionPublicKey": "..."
+    "publicKey": "..."
   }
 }
 ```
@@ -239,7 +236,6 @@ Get the current authenticated user's profile.
   "role": "student",
   "email": "john.smith1@university.edu",
   "publicKey": "...",
-  "encryptionPublicKey": "...",
   "createdAt": "2026-07-15T12:00:00.000Z"
 }
 ```

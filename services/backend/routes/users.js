@@ -214,7 +214,7 @@ router.post(
   validateRegistration,
   async (req, res) => {
     try {
-      const { password, publicKey, encryptionPublicKey } = req.body;
+      const { password, publicKey } = req.body;
       const institutionId = normalizeInstitutionId(req.body.institutionId);
       if (!institutionId) {
         return res.status(400).json({ message: INVALID_ID_MESSAGE });
@@ -265,7 +265,7 @@ router.post(
       const hashedPassword = await hashPassword(password);
 
       // Require client-side key generation
-      if (!publicKey || !encryptionPublicKey) {
+      if (!publicKey) {
         return res.status(400).json({
           message:
             "Client-side key generation required. Please generate keys in your browser.",
@@ -273,13 +273,6 @@ router.post(
       }
 
       const userPublicKey = publicKey;
-      const userEncryptionPublicKey = encryptionPublicKey;
-
-      // Generate pseudonym ID (deterministic hash of institution ID for privacy)
-      const pseudonymId = crypto
-        .createHash("sha256")
-        .update(institutionId)
-        .digest("hex");
 
       // Consume the verification atomically: exactly one request can use it
       if (!(await otpService.consumeVerification(institutionId, registrationToken))) {
@@ -292,17 +285,8 @@ router.post(
 
       // Insert user into database
       const [result] = await pool.query(
-        "INSERT INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, encryption_public_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-          institutionId,
-          username,
-          hashedPassword,
-          role,
-          email,
-          userPublicKey,
-          pseudonymId,
-          userEncryptionPublicKey,
-        ],
+        "INSERT INTO users (institution_id, username, password, role, email, public_key) VALUES (?, ?, ?, ?, ?, ?)",
+        [institutionId, username, hashedPassword, role, email, userPublicKey],
       );
 
       const userId = result.insertId;
@@ -346,7 +330,6 @@ router.post(
           role,
           email,
           publicKey: userPublicKey,
-          encryptionPublicKey: userEncryptionPublicKey,
         },
         electionsRegistered: electionsRegisteredCount,
         ...(regError ? { registrationWarning: regError.message } : {}),
@@ -419,7 +402,7 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
 
     // Check if user exists
     const [users] = await pool.query(
-      "SELECT id, institution_id, username, role, email, password, public_key, encryption_public_key, registration_status, mfa_enabled, mfa_secret FROM users WHERE institution_id = ?",
+      "SELECT id, institution_id, username, role, email, password, public_key, registration_status FROM users WHERE institution_id = ?",
       [institutionId],
     );
 
@@ -511,7 +494,6 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
         role: user.role,
         email: user.email,
         publicKey: user.public_key,
-        encryptionPublicKey: user.encryption_public_key,
       },
     });
   } catch (err) {
@@ -545,7 +527,7 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
 router.get("/me", auth, async (req, res) => {
   try {
     const [users] = await pool.query(
-      "SELECT id, institution_id, username, role, email, public_key, encryption_public_key, created_at FROM users WHERE id = ?",
+      "SELECT id, institution_id, username, role, email, public_key, created_at FROM users WHERE id = ?",
       [req.user.id],
     );
 
@@ -561,7 +543,6 @@ router.get("/me", auth, async (req, res) => {
       role: user.role,
       email: user.email,
       publicKey: user.public_key,
-      encryptionPublicKey: user.encryption_public_key,
       createdAt: user.created_at,
     });
   } catch (err) {

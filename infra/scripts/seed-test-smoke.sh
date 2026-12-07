@@ -41,8 +41,8 @@ else
     # TEST-ONLY deterministic key; must match tests/helpers/vote-package.js
     SMOKE_PUBKEY=$(node "$(dirname "$0")/../../tests/helpers/vote-package.js" --public-key STU00001 2>/dev/null || echo "missing-test-key-STU00001")
     docker exec "$MYSQL_CONTAINER" mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
-      -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, registration_status) VALUES
-        ('STU00001','Smoke Test Voter','$VOTER_HASH','student','$SEED_VOTER_EMAIL','$SMOKE_PUBKEY',SHA2('STU00001',256),'verified')
+      -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, registration_status) VALUES
+        ('STU00001','Smoke Test Voter','$VOTER_HASH','student','$SEED_VOTER_EMAIL','$SMOKE_PUBKEY','verified')
       ON DUPLICATE KEY UPDATE public_key = VALUES(public_key);" 2>/dev/null
     echo -e "${GREEN}✓ Voter created${NC}"
   fi

@@ -421,11 +421,6 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
               onChain.encryptedBallot,
             ],
           );
-          await insertIfNew(
-            connection,
-            "INSERT INTO vote_receipts (election_id, nullifier_hash, transaction_hash) VALUES (?, ?, ?)",
-            [electionId, expectedNullifier, onChain.transactionHash],
-          );
         } else {
           console.error(
             `Election ${electionId}: a vote is on the ledger but could not be copied to votes_meta`,
@@ -501,10 +496,6 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     await connection.query(
       "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
       [registration.id],
-    );
-    await connection.query(
-      "INSERT INTO vote_receipts (election_id, nullifier_hash, transaction_hash) VALUES (?, ?, ?)",
-      [electionId, expectedNullifier, finalTransactionHash],
     );
 
     await connection.commit();

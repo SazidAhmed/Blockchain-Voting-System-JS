@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useAuthStore } from './auth'
 import api from '../services/api'
 
@@ -8,10 +8,6 @@ export const useElectionsStore = defineStore('elections', () => {
   const elections = ref([])
   const loading = ref(false)
   const error = ref(null)
-
-  // Getters
-  const getElections = computed(() => elections.value)
-  const electionsCount = computed(() => elections.value.length)
 
   // Actions
   async function fetchElections() {
@@ -95,24 +91,16 @@ export const useElectionsStore = defineStore('elections', () => {
     }
   }
 
-  function clearError() {
-    error.value = null
-  }
-
   return {
     // State
     elections,
     loading,
     error,
-    // Getters
-    getElections,
-    electionsCount,
     // Actions
     fetchElections,
     createElection,
     updateElection,
     updateElectionStatus,
-    deleteElection,
-    clearError
+    deleteElection
   }
 })

@@ -166,16 +166,13 @@ Encryption that also produces an authentication tag. Any modification to ciphert
 Browser native cryptographic API (`window.crypto.subtle`). Provides ECDSA P-256, RSA-OAEP, AES-GCM, PBKDF2, and SHA-256 operations. Used for all client-side crypto: key generation, signing, encryption, key derivation. Private keys are `CryptoKey` objects in memory, never directly exposed to JavaScript.
 
 **Key Generation**
-Client-side creation of ECDSA + RSA keypairs via Web Crypto API. Happens during voter registration. Private keys never leave the browser.
+Client-side creation of the voter's ECDSA P-256 keypair via Web Crypto API. Happens during voter registration. Private keys never leave the browser.
 
 **Key Storage**
-Private keys encrypted with AES-256-GCM using a random salt per encryption (not derived from userId) + PBKDF2-derived key from the user's password, stored in browser **IndexedDB** under `voting_keys_{userId}`. Public keys sent to backend during registration.
+Private keys encrypted with AES-256-GCM using a random salt per encryption (not derived from userId) + PBKDF2-derived key from the user's password, stored in browser **IndexedDB** under `voting_keys_{userId}`. The public key is sent to the backend during registration.
 
 **Key Lifecycle**
 Generate (registration) → Load (login) → Use (signing/encryption) → Clear (logout). Keys held in memory as CryptoKey objects for session lifetime.
-
-**Key Backup**
-Export private keys as base64 with security warning. User must store securely. Can re-import via `importKeysFromBackup()`.
 
 **Key Revocation**
 Not currently implemented. Production recommendation: IndexedDB with Hardware Security Module (HSM) or WebAuthn.
@@ -198,10 +195,10 @@ Random value added to password before hashing. Prevents rainbow table attacks (p
 ## Nullifiers
 
 **Nullifier**
-Unique per-voter-per-election identifier derived by the backend: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. Prevents double-voting. Deterministic: same voter + same election = same nullifier. Different elections produce different nullifiers. Irreversible: cannot recover private key from nullifier.
+Unique per-voter-per-election identifier derived by the backend: `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:" + electionId + ":" + userId)`. Prevents double-voting. Deterministic: same voter + same election = same nullifier. Different elections produce different nullifiers. Irreversible: cannot recover private key from nullifier.
 
 **Double-Vote Prevention**
-Core election integrity mechanism. Backend checks nullifier uniqueness (via UNIQUE constraint on `nullifier_hash`) before accepting any vote. If nullifier already exists in `votes_meta`, vote rejected with 400. Nullifiers are client-supplied — server never derives them.
+Core election integrity mechanism. Backend checks nullifier uniqueness (via UNIQUE constraint on `nullifier_hash`) before accepting any vote. If nullifier already exists in `votes_meta`, vote rejected with 400. The client gets the nullifier from `GET /api/elections/:id/nullifier` and must submit that same value.
 
 ---
 
@@ -369,13 +366,13 @@ Checking user input at trust boundaries: type, length, pattern, range. Implement
 Ensuring no one can determine how a voter voted. Achieved via client-side RSA-OAEP encryption — plaintext ballot never leaves the voter's device in readable form. Server only sees ciphertext.
 
 **Eligibility Verification**
-Confirming a voter is authorized to vote. Multi-step: institution verifies identity → OTP email verification → key generation → blind token issued.
+Confirming a voter is authorized to vote. Multi-step: institution verifies identity → OTP email verification → key generation.
 
 **Blind Signature**
-Cryptographic protocol where signer signs a message without seeing its content. Voter's client blinds a random token, server signs it blindly, voter unblinds. Server cannot link token to voter. Prevents coercion and vote selling.
+Cryptographic protocol where signer signs a message without seeing its content. Voter's client blinds a random token, server signs it blindly, voter unblinds. Server cannot link token to voter. Prevents coercion and vote selling. Not implemented in this project.
 
 **Pseudonym Identity**
-Separating real identity from on-chain identity. Real identity known to registrar only. On-chain: nullifier + public key + encrypted ballot. Observers cannot link votes to voters.
+Separating real identity from on-chain identity. Real identity known to registrar only. Observers cannot link votes to voters. Not implemented in this project as a separate pseudonym ID.
 
 **Receipt-Free Voting**
 Design where voters cannot prove to third parties how they voted. Prevents vote selling and coercion. Transaction hash proves "a vote was recorded" but not "which candidate was chosen."
@@ -409,7 +406,7 @@ Versioned SQL files applying incremental schema changes. Numbered sequentially (
 SQL queries using placeholders (?) instead of string interpolation. Prevents SQL injection. All database queries in this project use parameterized statements.
 
 **View**
-Virtual table defined by a SQL query. Three views: `v_active_elections` (election stats), `v_node_health` (validator health), `admin_activity_summary` (admin action counts).
+Virtual table defined by a SQL query. Two views: `v_active_elections` (election stats), `admin_activity_summary` (admin action counts).
 
 **Index**
 Data structure speeding up queries. Critical indexes: `nullifier_hash` (UNIQUE) for double-vote prevention, `tx_hash` (UNIQUE) for receipt lookup, `election_id` for tally queries.
@@ -545,7 +542,7 @@ Private key encoding format. Used when exporting private keys from Web Crypto AP
 Splitting a decryption key into N shares where any T (threshold) shares can decrypt, but T-1 cannot. Used for election tally decryption — prevents any single authority from decrypting alone. Configured via `threshold_params` in `elections` table.
 
 **DKG (Distributed Key Generation)**
-Protocol generating a shared key among multiple parties without any single party knowing the full key. Referenced in `threshold_key_shares` table for election key ceremony.
+Protocol generating a shared key among multiple parties without any single party knowing the full key. Not implemented in this project.
 
 **HSM (Hardware Security Module)**
 Physical device storing cryptographic keys securely. Recommended for production key storage. Tamper-resistant, never exposes private keys.
@@ -554,15 +551,7 @@ Physical device storing cryptographic keys securely. Recommended for production 
 Web standard for passwordless authentication using public-key cryptography. Recommended for production key access alongside HSM.
 
 **Zero-Knowledge Proof (ZKP)**
-Cryptographic proof that a statement is true without revealing any information beyond the validity of the statement. Referenced in `tally_partial_decryptions.proof_of_correctness` for verifying correct partial decryption.
-
-**Blind Signature Protocol**
-
-1. Client generates random token, computes blinding factor
-2. Client sends blinded token + pseudonym_id to `POST /api/elections/:id/blind-sign`
-3. Server verifies eligibility, signs blinded token, stores `token_id_hash`
-4. Client unblinds signature, stores token locally
-5. To vote: client presents token + signature — server verifies without learning token itself
+Cryptographic proof that a statement is true without revealing any information beyond the validity of the statement. Not implemented in this project.
 
 ---
 
@@ -572,7 +561,7 @@ Cryptographic proof that a statement is true without revealing any information b
 Deterministic SHA-256 of `{electionId, nullifier, encryptedBallot, timestamp}`. Server-computed on vote submission. Returned as receipt. Allows independent verification.
 
 **Vote Package**
-Client-side constructed object containing: encryptedBallot (RSA-OAEP), nullifier (SHA-256), electionId, timestamp. Signed with ECDSA private key before submission.
+Client-side constructed object containing: encryptedBallot (RSA-OAEP), nullifier (issued by the server), electionId, timestamp. Signed with ECDSA private key before submission.
 
 **Encrypted Tally**
 AES-256-GCM encrypted vote counts per candidate. Stored as base64: `IV(12B) + AuthTag(16B) + Ciphertext`. Returned via API until admin releases results.
@@ -586,14 +575,8 @@ RSA-2048 SPKI PEM public key generated during election creation. Used to encrypt
 **Tally Key**
 Random 256-bit AES key per election. Stored in `elections.tally_key`. Encrypts vote tallies before results release.
 
-**Pseudonym ID**
-SHA-256 hash for on-chain identity. Separate from `institution_id`. Links to `blind_tokens` and `voter_registrations` without revealing real identity.
-
 **Registration Token**
-Legacy token in `voter_registrations.registration_token`. Prefer blind tokens for new implementations.
-
-**Blind Token Hash**
-SHA-256 of unblinded token, stored in `blind_tokens.token_id_hash`. Server never sees actual token — only hash for uniqueness checks.
+Legacy token stored in `voter_registrations.registration_token`.
 
 ---
 

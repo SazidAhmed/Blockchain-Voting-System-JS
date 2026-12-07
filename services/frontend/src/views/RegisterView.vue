@@ -298,10 +298,8 @@ import api from "@/services/api";
 import keyManager from "@/services/keyManager";
 import {
   PhShieldCheck,
-  PhUser,
   PhLock,
   PhLockKey,
-  PhSignIn,
   PhSpinner,
   PhChecks,
   PhIdentificationBadge,
@@ -314,10 +312,8 @@ export default {
   name: "RegisterView",
   components: {
     PhShieldCheck,
-    PhUser,
     PhLock,
     PhLockKey,
-    PhSignIn,
     PhSpinner,
     PhChecks,
     PhIdentificationBadge,
@@ -518,7 +514,6 @@ export default {
           institutionId: this.studentId.toUpperCase(),
           password: this.password,
           publicKey: publicKeys.signingPublicKey,
-          encryptionPublicKey: publicKeys.encryptionPublicKey,
           registrationToken: this.registrationToken,
         });
 

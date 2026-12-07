@@ -154,7 +154,6 @@
                 └── 📁services
                     ├── api.js
                 └── 📁store
-                    ├── audit.js
                     ├── auth.js
                     ├── elections.js
                 └── 📁views
@@ -186,6 +185,8 @@
                 ├── validation.js
             └── 📁migrations
                 ├── 001_initial_schema.sql
+                ├── 002_otp_registration_token.js
+                ├── 003_drop_unused_schema.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js
@@ -197,34 +198,17 @@
             └── 📁scripts
                 └── 📁check
                     ├── check-elections.js
-                    ├── check-schema.js
                     ├── check-users.js
-                    ├── check-vote.js
                 ├── create-receipt-test-election.js
                 ├── create-receipt-test-election.sql
                 ├── create-test-election.js
                 ├── generate-election-keys.js
                 ├── migrate.js
-                ├── monitor-votes.js
                 ├── second-user-reference.js
                 ├── seed.js
             └── 📁services
                 ├── emailService.js
                 ├── otpService.js
-            └── 📁tests
-                ├── test-audit-logging.js
-                ├── test-blockchain.js
-                ├── test-crypto-integration.js
-                ├── test-db.js
-                ├── test-ecdsa-verification.js
-                ├── test-encrypted-voting.js
-                ├── test-multiple-users.js
-                ├── test-mysql-connection.js
-                ├── test-rate-limiting.js
-                ├── test-receipt-ui.js
-                ├── test-security.js
-                ├── test-smtp.js
-                ├── test.js
             └── 📁utils
                 ├── adminAuditLogger.js
                 ├── auditLogger.js
@@ -264,9 +248,6 @@
                     ├── votes.js
                 └── 📁security
                     ├── securityMonitor.js
-            └── 📁tests
-                ├── test-merkle.js
-                ├── test-start.js
             ├── .dockerignore
             ├── .gitignore
             ├── Dockerfile
@@ -277,7 +258,6 @@
         └── 📁frontend
             └── 📁public
                 ├── favicon.ico
-                ├── test-script.js
             └── 📁src
                 └── 📁assets
                     ├── tokens.css
@@ -351,6 +331,9 @@
             ├── run-comprehensive-tests.sh
         └── 📁helpers
             ├── vote-package.js
+        ├── 📁unit
+            ├── blockchain-persistence.test.js
+            └── vote-authority.test.js
         ├── run-tests.sh
         ├── test-config.sh
     ├── .env.example

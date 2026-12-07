@@ -46,14 +46,6 @@ ORDER BY timestamp DESC
 LIMIT 20;
 ```
 
-### Check node health
-
-```sql
-SELECT node_id, status, node_type, last_seen, health_status
-FROM v_node_health
-ORDER BY health_status;
-```
-
 ### Detect potential double-vote attempts
 
 ```sql
@@ -63,15 +55,6 @@ WHERE event_type = 'VOTE_ATTEMPT_FAILED'
   AND details->>'$.reason' = 'nullifier_already_used'
 GROUP BY nullifier_hash
 HAVING attempts > 1;
-```
-
-### Check vote receipts for an election
-
-```sql
-SELECT vr.nullifier_hash, vr.transaction_hash, vr.block_height, vr.issued_at
-FROM vote_receipts vr
-WHERE vr.election_id = ?
-ORDER BY vr.issued_at;
 ```
 
 ### Table sizes
@@ -96,7 +79,6 @@ SHOW PROCESSLIST;
 - **users** → **voter_registrations** (1-to-many) — one user can register for many elections
 - **elections** → **candidates** (1-to-many) — cascade delete
 - **elections** → **votes_meta** (1-to-many) — restrict delete (preserve vote records)
-- **votes_meta** → **tally_partial_decryptions** (1-to-many) — cascade delete
 - **audit_logs** — self-referencing hash chain via `previous_hash`
 - **voter_registrations** — unique constraint on `(user_id, election_id)` prevents duplicate registration
 
@@ -108,20 +90,15 @@ SHOW PROCESSLIST;
 | `votes_meta`                | `tx_hash` (UNIQUE)                             | Fast receipt lookup                           |
 | `votes_meta`                | `election_id`                                  | Tally aggregation                             |
 | `audit_logs`                | `timestamp`                                    | Time-range audit queries                      |
-| `nodes`                     | `last_seen`                                    | Health monitoring scan                        |
 | `voter_registrations`       | `(user_id, election_id)` (UNIQUE)              | Registration constraint + lookup              |
-| `threshold_key_shares`      | `(election_id, node_id, share_index)` (UNIQUE) | Key share uniqueness                          |
-| `tally_partial_decryptions` | `(vote_meta_id, node_id)` (UNIQUE)             | One partial decryption per validator per vote |
 
 ## Check Scripts
 
 Located in `services/backend/scripts/check/`:
 
 ```bash
-node scripts/check/check-schema.js      # Verify crypto columns exist
 node scripts/check/check-users.js       # List all users
 node scripts/check/check-elections.js   # Recent elections + voters with keys
-node scripts/check/check-vote.js        # Vote records in database
 ```
 
 ## CLI Access

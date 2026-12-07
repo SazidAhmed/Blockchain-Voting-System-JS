@@ -112,25 +112,6 @@ export default createStore({
       }
     },
 
-    async fetchCurrentUser({ commit, state }) {
-      if (!state.user) return;
-
-      commit("SET_LOADING", true);
-      try {
-        const response = await api.get("/users/me");
-        commit("SET_USER", response.data);
-        return response.data;
-      } catch (error) {
-        commit("CLEAR_AUTH");
-        commit(
-          "SET_ERROR",
-          error.displayMessage || "Session expired. Please login again.",
-        );
-      } finally {
-        commit("SET_LOADING", false);
-      }
-    },
-
     async logout({ commit }) {
       // Revoke the session server-side (blacklists the JWT and clears the
       // httpOnly cookie); clearing local state alone left the cookie valid
@@ -190,25 +171,6 @@ export default createStore({
       }
     },
 
-    async createElection({ commit }, electionData) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.post("/elections", electionData);
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to create election. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
-    },
-
     async registerForElection({ commit }, electionId) {
       commit("SET_LOADING", true);
       commit("CLEAR_ERROR");
@@ -243,27 +205,6 @@ export default createStore({
           error.displayMessage ||
             error.response?.data?.message ||
             "Failed to cast vote. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
-    },
-
-    async updateElectionStatus({ commit }, { electionId, status }) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.patch(`/elections/${electionId}/status`, {
-          status,
-        });
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to update election status. Please try again.",
         );
         throw error;
       } finally {

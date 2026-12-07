@@ -2,12 +2,12 @@
 
 ## Key Types
 
-| Purpose            | Algorithm   | Key Size | Usages           |
-| ------------------ | ----------- | -------- | ---------------- |
-| Digital signatures | ECDSA P-256 | 256-bit  | sign, verify     |
-| Ballot encryption  | RSA-OAEP    | 2048-bit | encrypt, decrypt |
+| Purpose                          | Algorithm   | Key Size | Usages           |
+| -------------------------------- | ----------- | -------- | ---------------- |
+| Digital signatures               | ECDSA P-256 | 256-bit  | sign, verify     |
+| Ballot encryption (election key) | RSA-OAEP    | 2048-bit | encrypt, decrypt |
 
-Both keypairs are generated client-side in the browser via **Web Crypto API** (`window.crypto.subtle`).
+The voter's ECDSA keypair is generated client-side in the browser via **Web Crypto API** (`window.crypto.subtle`). The browser does not generate an RSA keypair. RSA-OAEP is used only with the election's public key to encrypt the ballot.
 
 ECDSA uses P-256 (secp256r1) curve. RSA-OAEP uses SHA-256 as hash function with exponent `0x10001`.
 
@@ -18,9 +18,8 @@ ECDSA uses P-256 (secp256r1) curve. RSA-OAEP uses SHA-256 as hash function with 
 `KeyManager.initializeUserKeys()` in `services/frontend/src/services/keyManager.js:25`:
 
 1. Generate ECDSA P-256 signing keypair (via `CryptoService.generateSigningKeypair()`)
-2. Generate RSA-OAEP encryption keypair (via `CryptoService.generateEncryptionKeypair()`)
-3. Export public keys as SPKI base64 → send to backend
-4. Export private keys as PKCS8 base64 → encrypt with AES-256-GCM using random salt and store in **IndexedDB** (key: `voting_keys_{userId}`)
+2. Export the public key as SPKI base64 → send to backend as `publicKey`
+3. Export the private key as PKCS8 base64 → encrypt with AES-256-GCM using random salt and store in **IndexedDB** (key: `voting_keys_{userId}`)
 
 ### Voting
 
@@ -101,18 +100,15 @@ What this does **not** give:
 
 `KeyManager` (`services/frontend/src/services/keyManager.js`) manages the full key lifecycle:
 
-| Method                                                  | Purpose                                                                                                       |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `initializeUserKeys(userId, password)`                  | Generate ECDSA + RSA keypairs, export public keys for server, encrypt and store private keys in **IndexedDB** |
-| `loadUserKeys(userId, password)`                        | Retrieve and re-import stored keypairs from IndexedDB into memory                                             |
-| `getCurrentKeys()`                                      | Return in-memory keys (null if not loaded)                                                                    |
-| `clearKeys()`                                           | Wipe keys from memory (on logout)                                                                             |
-| `exportPrivateKeysForBackup(password)`                  | Export both keypairs as base64 with security warning                                                          |
-| `importKeysFromBackup(exportedKeys, userId, password)`  | Re-import keys from backup, store in IndexedDB, and load into memory                                          |
-| `hasStoredKeys(userId)`                                 | Check if IndexedDB has keys for user                                                                          |
-| `validateKeys()`                                        | Sign-then-verify test data to confirm key integrity                                                           |
-| `generateVote(voteData, electionId, electionPublicKey)` | Create encrypted, signed vote package via `CryptoService`                                                     |
-| `generateNullifierForElection(electionId)`              | Derive nullifier from client-side secret + election ID                                                        |
+| Method                                                                   | Purpose                                                                                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `initializeUserKeys(userId, password)`                                   | Generate the ECDSA keypair, export the public key for the server, encrypt and store the private key in **IndexedDB**                                   |
+| `loadUserKeys(userId, password)`                                         | Decrypt the stored keypair from IndexedDB and load it into memory                                                                                      |
+| `adoptKeys(keypairs, userId, password)`                                  | Store freshly generated keys in IndexedDB and load them into memory, after the server accepted the new signing key (used when setting up a new device) |
+| `getCurrentKeys()`                                                       | Return in-memory keys (null if not loaded)                                                                                                             |
+| `clearKeys()`                                                            | Wipe keys from memory (on logout)                                                                                                                      |
+| `hasStoredKeys(userId)`                                                  | Check if IndexedDB has keys for user                                                                                                                   |
+| `generateVote(voteData, electionId, electionPublicKey, serverNullifier)` | Create encrypted, signed vote package via `CryptoService`, using the nullifier issued by the server                                                    |
 
 Keys are held in memory as `CryptoKey` objects for the session lifetime. `clearKeys()` must be called on logout to prevent stale key access.
 

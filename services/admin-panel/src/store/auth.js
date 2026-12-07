@@ -10,7 +10,6 @@ export const useAuthStore = defineStore("auth", () => {
 
   // Computed
   const isAuthenticated = computed(() => !!user.value);
-  const isAdmin = computed(() => user.value && user.value.role === "admin");
   const currentUser = computed(() => user.value);
 
   // Actions
@@ -95,7 +94,6 @@ export const useAuthStore = defineStore("auth", () => {
     error,
     // Computed
     isAuthenticated,
-    isAdmin,
     currentUser,
     // Actions
     login,

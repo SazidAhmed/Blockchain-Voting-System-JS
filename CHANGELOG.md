@@ -38,6 +38,25 @@ All notable changes to this project are recorded here.
 - The public blockchain explorer refreshes every 30 seconds (was 10) and only
   while its tab is visible.
 
+### Removed
+
+- Database: tables `blind_tokens`, `vote_receipts`, `nodes`,
+  `threshold_key_shares`, `tally_partial_decryptions`, `system_config`, the
+  view `v_node_health`, and the `users` columns `pseudonym_id`,
+  `encryption_public_key`, `mfa_enabled`, `mfa_secret`. No code read them.
+  Existing databases: back up, then run `npm run migrate` in
+  `services/backend` (migration `003_drop_unused_schema.js`).
+- The browser no longer creates an RSA encryption keypair at registration; it
+  was never used. A voter has one key, the ECDSA signing key.
+  `encryptionPublicKey` is gone from the register, login and `/users/me` API.
+  Keys already stored in a browser keep working.
+- Dead code: `services/backend/tests/` and `services/blockchain-node/tests/`
+  (manual scripts, not run by anything), three backend check scripts that
+  queried columns that no longer exist, `frontend/public/test-script.js`, the
+  unused admin audit store, unused key-manager and crypto functions, unused
+  store actions and getters, and the `window.__vueStore` / `__authStore`
+  debug globals.
+
 ### Fixed
 
 - Monitoring: container alerts and dashboard panels matched a compose project

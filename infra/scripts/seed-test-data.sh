@@ -112,13 +112,13 @@ if [ -n "$VOTER_HASH" ] && [ -n "$MYSQL_CONTAINER" ]; then
   # Create multiple voters from institution seed data
   echo "  Inserting into database: $DB_NAME_SEED"
   docker exec "$MYSQL_CONTAINER" mysql -u root -p"$DB_PASS_SEED" "$DB_NAME_SEED" \
-    -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, registration_status) VALUES
-      ('STU00001','Student One','$VOTER_HASH','student','voter1@university.edu','$(test_pubkey STU00001)',SHA2('STU00001',256),'verified'),
-      ('STU00002','Student Two','$VOTER_HASH','student','voter2@university.edu','$(test_pubkey STU00002)',SHA2('STU00002',256),'verified'),
-      ('STU00003','Student Three','$VOTER_HASH','student','voter3@university.edu','$(test_pubkey STU00003)',SHA2('STU00003',256),'verified'),
-      ('STU00004','Student Four','$VOTER_HASH','student','voter4@university.edu','$(test_pubkey STU00004)',SHA2('STU00004',256),'verified'),
-      ('STU00005','Student Five','$VOTER_HASH','student','voter5@university.edu','$(test_pubkey STU00005)',SHA2('STU00005',256),'verified'),
-      ('TEACH0001','Teacher One','$VOTER_HASH','teacher','teacher1@university.edu','$(test_pubkey TEACH0001)',SHA2('TEACH0001',256),'verified')
+    -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, registration_status) VALUES
+      ('STU00001','Student One','$VOTER_HASH','student','voter1@university.edu','$(test_pubkey STU00001)','verified'),
+      ('STU00002','Student Two','$VOTER_HASH','student','voter2@university.edu','$(test_pubkey STU00002)','verified'),
+      ('STU00003','Student Three','$VOTER_HASH','student','voter3@university.edu','$(test_pubkey STU00003)','verified'),
+      ('STU00004','Student Four','$VOTER_HASH','student','voter4@university.edu','$(test_pubkey STU00004)','verified'),
+      ('STU00005','Student Five','$VOTER_HASH','student','voter5@university.edu','$(test_pubkey STU00005)','verified'),
+      ('TEACH0001','Teacher One','$VOTER_HASH','teacher','teacher1@university.edu','$(test_pubkey TEACH0001)','verified')
     ON DUPLICATE KEY UPDATE public_key = VALUES(public_key);"
   echo -e "${GREEN}✓ Test voters seeded (STU00001-STU00005, TEACH0001) with pass: $SEED_VOTER_PASS${NC}"
 else
