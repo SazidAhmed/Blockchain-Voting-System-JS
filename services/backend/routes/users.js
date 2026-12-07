@@ -396,9 +396,14 @@ router.post(
 // @access  Public
 router.post("/login", loginLimiter, validateLogin, async (req, res) => {
   try {
-    const { institutionId, password } = req.body;
-
-    // Input is already validated by middleware
+    const { password } = req.body;
+    // Only the canonical spelling may reach the password check: MySQL treats
+    // "É" and "E" as equal, so accent variants of one ID would otherwise each
+    // get their own per-account attempt budget
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
+    if (!institutionId) {
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
 
     // Check if user exists
     const [users] = await pool.query(

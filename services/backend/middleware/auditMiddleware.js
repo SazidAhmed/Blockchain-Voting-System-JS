@@ -39,7 +39,7 @@ function withAdminAudit(action, resourceType) {
           actionType,
           resourceType,
           resourceId,
-          body,
+          `HTTP ${res.statusCode}: ${JSON.stringify(body)}`.slice(0, 500),
           { ipAddress: clientIp },
         );
       }

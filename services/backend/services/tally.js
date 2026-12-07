@@ -8,11 +8,10 @@
 //   - a ballot counts only if it decrypts, names this election and names one
 //     of this election's candidates;
 //   - the ledger count is compared with votes_meta and reported.
-const crypto = require("crypto");
 const axios = require("axios");
 const { pool } = require("../config/db");
 const { unwrapElectionKey } = require("../utils/electionKeys");
-const { canonicalVoteTx } = require("../utils/voteAuthority");
+const { countBallots } = require("./ballotCount");
 
 const node = axios.create({
   baseURL: process.env.BLOCKCHAIN_NODE_URL,
@@ -21,32 +20,6 @@ const node = axios.create({
     ? { "x-api-key": process.env.BLOCKCHAIN_API_KEY }
     : {},
 });
-
-let authorityPublicKey = null;
-function getAuthorityPublicKey() {
-  if (!authorityPublicKey) {
-    const priv = crypto.createPrivateKey({
-      key: Buffer.from(process.env.VOTE_AUTHORITY_PRIVATE_KEY || "", "base64"),
-      format: "der",
-      type: "pkcs8",
-    });
-    authorityPublicKey = crypto.createPublicKey(priv);
-  }
-  return authorityPublicKey;
-}
-
-function authoritySignatureValid(tx) {
-  try {
-    return crypto.verify(
-      "sha256",
-      Buffer.from(canonicalVoteTx(tx), "utf8"),
-      { key: getAuthorityPublicKey(), dsaEncoding: "ieee-p1363" },
-      Buffer.from(String(tx.authoritySignature || ""), "base64"),
-    );
-  } catch {
-    return false;
-  }
-}
 
 // One entry per election: { at, ledgerCount, result }.
 // - Within FRESH_MS the result is returned without calling the node, so a
@@ -96,44 +69,13 @@ async function tallyFromLedger(election, candidates) {
   const privateKey = unwrapElectionKey(election.tally_key);
   if (!privateKey) throw new Error("Election has no tally key");
 
-  const candidateIds = new Set(candidates.map((c) => String(c.id)));
-  const tally = {};
-  const seen = new Set();
-  let counted = 0;
-  let invalid = 0;
-  let rejectedSignatures = 0;
-  let duplicates = 0;
-
-  for (const tx of ledgerVotes) {
-    if (!authoritySignatureValid(tx)) {
-      rejectedSignatures++;
-      continue;
-    }
-    if (seen.has(tx.nullifier)) {
-      duplicates++;
-      continue;
-    }
-    seen.add(tx.nullifier);
-    try {
-      const ballot = JSON.parse(
-        crypto
-          .privateDecrypt(
-            { key: privateKey, oaepHash: "sha256" },
-            Buffer.from(tx.encryptedBallot, "base64"),
-          )
-          .toString("utf8"),
-      );
-      const cid = String(ballot.candidateId);
-      if (String(ballot.electionId) !== String(election.id) || !candidateIds.has(cid)) {
-        invalid++;
-        continue;
-      }
-      tally[cid] = (tally[cid] || 0) + 1;
-      counted++;
-    } catch {
-      invalid++;
-    }
-  }
+  const { tally, counted, invalid, rejectedSignatures, duplicates, uniqueNullifiers } =
+    countBallots(
+      ledgerVotes,
+      privateKey,
+      election.id,
+      new Set(candidates.map((c) => String(c.id))),
+    );
 
   const [[{ recorded }]] = await pool.query(
     "SELECT COUNT(*) AS recorded FROM votes_meta WHERE election_id = ?",
@@ -145,9 +87,12 @@ async function tallyFromLedger(election, candidates) {
     totalVotes: counted,
     integrity: {
       source: "blockchain",
-      ledgerVotes: seen.size,
+      ledgerVotes: uniqueNullifiers,
       recordedVotes: Number(recorded),
-      consistent: seen.size === Number(recorded) && rejectedSignatures === 0 && duplicates === 0,
+      consistent:
+        uniqueNullifiers === Number(recorded) &&
+        rejectedSignatures === 0 &&
+        duplicates === 0,
       invalidBallots: invalid,
       rejectedSignatures,
       duplicateNullifiers: duplicates,

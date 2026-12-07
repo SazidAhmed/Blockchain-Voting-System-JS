@@ -128,10 +128,11 @@ router.post(
           );
         }
 
-        // Auto-register all existing verified users for this new election
+        // Auto-register every existing voter account for this new election
+        // (election administrators cannot vote)
         try {
           const [existingUsers] = await connection.query(
-            "SELECT id FROM users WHERE registration_status = 'verified' OR registration_status IS NULL",
+            "SELECT id FROM users WHERE role NOT IN ('admin', 'board_member')",
           );
           if (existingUsers.length > 0) {
             const regValues = existingUsers.map((u) => [

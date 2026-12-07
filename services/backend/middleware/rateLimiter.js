@@ -1,6 +1,8 @@
 const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
-// Operators can raise limits for shared campus NATs, e.g. RATE_LIMIT_GENERAL_MAX=1000
+// A whole campus shares one public address, so the per-address ceilings are
+// sized for thousands of voters; the per-account limits below do the real
+// throttling. Operators can tune them, e.g. RATE_LIMIT_GENERAL_MAX=5000
 const envInt = (name, fallback) => {
   const n = parseInt(process.env[name], 10);
   return Number.isSafeInteger(n) && n > 0 ? n : fallback;
@@ -37,7 +39,7 @@ const accountKey = (req) => {
 };
 const authIpLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: envInt("RATE_LIMIT_AUTH_IP_MAX", 300),
+  max: envInt("RATE_LIMIT_AUTH_IP_MAX", 6000),
   message: "Too many sign-in requests from this network, please try again later",
 });
 
@@ -71,7 +73,7 @@ const voteLimiter = createLimiter({
 });
 const generalLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: envInt("RATE_LIMIT_GENERAL_MAX", 1000),
+  max: envInt("RATE_LIMIT_GENERAL_MAX", 20000),
   message: "Too many requests from this IP, please try again later",
 });
 const otpLimiter = [
