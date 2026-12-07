@@ -16,6 +16,12 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- Admin panel: "Blockchain Explorer" opens the public explorer of the voter
+  app in a new tab. The admin panel had its own 1,170-line copy of the same
+  page, which had to be changed in step with the original. The voter app's
+  address comes from `VITE_FRONTEND_URL` (Docker Compose sets it from
+  `FRONTEND_URL`).
+
 - Results: a tally is reused for 30 seconds and concurrent requests share one
   count. Before, every view of a results page asked the blockchain node to
   mine and to send all of the election's votes.

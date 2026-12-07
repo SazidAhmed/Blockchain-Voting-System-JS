@@ -18,13 +18,18 @@
           <button
             v-for="tab in navigationTabs"
             :key="tab.id"
-            @click="activeTab = tab.id"
+            @click="openTab(tab)"
             :class="['nav-item', { active: activeTab === tab.id }]"
           >
             <span class="nav-icon"
               ><component :is="tab.icon" :size="20"
             /></span>
             <span class="nav-label">{{ tab.label }}</span>
+            <PhArrowSquareOut
+              v-if="tab.href"
+              :size="16"
+              aria-label="opens in a new tab"
+            />
           </button>
         </nav>
 
@@ -498,11 +503,6 @@
           <section v-show="activeTab === 'members'" class="tab-content">
             <AdminInstituteMembersTab />
           </section>
-
-          <!-- Blockchain Explorer Tab -->
-          <section v-show="activeTab === 'explorer'" class="tab-content">
-            <AdminBlockchainExplorer :tab-active="activeTab === 'explorer'" />
-          </section>
         </div>
       </main>
     </div>
@@ -545,10 +545,10 @@ import { useRouter } from "vue-router";
 import { useAuthStore } from "../store/auth";
 import { useElectionsStore } from "../store/elections";
 import api from "../services/api";
+import { VOTER_APP_URL } from "../config";
 import AdminNavBar from "../components/AdminNavBar.vue";
 import AdminAuditLogs from "../components/AdminAuditLogs.vue";
 import AdminInstituteMembersTab from "../components/AdminInstituteMembersTab.vue";
-import AdminBlockchainExplorer from "../components/AdminBlockchainExplorer.vue";
 import {
   PhList,
   PhPlusCircle,
@@ -558,6 +558,7 @@ import {
   PhSignOut,
   PhGear,
   PhMagnifyingGlass,
+  PhArrowSquareOut,
 } from "@phosphor-icons/vue";
 
 export default {
@@ -566,7 +567,6 @@ export default {
     AdminNavBar,
     AdminAuditLogs,
     AdminInstituteMembersTab,
-    AdminBlockchainExplorer,
     PhList,
     PhPlusCircle,
     PhUsers,
@@ -575,6 +575,7 @@ export default {
     PhSignOut,
     PhGear,
     PhMagnifyingGlass,
+    PhArrowSquareOut,
   },
   setup() {
     const router = useRouter();
@@ -599,8 +600,22 @@ export default {
       { id: "results", label: "Results & Stats", icon: PhChartBar },
       { id: "audit", label: "Audit Logs", icon: PhShieldCheck },
       { id: "members", label: "Institute Members", icon: PhUsers },
-      { id: "explorer", label: "Blockchain Explorer", icon: PhMagnifyingGlass },
+      // One explorer for everyone: the public one in the voter app
+      {
+        id: "explorer",
+        label: "Blockchain Explorer",
+        icon: PhMagnifyingGlass,
+        href: `${VOTER_APP_URL}/explorer`,
+      },
     ];
+
+    const openTab = (tab) => {
+      if (tab.href) {
+        window.open(tab.href, "_blank", "noopener");
+      } else {
+        activeTab.value = tab.id;
+      }
+    };
 
     const newElection = ref({
       title: "",
@@ -884,6 +899,7 @@ export default {
 
     return {
       activeTab,
+      openTab,
       creating,
       createError,
       createSuccess,

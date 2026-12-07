@@ -146,7 +146,6 @@
                     ├── tokens.css
                 └── 📁components
                     ├── AdminAuditLogs.vue
-                    ├── AdminBlockchainExplorer.vue
                     ├── AdminInstituteMembersTab.vue
                     ├── AdminNavBar.vue
                 └── 📁router
