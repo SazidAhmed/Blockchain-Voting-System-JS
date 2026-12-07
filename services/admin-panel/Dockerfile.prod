@@ -11,20 +11,25 @@ RUN npm ci
 
 COPY . .
 
+# Vite bakes VITE_* values into the bundle at build time. Without these the
+# app falls back to localhost addresses.
+ARG VITE_API_BASE_URL
+ARG VITE_FRONTEND_URL
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_FRONTEND_URL=$VITE_FRONTEND_URL
+
 RUN npm run build
 
-FROM nginx:alpine
+# Runs as the nginx user (uid 101), not root; nginx.conf listens on 8080.
+FROM nginxinc/nginx-unprivileged:alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 COPY nginx.conf /etc/nginx/nginx.conf
 
-RUN chown -R nginx:nginx /usr/share/nginx/html && \
-    chown -R nginx:nginx /etc/nginx/nginx.conf
-
-EXPOSE 80
+EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost/ || exit 1
+  CMD wget --quiet --tries=1 --spider http://127.0.0.1:8080/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

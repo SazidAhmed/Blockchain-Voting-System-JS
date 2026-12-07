@@ -16,6 +16,17 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- Production images: the voter app and admin panel run nginx as a non-root
+  user on port 8080 (`nginxinc/nginx-unprivileged`) and now receive
+  `VITE_API_BASE_URL` at build time (it was ignored, so bundles pointed at
+  `localhost`). The reverse proxy joins the network the two apps are on.
+  Backend, institution-api and blockchain-node install without dev packages.
+  The production stack is untested since these changes.
+- CI: the Trivy action is pinned to a commit and fails the job on fixable
+  HIGH or CRITICAL findings; SARIF upload uses `codeql-action` v4. The PR
+  summary comment no longer shows a green tick for the build and the security
+  scan, which it never checked.
+
 - Admin panel: "Blockchain Explorer" opens the public explorer of the voter
   app in a new tab. The admin panel had its own 1,170-line copy of the same
   page, which had to be changed in step with the original. The voter app's

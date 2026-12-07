@@ -8,8 +8,9 @@ WORKDIR /app
 
 COPY package*.json ./
 
-# Native deps need build tools; use npm ci for reproducible install
-RUN apk add --no-cache python3 make g++ && npm ci
+# Native deps need build tools; npm ci for a reproducible install,
+# without dev-only packages (nodemon)
+RUN apk add --no-cache python3 make g++ && npm ci --omit=dev
 
 # Stage 2: Runtime
 FROM node:20-alpine

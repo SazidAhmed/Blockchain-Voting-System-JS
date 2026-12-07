@@ -18,7 +18,7 @@ Triggers on push/PR to `main` or `dev`. Runs:
      test stack (`docker-compose.test.yml`: own ports and volumes)
    - Cleanup of the test stack only (`down -v`); development volumes are untouched
 
-2. **Trivy vulnerability scan** — filesystem scan, results uploaded to GitHub Security tab.
+2. **Trivy vulnerability scan** — filesystem scan, results uploaded to GitHub Security tab. The job **fails** on HIGH or CRITICAL findings that have a fix available. The action is pinned to a commit.
 
 On failure, docker logs output for debugging.
 

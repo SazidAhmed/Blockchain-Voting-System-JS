@@ -68,11 +68,12 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
+            // Only what this workflow checked itself (this job needs
+            // pr-validation, so both passed). Build, tests and the security
+            // scan run in another workflow; their result is in the checks list.
             const checks = [
               { name: 'PR Title', status: '✅' },
               { name: 'PR Description', status: '✅' },
-              { name: 'Docker Build', status: '✅' },
-              { name: 'Security Scan', status: '✅' },
             ];
             const body = [
               '## 🔍 CI Summary',
@@ -80,6 +81,8 @@ jobs:
               '| Check | Status |',
               '|-------|--------|',
               ...checks.map(c => `| ${c.name} | ${c.status} |`),
+              '',
+              'Build, tests and security scan: see the checks on this PR.',
               '',
               // Read PR fields from the event payload instead of ${{ }} so
               // they are data, not code spliced into this script

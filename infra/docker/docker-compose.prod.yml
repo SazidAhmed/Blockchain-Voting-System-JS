@@ -392,8 +392,6 @@ services:
       dockerfile: Dockerfile.prod
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
-        VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-        VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
     container_name: voting-frontend-prod
     restart: always
     deploy:
@@ -408,7 +406,7 @@ services:
       - frontend-net
     healthcheck:
       test:
-        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
       timeout: 10s
       retries: 3
       interval: 30s
@@ -429,8 +427,7 @@ services:
       dockerfile: Dockerfile.prod
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
-        VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-        VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
+        VITE_FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
     container_name: voting-admin-panel-prod
     restart: always
     deploy:
@@ -445,7 +442,7 @@ services:
       - frontend-net
     healthcheck:
       test:
-        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
       timeout: 10s
       retries: 3
       interval: 30s
@@ -478,6 +475,8 @@ services:
         condition: service_healthy
     networks:
       - backend-net
+      # The voter app and the admin panel are only on frontend-net
+      - frontend-net
     ports:
       - "80:80"
       - "443:443"

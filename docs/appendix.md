@@ -503,7 +503,7 @@ Configuration values passed to services at runtime. Stored in `.env` (gitignored
 Automated build/test/deploy pipeline. GitHub Actions workflow (`docker-build.yml`) runs `scripts/ci.sh` — same script runs locally. Checks: secrets scan, syntax, Docker build, service startup, endpoint tests.
 
 **Trivy**
-Vulnerability scanner. Scans filesystem for known CVEs in dependencies. Results uploaded to GitHub Security tab.
+Vulnerability scanner. Scans filesystem for known CVEs in dependencies. Results uploaded to GitHub Security tab; CI fails on fixable HIGH or CRITICAL findings.
 
 ---
 

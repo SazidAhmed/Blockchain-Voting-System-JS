@@ -149,7 +149,9 @@ Hardened for production. Key differences from main:
 - **No default env values** — all vars required (no `:-` fallbacks)
 - **No exposed ports** except Nginx (80, 443)
 - **No bind mounts** — only `keys` volume (read-only)
-- **Frontend uses** `Dockerfile.prod` (static build, not dev server)
+- **Frontend uses** `Dockerfile.prod` (static build, not dev server). The voter app and admin panel images are built on `nginxinc/nginx-unprivileged`: nginx runs as the `nginx` user, not root, and listens on **8080** inside the container. `VITE_API_BASE_URL` (and `VITE_FRONTEND_URL` for the admin panel) are passed as build args and baked into the bundle.
+- **Backend, institution-api and blockchain-node** production images install with `npm ci --omit=dev`.
+- **Not verified end to end:** the production stack has not been started since these changes. Start it on a staging host before real use.
 - **Nginx reverse proxy** with SSL termination
 
 ```nginx
