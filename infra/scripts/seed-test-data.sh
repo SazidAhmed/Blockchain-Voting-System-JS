@@ -5,22 +5,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../../tests/test-config.sh"
 source "$SCRIPT_DIR/seed-test-expected-values.sh"
 
-# Override port if stack is running on 3000 (standard dev) vs 3005 (test)
-if [ "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:3000/health" 2>/dev/null)" = "200" ]; then
-  BACKEND_URL="http://localhost:3000/api"
-  BACKEND_HOST="http://localhost:3000"
-fi
+# Test stack only (names, ports and credentials come from tests/test-config.sh
+# and infra/docker/docker-compose.test.yml); never the development stack.
+BACKEND_CONTAINER="voting-test-backend"
+MYSQL_CONTAINER="voting-test-mysql"
 
 echo -e "${BLUE}=== Test Data Seeder (Comprehensive) ===${NC}\n"
 
 # Check backend
-BACKEND_HEALTH_URL="${BACKEND_URL:-http://localhost:3000}/health"
-HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_HEALTH_URL" 2>/dev/null || echo "000")
-if [ "$HEALTH" != "200" ]; then 
-  # Try fallback to test config host if env one failed
-  HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_HOST/health" 2>/dev/null || echo "000")
-  if [ "$HEALTH" != "200" ]; then echo -e "${RED}Backend unreachable at $BACKEND_HEALTH_URL or $BACKEND_HOST${NC}"; exit 1; fi
-fi
+HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_HOST/health" 2>/dev/null || echo "000")
+if [ "$HEALTH" != "200" ]; then echo -e "${RED}Test backend unreachable at $BACKEND_HOST${NC}"; exit 1; fi
 
 # 1. Login as admin
 echo -e "${BLUE}→ Login as admin${NC}"
@@ -83,21 +77,6 @@ ACTIVE_EID=$(cat /tmp/voting-test-seed/active_election_id 2>/dev/null || echo ""
 # 3. Create test voter users directly in MySQL (bypass OTP)
 echo -e "\n${BLUE}→ Creating test voter users...${NC}"
 
-# Detect running backend container name
-BACKEND_CONTAINER=$(docker ps --filter "name=backend" --format "{{.Names}}" | head -1)
-MYSQL_CONTAINER=$(docker ps --filter "name=mysql" --format "{{.Names}}" | head -1)
-
-# Read database details from main .env since we're targeting the active dev stack
-DB_PASS_SEED="voting_root_pass"
-DB_NAME_SEED="voting_db"
-if [ -f "$SCRIPT_DIR/../../.env" ]; then
-  # Extract values if present
-  ENV_DB_ROOT_PASS=$(grep -E "^(MYSQL_ROOT_PASSWORD|DB_ROOT_PASSWORD)=" "$SCRIPT_DIR/../../.env" | cut -d'=' -f2- | head -1)
-  ENV_DB_NAME=$(grep -E "^(MYSQL_DATABASE|DB_NAME)=" "$SCRIPT_DIR/../../.env" | cut -d'=' -f2- | head -1)
-  [ -n "$ENV_DB_ROOT_PASS" ] && DB_PASS_SEED="$ENV_DB_ROOT_PASS"
-  [ -n "$ENV_DB_NAME" ] && DB_NAME_SEED="$ENV_DB_NAME"
-fi
-
 VOTER_HASH=$(docker exec "$BACKEND_CONTAINER" node -e "console.log(require('bcryptjs').hashSync('$SEED_VOTER_PASS', 10))" 2>/dev/null || echo "")
 
 # TEST-ONLY deterministic signing keys (tests/helpers/test-voter-keys.js).
@@ -110,8 +89,8 @@ test_pubkey() {
 
 if [ -n "$VOTER_HASH" ] && [ -n "$MYSQL_CONTAINER" ]; then
   # Create multiple voters from institution seed data
-  echo "  Inserting into database: $DB_NAME_SEED"
-  docker exec "$MYSQL_CONTAINER" mysql -u root -p"$DB_PASS_SEED" "$DB_NAME_SEED" \
+  echo "  Inserting into database: $MYSQL_DATABASE"
+  docker exec "$MYSQL_CONTAINER" mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" \
     -N -e "INSERT INTO users (institution_id, username, password, role, email, public_key, registration_status) VALUES
       ('STU00001','Student One','$VOTER_HASH','student','voter1@university.edu','$(test_pubkey STU00001)','verified'),
       ('STU00002','Student Two','$VOTER_HASH','student','voter2@university.edu','$(test_pubkey STU00002)','verified'),

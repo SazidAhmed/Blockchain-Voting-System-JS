@@ -7,8 +7,9 @@
 
 set -e
 
-# Docker Compose file location (relative to project root)
-COMPOSE_FILE="infra/docker/docker-compose.yml"
+# Docker Compose file (relative to project root). Set COMPOSE_FILE to
+# infra/docker/docker-compose.prod.yml to back up the production stack.
+COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/docker-compose.yml}"
 ENV_FILE=".env"
 
 # Every node keeps its own copy of the chain and its own signing key
@@ -39,18 +40,24 @@ mkdir -p "${BACKUP_DIR}"
 
 # Check if containers are running
 echo -e "${YELLOW}Checking if containers are running...${NC}"
-if ! docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps | grep -q "voting-mysql.*Up"; then
+if ! compose ps --status running --services | grep -qx mysql; then
     echo -e "${RED}Error: MySQL container is not running!${NC}"
     echo "Please start the services first: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d"
     exit 1
 fi
 
-# Backup MySQL database
-echo -e "${BLUE}Backing up MySQL database...${NC}"
-# Credentials are read inside the container from its own environment, so the
-# password is never on a command line and this script needs no .env parsing.
+# Backup MySQL databases (voting database and the directory database)
+echo -e "${BLUE}Backing up MySQL databases...${NC}"
+# Both databases are dumped in one run as root. The root password and the
+# database names are read inside the mysql container from its own environment,
+# so nothing secret is on a command line or in output.
+INSTITUTION_DB=$(compose exec -T mysql printenv INSTITUTION_DB_NAME | tr -d '\r\n')
+if [ -z "$INSTITUTION_DB" ]; then
+    echo -e "${RED}Error: the mysql container has no INSTITUTION_DB_NAME. Recreate the stack (docker compose ... up -d) and retry.${NC}"
+    exit 1
+fi
 compose exec -T mysql sh -c \
-    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump --single-transaction --no-tablespaces -u"$MYSQL_USER" "$MYSQL_DATABASE"' \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump --single-transaction --no-tablespaces -uroot --databases "$MYSQL_DATABASE" "$INSTITUTION_DB_NAME"' \
     > "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql"
 if ! tail -n 1 "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql" | grep -q "Dump completed"; then
     echo -e "${RED}Error: MySQL dump is empty or incomplete. Backup aborted.${NC}"
@@ -79,14 +86,15 @@ done
 # Create backup metadata
 cat > "${BACKUP_DIR}/${BACKUP_NAME}_metadata.txt" << EOF
 Backup Created: $(date)
-MySQL Backup: ${BACKUP_NAME}_mysql.sql
+MySQL Backup: ${BACKUP_NAME}_mysql.sql (databases: voting + ${INSTITUTION_DB})
+Compose file: ${COMPOSE_FILE}
 Blockchain Backups:${NODE_ARCHIVES}
 
-Docker Compose Version: $(docker compose -f $COMPOSE_FILE --env-file $ENV_FILE version --short)
+Docker Compose Version: $(docker compose version --short)
 Docker Version: $(docker version --format '{{.Server.Version}}')
 
 Service Versions:
-$(docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps --format json | jq -r '.[] | "  \(.Service): \(.State)"')
+$(compose ps --format json | jq -r '.[] | "  \(.Service): \(.State)"')
 EOF
 
 echo -e "${GREEN}✓ Metadata saved to: ${BACKUP_DIR}/${BACKUP_NAME}_metadata.txt${NC}"

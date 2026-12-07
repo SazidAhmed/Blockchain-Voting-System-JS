@@ -7,8 +7,9 @@
 
 set -e
 
-# Docker Compose file location (relative to project root)
-COMPOSE_FILE="infra/docker/docker-compose.yml"
+# Docker Compose file (relative to project root). Set COMPOSE_FILE to
+# infra/docker/docker-compose.prod.yml to restore the production stack.
+COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/docker-compose.yml}"
 ENV_FILE=".env"
 
 # Every node keeps its own copy of the chain and its own signing key
@@ -76,25 +77,34 @@ fi
 
 # Check if containers are running
 echo -e "${YELLOW}Checking if containers are running...${NC}"
-if ! docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps | grep -q "voting-mysql.*Up"; then
+if ! compose ps --status running --services | grep -qx mysql; then
     echo -e "${YELLOW}MySQL container is not running. Starting services...${NC}"
-    docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d mysql
+    compose up -d mysql
     echo "Waiting for MySQL to be ready..."
     sleep 10
 fi
 
 # The database and the chain must be restored together: stop everything that
 # writes to either one first.
-echo -e "${BLUE}Stopping backend and blockchain nodes...${NC}"
+echo -e "${BLUE}Stopping backend, institution-api and blockchain nodes...${NC}"
 # shellcheck disable=SC2086
-compose stop backend $NODE_SERVICES
+compose stop backend institution-api $NODE_SERVICES
 
-# Restore MySQL database (credentials come from the container's environment)
-echo -e "${BLUE}Restoring MySQL database...${NC}"
-compose exec -T mysql sh -c \
-    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' \
-    < "${MYSQL_BACKUP}"
-echo -e "${GREEN}✓ MySQL database restored successfully${NC}"
+# Restore MySQL databases as root (password read inside the container's own
+# environment). A dump made by this version holds both databases and carries its
+# own CREATE DATABASE/USE statements; an older dump of the voting database alone
+# has none and is loaded into the voting database.
+echo -e "${BLUE}Restoring MySQL databases...${NC}"
+if grep -q '^USE `' "${MYSQL_BACKUP}"; then
+    compose exec -T mysql sh -c \
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' \
+        < "${MYSQL_BACKUP}"
+else
+    compose exec -T mysql sh -c \
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"' \
+        < "${MYSQL_BACKUP}"
+fi
+echo -e "${GREEN}✓ MySQL databases restored successfully${NC}"
 
 # Restore blockchain data. A stopped container cannot run commands, so each
 # node's volume is filled from a one-off container of the same service.
