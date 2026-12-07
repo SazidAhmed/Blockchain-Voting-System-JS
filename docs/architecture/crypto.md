@@ -71,24 +71,31 @@ Deterministic per voter+election, so a voter cannot obtain a second nullifier. W
 
 Server rejects duplicate nullifiers at both chain level (`Blockchain.isNullifierUsed()`) and vote submission via database unique constraint on `nullifier_hash`.
 
-## Blind-Signed Eligibility Tokens
+## Voter Anonymity: What Is Implemented
 
-The system supports blind signatures for privacy-preserving voter authentication. During registration, the voter's client generates a random token, blinds it (hides it from the server), and sends the blinded token to the backend. The backend signs the blinded token without seeing its content, then returns the blind signature. The voter unblinds locally, yielding a valid signature on a token the server never saw.
+Blind signatures are **not implemented**. There is no blind-sign endpoint and no
+code issues or checks blind tokens. Earlier versions of this document described
+them as if they existed.
 
-**Flow:**
+What separates a ballot from the voter today:
 
-1. Client generates random token, computes blinding factor
-2. Client sends blinded token + pseudonym_id to `POST /api/elections/:id/blind-sign`
-3. Server verifies voter eligibility, signs blinded token, stores `token_id_hash` (SHA-256 of unblinded token) in `blind_tokens` table
-4. Client unblinds signature, stores token locally
-5. To vote, client presents token + signature — server verifies signature against stored hash without learning the token itself
+- A ledger vote transaction holds `{electionId, encryptedBallot, nullifier, timestamp}`
+  and the vote-authority signature. It holds no user ID, voter public key or voter signature.
+- The nullifier is an HMAC keyed with `NULLIFIER_SECRET`. Without that secret
+  nobody can tell which voter a nullifier belongs to.
+- The ballot is encrypted with the election key and is not decrypted before
+  results are released.
 
-**Key properties:**
+What this does **not** give:
 
-- Server cannot link token to voter (blind signature property)
-- Double-vote prevention via `token_id_hash` uniqueness
-- Tokens are per-election, revocable via `revoked` flag
-- Schema: `blind_tokens` table (see [schema.md](../database/schema.md))
+- The backend operator holds `NULLIFIER_SECRET` and the (wrapped) election
+  private keys. Someone with both can recompute a voter's nullifier, find that
+  vote on the ledger and decrypt it. Ballot secrecy therefore depends on
+  trusting the operator. Removing that trust needs blind signatures or
+  anonymous credentials plus threshold decryption — see
+  [vote-integrity.md](./vote-integrity.md) → Residual risks.
+- Votes are mined right after submission, so the time of a request and the time
+  of a block can be matched.
 
 ## Client-Side Key Manager
 
@@ -140,7 +147,12 @@ Hash is returned as receipt. Voter can later prove their vote was included (via 
 }
 ```
 
-The nullifier is **never exposed** to the client — only an opaque receipt ID is returned. This prevents anyone with the receipt from querying the blockchain to confirm voter participation. Receipt proves participation, not choice — coercion resistant.
+The receipt holds the transaction hash and a short receipt ID, not the nullifier. Two limits to keep in mind:
+
+- The voter's browser does know its nullifier: it fetches it from `GET /api/elections/:id/nullifier` and signs it into the vote package.
+- The public explorer lists every vote transaction with its hash and nullifier. Anyone holding a receipt can look the transaction up and confirm that it is on the chain. That is the purpose of the receipt.
+
+The receipt shows that its holder voted. It does not show how: the ballot on the chain is encrypted with the election key.
 
 ## Further Reading
 

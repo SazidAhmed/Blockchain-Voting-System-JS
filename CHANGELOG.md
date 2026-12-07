@@ -40,6 +40,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Docs: `docs/architecture/crypto.md` no longer describes blind-signed
+  eligibility tokens (they are not implemented) and no longer says a receipt
+  cannot be matched to a transaction on the chain. It now states what protects
+  ballot secrecy and what depends on trusting the operator.
+
 - Admin audit log: starting or ending an election, deleting an election and
   releasing results are now recorded (`ACTIVATE_ELECTION`,
   `DEACTIVATE_ELECTION`, `DELETE_ELECTION`, `RELEASE_RESULTS`), including
