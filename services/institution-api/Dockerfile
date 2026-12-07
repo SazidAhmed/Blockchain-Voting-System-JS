@@ -9,7 +9,7 @@ RUN apk add --no-cache wget
 
 COPY package.json package-lock.json* ./
 
-RUN npm install
+RUN npm ci
 
 COPY . .
 

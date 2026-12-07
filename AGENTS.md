@@ -122,7 +122,7 @@ tests/
 - Blockchain node peer discovery uses `PEERS` env var with comma-separated URLs, staggered 2s connections
 - Install githooks: `git config core.hooksPath .githooks` (pre-commit checks secrets/syntax, pre-push runs `scripts/run-all-checks.sh`)
 - Convenience aliases in `.shell_aliases`: `dc` (docker compose up), `dcm` (+monitoring), `health` (health check)
-- `package-lock.json` is gitignored — run `npm install` in each service dir after cloning
+- `package-lock.json` is committed in every service — install with `npm ci`; after changing dependencies run `npm install` and commit the updated lock file
 - Express 5 is used in backend/blockchain-node (not 4) — middleware API differs
 - Institution API uses Express 4 (different from backend)
 - Frontend devtools (`vite-plugin-vue-devtools`) is off by default — enable with `VITE_DEVTOOLS=true npm run dev`

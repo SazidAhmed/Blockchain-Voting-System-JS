@@ -22,6 +22,10 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Builds are reproducible: every service now commits its `package-lock.json`
+  and all Dockerfiles install with `npm ci`. Before, lock files were ignored
+  by git, so `npm ci` in the production images failed on a clean clone.
+
 - Admin panel: election start and end times are sent as absolute instants, so
   an election opens at the time the admin typed in their own time zone (they
   were read as UTC). The edit form shows local time. The auto-release check
