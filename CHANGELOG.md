@@ -76,6 +76,9 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- `.env.example` lists `NODE_VOTE_RATE_LIMIT`, `TRUSTED_VALIDATORS` and
+  `ENABLE_VOTER_PICKER`, so `scripts/check-env-example.sh` (a CI step) passes.
+
 - Blockchain node: `/elections/:id/results`, `/nullifier/:nullifier`, `/peers`,
   `/peers/discovery-status`, `/security/status` and `/security/report` now
   require the API key. They answered anyone who could reach a node port. Only

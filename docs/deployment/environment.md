@@ -101,6 +101,7 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | `BLOCKCHAIN_API_KEY`  | _(required)_                  | API key for node access (`x-api-key` header) |
 | `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
 | `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
+| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Not passed by the compose files; set it in the node's environment. |
 | `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |
@@ -111,6 +112,7 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | Variable              | Default               | Description                                             |
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
+| `ENABLE_VOTER_PICKER` | `false`               | Demo page that lists directory members. Keep `false` outside local demos. Not passed by the compose files. |
 | `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
 
 ### SMTP (Optional)
