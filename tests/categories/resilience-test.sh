@@ -26,13 +26,19 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # R1: Reboot blockchain node 1
 echo -e "\n${BLUE}[R1] Node restart${NC}"
-BLOCKCHAIN_CONTAINER=$(docker compose -f infra/docker/docker-compose.test.yml ps -q blockchain-node 2>/dev/null || echo "")
-if [ -n "$BLOCKCHAIN_CONTAINER" ]; then
-    docker restart "$BLOCKCHAIN_CONTAINER"
-fi
-sleep 3
-R1=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:3010/health" 2>/dev/null)
-check "r1" "Node 3010 after restart: HTTP $R1" [ "$R1" = "200" ]
+H_BEFORE=$(node_height 3010)
+BLOCKCHAIN_CONTAINER=$(docker compose -f "$PROJECT_DIR/infra/docker/docker-compose.test.yml" ps -q blockchain-node 2>/dev/null || echo "")
+check "r1a" "Node container found" [ -n "$BLOCKCHAIN_CONTAINER" ]
+[ -n "$BLOCKCHAIN_CONTAINER" ] && docker restart "$BLOCKCHAIN_CONTAINER" >/dev/null
+R1=000
+for i in $(seq 1 20); do
+  R1=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:3010/health" 2>/dev/null || true)
+  [ "$R1" = "200" ] && break
+  sleep 1
+done
+check "r1b" "Node 3010 after restart: HTTP $R1" [ "$R1" = "200" ]
+H_AFTER=$(node_height 3010)
+check "r1c" "Chain kept across restart ($H_BEFORE → $H_AFTER blocks)" [ "$H_BEFORE" -ge 1 -a "$H_AFTER" -ge "$H_BEFORE" ]
 
 # R2: Vote after node restart
 echo -e "\n${BLUE}[R2] Vote after restart${NC}"
@@ -41,13 +47,12 @@ R2=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "C
 R2_TX=$(echo "$R2" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
 check "r2" "Vote post-restart: ${R2_TX:0:20}..." [ -n "$R2_TX" ]
 
-# R3: Blockchain node still syncs
+# R3: The vote cast after the restart reaches every node
 echo -e "\n${BLUE}[R3] Sync check${NC}"
-sleep 2
 for port in "${BLOCKCHAIN_PORTS[@]}"; do
-  H=$(curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$port/chain" 2>/dev/null | "$JQ_CMD" -r '.chain | length // 0')
-  check "r3-n$port" "Node $port height: $H" [ "$H" -ge 0 ]
+  check "r3-n$port" "Node $port holds the vote" node_has_vote "$port" "$EID" "$R2_TX"
 done
+check "r3-tip" "All nodes have the same newest block" nodes_agree node_tip
 
 # R4: Backend restart
 echo -e "\n${BLUE}[R4] Backend restart${NC}"

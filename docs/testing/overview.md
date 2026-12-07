@@ -15,6 +15,12 @@ No unit test framework configured — `npm test` is a stub in all services. All 
 | Security    | `tests/categories/security-suite.sh`   | No-auth vote, nullifier uniqueness, XSS, rate-limit      |
 | Resilience  | `tests/categories/resilience-test.sh`  | Node restart, sync, backend restart                      |
 
+Ledger checks use the helpers in `tests/test-config.sh`: `node_has_vote` (the
+vote's transaction hash is in a mined block on that node), `nodes_agree
+node_tip` (every node has the same newest block) and `node_height`. Negative
+tests expect one exact status code or message, so a server error, a timeout or
+a rate limit does not count as "blocked".
+
 ## Isolated Test Stack
 
 Tests run against a separate Docker stack using offset ports — no interference with dev environment:

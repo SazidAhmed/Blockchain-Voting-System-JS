@@ -36,6 +36,12 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Integration tests can fail now. Checks that were always true (chain height
+  `>= 0`, "not HTTP 500", "any error message") were replaced: the vote must be
+  in a mined block on every node, all nodes must have the same newest block,
+  and attack tests expect the exact status code. The node restart test fails
+  when the container is not found and checks that the chain survived.
+
 - Backup and restore scripts work. Backup read database credentials that were
   never set and left an empty dump; restore ran a command in a stopped
   container. They now use the MySQL container's own credentials, check the

@@ -40,19 +40,18 @@ check "s2" "Admin vote refused: HTTP $S2_CODE" [ "$S2_CODE" = "403" ]
 
 # S3: XSS in login
 echo -e "\n${BLUE}[S3] XSS attempt${NC}"
-S3=$(curl -s -X POST "$BACKEND_URL/users/login" -H "Content-Type: application/json" \
+S3=$(curl -s -w '\n%{http_code}' -X POST "$BACKEND_URL/users/login" -H "Content-Type: application/json" \
   -d '{"institutionId":"<script>alert(1)</script>","password":"x"}')
-S3_USER=$(echo "$S3" | "$JQ_CMD" -r '.user.id // ""')
-check "s3" "XSS reflected" [ -z "$S3_USER" ]
+check "s3a" "Script tag login refused: HTTP ${S3##*$'\n'}" [ "${S3##*$'\n'}" = "400" ]
+case "$S3" in *"<script"*) S3_ECHO=1;; *) S3_ECHO=0;; esac
+check "s3b" "Script tag not echoed back" [ "$S3_ECHO" = "0" ]
 
 # S5: Nullifier uniqueness (BEFORE rate limit test)
 echo -e "\n${BLUE}[S5] Nullifier uniqueness${NC}"
 PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" TEACH0001)
 S5=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$PKG")
 S5_TX=$(echo "$S5" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
-S5_MSG=$(echo "$S5" | "$JQ_CMD" -r '.message // ""' | tr '[:upper:]' '[:lower:]')
-case "$S5_MSG" in *already*|*duplicate*|*voted*) S5_PASS=0;; *) S5_PASS=1;; esac
-check "s5" "Vote accepted: ${S5_TX:0:20}..." [ "$S5_PASS" = "1" ]
+check "s5" "Vote accepted: ${S5_TX:0:20}..." [ -n "$S5_TX" ]
 DV=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$PKG")
 DV_MSG=$(echo "$DV" | "$JQ_CMD" -r '.message // ""' | tr '[:upper:]' '[:lower:]')
 case "$DV_MSG" in *already*|*duplicate*|*voted*) DV_PASS=1;; *) DV_PASS=0;; esac
