@@ -542,7 +542,7 @@
 <script>
 import { ref, computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
-import { useAuthStore } from "../store/auth";
+import { ADMIN_ROLES, useAuthStore } from "../store/auth";
 import { useElectionsStore } from "../store/elections";
 import api from "../services/api";
 import { VOTER_APP_URL } from "../config";
@@ -888,7 +888,7 @@ export default {
       if (
         !authStore.isAuthenticated ||
         !authStore.currentUser ||
-        authStore.currentUser.role !== "admin"
+        !ADMIN_ROLES.includes(authStore.currentUser.role)
       ) {
         await router.push("/login");
         return;

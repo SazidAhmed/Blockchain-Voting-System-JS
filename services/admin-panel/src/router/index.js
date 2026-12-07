@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory } from "vue-router";
 import AdminDashboard from "../views/AdminDashboard.vue";
 import LoginView from "../views/LoginView.vue";
+import { ADMIN_ROLES } from "../store/auth";
 
 const router = createRouter({
-  history: createWebHistory(),
+  // "/" in development, "/admin/" behind the production reverse proxy
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: "/login",
@@ -14,36 +16,6 @@ const router = createRouter({
       path: "/dashboard",
       name: "dashboard",
       component: AdminDashboard,
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: "/elections",
-      name: "elections",
-      component: () => import("../views/AdminDashboard.vue"),
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: "/elections/new",
-      name: "election-new",
-      component: () => import("../views/AdminDashboard.vue"),
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: "/elections/:id/edit",
-      name: "election-edit",
-      component: () => import("../views/AdminDashboard.vue"),
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: "/audit-logs",
-      name: "audit-logs",
-      component: () => import("../views/AdminDashboard.vue"),
-      meta: { requiresAuth: true, requiresAdmin: true },
-    },
-    {
-      path: "/security-logs",
-      name: "security-logs",
-      component: () => import("../views/AdminDashboard.vue"),
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
@@ -60,14 +32,19 @@ const router = createRouter({
 
 // Navigation guard
 router.beforeEach((to, from, next) => {
-  const user = JSON.parse(localStorage.getItem("admin_user") || "{}");
+  let user = null;
+  try {
+    user = JSON.parse(localStorage.getItem("admin_user"));
+  } catch {
+    // A corrupted saved login counts as not logged in
+  }
   const isAuthenticated = !!user && !!user.id;
 
   if (to.matched.some((record) => record.meta.requiresAuth)) {
     if (!isAuthenticated) {
       next({ name: "login", query: { redirect: to.fullPath } });
     } else if (to.matched.some((record) => record.meta.requiresAdmin)) {
-      if (user.role === "admin") {
+      if (ADMIN_ROLES.includes(user.role)) {
         next();
       } else {
         next({ name: "login" });

@@ -2,6 +2,9 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import api from "../services/api";
 
+// Same roles the backend accepts as administrators (middleware/auth.js)
+export const ADMIN_ROLES = ["admin", "board_member"];
+
 export const useAuthStore = defineStore("auth", () => {
   // State
   const user = ref(null);

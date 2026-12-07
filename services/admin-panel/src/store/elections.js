@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { useAuthStore } from './auth'
 import api from '../services/api'
 
 export const useElectionsStore = defineStore('elections', () => {
@@ -11,7 +10,6 @@ export const useElectionsStore = defineStore('elections', () => {
 
   // Actions
   async function fetchElections() {
-    const authStore = useAuthStore()
     loading.value = true
     error.value = null
 
@@ -19,10 +17,6 @@ export const useElectionsStore = defineStore('elections', () => {
       const { data } = await api.get('/elections/admin/all')
       elections.value = data
     } catch (err) {
-      if (err.response?.status === 401) {
-        authStore.logout()
-        return
-      }
       error.value = err.displayMessage || err.response?.data?.message || 'Failed to fetch elections. Please try again.'
       throw err
     } finally {

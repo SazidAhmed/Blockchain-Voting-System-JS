@@ -13,10 +13,14 @@ COPY . .
 
 # Vite bakes VITE_* values into the bundle at build time. Without these the
 # app falls back to localhost addresses.
+# VITE_BASE_PATH is the URL path the panel is served under ("/admin/" behind
+# the production nginx).
 ARG VITE_API_BASE_URL
 ARG VITE_FRONTEND_URL
+ARG VITE_BASE_PATH=/
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_FRONTEND_URL=$VITE_FRONTEND_URL
+    VITE_FRONTEND_URL=$VITE_FRONTEND_URL \
+    VITE_BASE_PATH=$VITE_BASE_PATH
 
 RUN npm run build
 
