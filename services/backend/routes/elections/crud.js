@@ -416,7 +416,17 @@ router.put("/:id", auth, adminAuth, validateUpdateElection, async (req, res) => 
 // @route   PATCH /api/elections/:id/status
 // @desc    Update election status
 // @access  Admin only
-router.patch("/:id/status", auth, adminAuth, async (req, res) => {
+const STATUS_ACTIONS = {
+  active: "ACTIVATE_ELECTION",
+  completed: "DEACTIVATE_ELECTION",
+};
+
+const auditStatusChange = withAdminAudit(
+  (req) => STATUS_ACTIONS[req.body?.status] || "UPDATE_ELECTION_STATUS",
+  "elections",
+);
+
+router.patch("/:id/status", auth, adminAuth, auditStatusChange, async (req, res) => {
   try {
     const { status } = req.body;
     const electionId = req.params.id;
@@ -525,7 +535,9 @@ router.patch("/:id/lock", auth, adminAuth, async (req, res) => {
 // @route   DELETE /api/elections/:id
 // @desc    Delete an election
 // @access  Admin only
-router.delete("/:id", auth, adminAuth, async (req, res) => {
+const auditDelete = withAdminAudit("DELETE_ELECTION", "elections");
+
+router.delete("/:id", auth, adminAuth, auditDelete, async (req, res) => {
   try {
     const electionId = req.params.id;
 

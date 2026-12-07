@@ -4,6 +4,7 @@ const { computeElectionTally } = require("../../services/tally");
 const { pool } = require("../../config/db");
 const { auth, adminAuth } = require("../../middleware/auth");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
+const { withAdminAudit } = require("../../middleware/auditMiddleware");
 
 const adminLogger = new AdminAuditLogger(pool);
 
@@ -153,7 +154,9 @@ router.post(
 // @route   POST /api/elections/:id/release
 // @desc    Release election results (decrypt tally)
 // @access  Admin only
-router.post("/:id/release", auth, adminAuth, async (req, res) => {
+const auditRelease = withAdminAudit("RELEASE_RESULTS", "elections");
+
+router.post("/:id/release", auth, adminAuth, auditRelease, async (req, res) => {
   try {
     const electionId = req.params.id;
 

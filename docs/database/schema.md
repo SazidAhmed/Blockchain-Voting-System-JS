@@ -261,7 +261,7 @@ Admin panel action tracking.
 | ------------------ | --------------- | --------------------------------- | ----------------------------------- |
 | `id`               | BIGINT UNSIGNED | PK, AUTO_INCREMENT                |                                     |
 | `admin_id`         | INT             | FK → users.id (CASCADE), NOT NULL |                                     |
-| `action_type`      | VARCHAR(50)     | NOT NULL                          | e.g. CREATE_ELECTION, ADD_CANDIDATE |
+| `action_type`      | VARCHAR(50)     | NOT NULL                          | e.g. CREATE_ELECTION, ACTIVATE_ELECTION, DELETE_ELECTION, RELEASE_RESULTS |
 | `resource_type`    | VARCHAR(50)     | NOT NULL                          |                                     |
 | `resource_id`      | INT             |                                   |                                     |
 | `changes`          | MEDIUMTEXT      |                                   | JSON diff                           |

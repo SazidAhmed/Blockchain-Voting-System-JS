@@ -36,6 +36,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Admin audit log: starting or ending an election, deleting an election and
+  releasing results are now recorded (`ACTIVATE_ELECTION`,
+  `DEACTIVATE_ELECTION`, `DELETE_ELECTION`, `RELEASE_RESULTS`), including
+  refused attempts. These actions left no trace before.
+
 - When a vote reached the ledger but the database write failed, the voter's
   retry only marked them "voted". The backend now copies the on-chain vote
   into `votes_meta` and returns its receipt, so vote counts match the ledger
