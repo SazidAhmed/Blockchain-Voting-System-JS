@@ -21,11 +21,15 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - `/vote` — vote submission
 - `/transactions/new` — transaction submission
 - All Merkle endpoints except health
+- `/elections/:electionId/results`, `/nullifier/:nullifier` — votes and nullifier lookups
+- `/peers`, `/peers/discovery-status` — peer addresses and health
+- `/security/status`, `/security/report` — security monitor state
 
 **Public endpoints (no auth):**
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
+- `/metrics`, `/metrics/json`, `/metrics/blocks`, `/metrics/transactions` — counters scraped by Prometheus
 
 ## CORS
 
@@ -215,6 +219,8 @@ Batch verify multiple Merkle proofs.
 
 Get all encrypted votes for an election.
 
+**Auth:** API key required (`x-api-key` header)
+
 **Response 200:**
 
 ```json
@@ -236,6 +242,8 @@ Get all encrypted votes for an election.
 ### `GET /nullifier/:nullifier`
 
 Check if a nullifier has been used (double-vote prevention).
+
+**Auth:** API key required (`x-api-key` header)
 
 **Response 200:** `{ "nullifier": "...", "isUsed": true }`
 
@@ -270,9 +278,13 @@ Network status: peer health, chain height comparison, consensus state.
 
 Peer manager statistics.
 
+**Auth:** API key required (`x-api-key` header)
+
 ### `GET /peers/discovery-status`
 
 Detailed peer discovery info including configured URLs, connected/healthy/unhealthy counts.
+
+**Auth:** API key required (`x-api-key` header)
 
 ### `POST /nodes/register`
 
@@ -314,9 +326,13 @@ Transaction processing metrics.
 
 Security monitor state: behavioral metrics, quarantined peers, BFT metrics, recovery status.
 
+**Auth:** API key required (`x-api-key` header)
+
 ### `GET /security/report`
 
 Full security report.
+
+**Auth:** API key required (`x-api-key` header)
 
 ---
 

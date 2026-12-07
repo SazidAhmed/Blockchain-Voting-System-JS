@@ -65,6 +65,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Blockchain node: `/elections/:id/results`, `/nullifier/:nullifier`, `/peers`,
+  `/peers/discovery-status`, `/security/status` and `/security/report` now
+  require the API key. They answered anyone who could reach a node port. Only
+  `/`, `/health` and the Prometheus metrics stay open.
+
 - Monitoring: container alerts and dashboard panels matched a compose project
   named `voting` that does not exist, so they never showed data; they now match
   containers named `voting-*`. Removed the backend and Docker-daemon scrape

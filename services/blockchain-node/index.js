@@ -430,11 +430,14 @@ app.use("/", createMetricsRoutes(nodeMonitor, metrics));
 
 // ==================== REMAINING ROUTES ====================
 
-app.get("/peers", (req, res) => {
+// Only /health, / and the Prometheus metrics are open. Everything else,
+// including read-only views of votes and peers, needs the API key: the
+// backend is the only client.
+app.get("/peers", apiKeyAuth, (req, res) => {
   res.json(peerManager.getStats());
 });
 
-app.get("/peers/discovery-status", (req, res) => {
+app.get("/peers/discovery-status", apiKeyAuth, (req, res) => {
   const stats = peerManager.getStats();
   const peersEnv = process.env.PEERS
     ? process.env.PEERS.split(",").filter((p) => p.trim())
@@ -498,7 +501,7 @@ app.post("/validators/register", apiKeyAuth, (req, res) => {
   });
 });
 
-app.get("/elections/:electionId/results", (req, res) => {
+app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   const electionId = req.params.electionId;
   // Strip any identity fields that legacy (pre-authority) transactions carried
   const votes = blockchain
@@ -512,7 +515,7 @@ app.get("/elections/:electionId/results", (req, res) => {
   });
 });
 
-app.get("/nullifier/:nullifier", (req, res) => {
+app.get("/nullifier/:nullifier", apiKeyAuth, (req, res) => {
   const nullifier = req.params.nullifier;
   const isUsed = blockchain.isNullifierUsed(nullifier);
 

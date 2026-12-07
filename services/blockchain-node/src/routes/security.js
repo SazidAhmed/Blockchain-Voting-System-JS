@@ -1,9 +1,10 @@
 const express = require('express');
+const { apiKeyAuth } = require('../../middleware/auth');
 
 module.exports = function createSecurityRoutes(securityMonitor) {
     const router = express.Router();
 
-    router.get('/security/status', (req, res) => {
+    router.get('/security/status', apiKeyAuth, (req, res) => {
         res.json({
             metrics: securityMonitor.getBehavioralMetrics(),
             quarantined: securityMonitor.getQuarantinedPeers(),
@@ -11,7 +12,7 @@ module.exports = function createSecurityRoutes(securityMonitor) {
         });
     });
 
-    router.get('/security/report', (req, res) => {
+    router.get('/security/report', apiKeyAuth, (req, res) => {
         res.json(securityMonitor.generateSecurityReport());
     });
 
