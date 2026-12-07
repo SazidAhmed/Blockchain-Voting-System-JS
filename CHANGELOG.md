@@ -11,6 +11,15 @@ All notable changes to this project are recorded here.
   `PUT /api/users/me/signing-key`, after the account password and a code sent
   by email (`POST /api/users/me/signing-key/code`).
 
+### Changed
+
+- Rate limits no longer lock out a shared campus address. Login, registration
+  and email-code limits are counted per address + account, with a per-address
+  ceiling. Defaults: general 1000 (was 100), lookups 100 (was 20). All are set
+  with `RATE_LIMIT_*` in `.env`, which Docker Compose now passes to the backend.
+- The public blockchain explorer refreshes every 30 seconds (was 10) and only
+  while its tab is visible.
+
 ### Fixed
 
 - Blockchain node: votes waiting for a block are now saved to disk and

@@ -23,18 +23,43 @@ function createLimiter({ windowMs, max, message, keyGenerator }) {
   });
 }
 
-const registerLimiter = createLimiter({
+// Voters on campus share one public address. Limits keyed by address alone
+// let the first few students lock everyone else out, so sign-in, registration
+// and email-code attempts are counted per address + account. A higher
+// per-address ceiling (authIpLimiter) still slows one address that tries many
+// accounts.
+const accountKey = (req) => {
+  const id = String(req.body?.institutionId || req.user?.institutionId || "")
+    .trim()
+    .toUpperCase()
+    .slice(0, 50);
+  return `${ipKeyGenerator(req.ip)}|${id}`;
+};
+const authIpLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 5,
-  message:
-    "Too many registration attempts from this IP, please try again after 15 minutes",
+  max: envInt("RATE_LIMIT_AUTH_IP_MAX", 300),
+  message: "Too many sign-in requests from this network, please try again later",
 });
-const loginLimiter = createLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message:
-    "Too many login attempts from this IP, please try again after 15 minutes",
-});
+
+const registerLimiter = [
+  authIpLimiter,
+  createLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    keyGenerator: accountKey,
+    message:
+      "Too many registration attempts, please try again after 15 minutes",
+  }),
+];
+const loginLimiter = [
+  authIpLimiter,
+  createLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyGenerator: accountKey,
+    message: "Too many login attempts, please try again after 15 minutes",
+  }),
+];
 // Per account (must run after auth): voters behind one campus NAT share an
 // IP, so an IP-keyed vote limit would lock out everyone after 10 votes.
 const voteLimiter = createLimiter({
@@ -46,20 +71,24 @@ const voteLimiter = createLimiter({
 });
 const generalLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: envInt("RATE_LIMIT_GENERAL_MAX", 100),
+  max: envInt("RATE_LIMIT_GENERAL_MAX", 1000),
   message: "Too many requests from this IP, please try again later",
 });
-const otpLimiter = createLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 5,
-  message:
-    "Too many verification code requests. Please try again after 15 minutes.",
-});
+const otpLimiter = [
+  authIpLimiter,
+  createLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    keyGenerator: accountKey,
+    message:
+      "Too many verification code requests. Please try again after 15 minutes.",
+  }),
+];
 
-// Public directory lookup proxy: tight limit to slow directory enumeration
+// Public directory lookup proxy: limited to slow directory enumeration
 const lookupLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: envInt("RATE_LIMIT_LOOKUP_MAX", 100),
   message: "Too many directory lookups. Please try again after 15 minutes.",
 });
 

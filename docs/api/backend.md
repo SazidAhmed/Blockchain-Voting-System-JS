@@ -33,15 +33,19 @@ Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory 
 
 ## Rate Limiting
 
-| Limiter           | Window | Max | Applied To                            |
-| ----------------- | ------ | --- | ------------------------------------- |
-| `registerLimiter` | 15m    | 5   | POST /api/users/register              |
-| `loginLimiter`    | 15m    | 10  | POST /api/users/login                 |
-| `otpLimiter`      | 15m    | 5   | POST /api/users/send-otp, /verify-otp |
-| `voteLimiter`     | 1h     | 10  | POST /api/elections/:id/vote          |
-| `generalLimiter`  | 15m    | 100 | All other endpoints                   |
+| Limiter           | Window | Max  | Counted per       | Applied To                                         |
+| ----------------- | ------ | ---- | ----------------- | -------------------------------------------------- |
+| `registerLimiter` | 15m    | 5    | address + account | POST /api/users/register                           |
+| `loginLimiter`    | 15m    | 10   | address + account | POST /api/users/login                              |
+| `otpLimiter`      | 15m    | 5    | address + account | POST /api/users/send-otp, /verify-otp, signing-key |
+| `authIpLimiter`   | 15m    | 300  | address           | all of the three above together                    |
+| `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
+| `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
+| `generalLimiter`  | 15m    | 1000 | address           | every request                                      |
 
-All return `429 Too Many Requests` with `RateLimit-*` headers.
+All return `429 Too Many Requests` with `RateLimit-*` headers. Voters on campus
+share one public address, so sign-in limits are counted per address + account;
+the per-address ceilings are set with `RATE_LIMIT_*` (see the environment docs).
 
 **Body parser limit:** 1mb max payload. **Trust proxy:** enabled (1 level) for accurate client IP behind reverse proxy. **404 handler:** returns `{ "error": "Not Found", "message": "<method> <path> does not exist", "status": 404 }` without exposing available routes.
 

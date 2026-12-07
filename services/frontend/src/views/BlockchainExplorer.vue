@@ -555,7 +555,13 @@ export default {
 
     startAutoRefresh() {
       this.stopAutoRefresh();
-      this.refreshTimer = setInterval(this.loadAll, 10000);
+      // 3 requests per refresh: keep it slow and skip hidden tabs, so an
+      // open explorer does not use up the address's API rate limit
+      this.refreshTimer = setInterval(() => {
+        if (document.visibilityState === "visible" && !this.loading) {
+          this.loadAll();
+        }
+      }, 30000);
     },
 
     stopAutoRefresh() {
