@@ -173,22 +173,36 @@ curl http://localhost:3000/api/admin/verify-audit-integrity/:logId
 
 ### Schedule
 
-- Automatic: every 6 hours
+- Automatic: not scheduled by this repo. Add a cron job on the host that runs
+  the backup command below (suggested: every 6 hours during an election)
 - Manual: on demand before changes
-- Retention: 30 days rolling
-- Location: `data/backups/`
+- Retention: suggested 30 days rolling (the script does not delete old files)
+- Location: `./backups/` (git-ignored)
 
 ### Commands
 
-```bash
-# Manual backup
-./docker-backup.sh
+Run from the project root, with the stack running:
 
-# Restore
-./docker-restore.sh
-# or specify backup:
-./docker-restore.sh data/backups/backup-YYYY-MM-DD-HH-MM.tar.gz
+```bash
+# Backup: MySQL dump + the data of all four blockchain nodes
+bash infra/scripts/docker-backup.sh
+
+# Restore (asks for confirmation)
+bash infra/scripts/docker-restore.sh backups/voting_backup_YYYYMMDD_HHMMSS.tar.gz
 ```
+
+What the scripts do:
+
+- Database credentials are read inside the MySQL container; nothing is parsed
+  from `.env` and no password appears on a command line.
+- Backup stops with an error if the dump is incomplete or a node archive is
+  unreadable.
+- Restore stops the backend and all nodes, restores the database, refills each
+  node's volume, then starts everything. A node with no archive in the backup
+  is emptied so that it copies the restored chain from its peers.
+- `.env` is not part of the backup. Keep it (above all
+  `TALLY_KEY_ENCRYPTION_KEY`, `NULLIFIER_SECRET` and the vote-authority keys)
+  in a secret manager: without it the restored data cannot be used.
 
 ### Recovery Time
 

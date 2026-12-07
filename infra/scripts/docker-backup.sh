@@ -11,6 +11,13 @@ set -e
 COMPOSE_FILE="infra/docker/docker-compose.yml"
 ENV_FILE=".env"
 
+# Every node keeps its own copy of the chain and its own signing key
+NODE_SERVICES="blockchain-node blockchain-node-2 blockchain-node-3 blockchain-node-4"
+
+compose() {
+    docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
+}
+
 BACKUP_DIR="./backups"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 BACKUP_NAME="voting_backup_${TIMESTAMP}"
@@ -40,13 +47,30 @@ fi
 
 # Backup MySQL database
 echo -e "${BLUE}Backing up MySQL database...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T mysql mysqldump -u "${MYSQL_USER}" -p"${MYSQL_PASSWORD}" voting_db > "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql"
+# Credentials are read inside the container from its own environment, so the
+# password is never on a command line and this script needs no .env parsing.
+compose exec -T mysql sh -c \
+    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysqldump --single-transaction --no-tablespaces -u"$MYSQL_USER" "$MYSQL_DATABASE"' \
+    > "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql"
+if ! tail -n 1 "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql" | grep -q "Dump completed"; then
+    echo -e "${RED}Error: MySQL dump is empty or incomplete. Backup aborted.${NC}"
+    exit 1
+fi
 echo -e "${GREEN}✓ MySQL backup saved to: ${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql${NC}"
 
-# Backup blockchain data
+# Backup blockchain data of every node
 echo -e "${BLUE}Backing up blockchain data...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T blockchain-node tar czf - /app/data > "${BACKUP_DIR}/${BACKUP_NAME}_blockchain.tar.gz"
-echo -e "${GREEN}✓ Blockchain backup saved to: ${BACKUP_DIR}/${BACKUP_NAME}_blockchain.tar.gz${NC}"
+NODE_ARCHIVES=""
+for svc in $NODE_SERVICES; do
+    archive="${BACKUP_NAME}_${svc}.tar.gz"
+    compose exec -T "$svc" tar czf - /app/data > "${BACKUP_DIR}/${archive}"
+    if ! tar tzf "${BACKUP_DIR}/${archive}" > /dev/null 2>&1; then
+        echo -e "${RED}Error: blockchain archive for ${svc} is unreadable. Backup aborted.${NC}"
+        exit 1
+    fi
+    NODE_ARCHIVES="${NODE_ARCHIVES} ${archive}"
+    echo -e "${GREEN}✓ ${svc} data saved to: ${BACKUP_DIR}/${archive}${NC}"
+done
 
 # Environment file is intentionally EXCLUDED from backups (H-25) — it contains
 # secrets (DB passwords, API keys, JWT secret). Back up it separately via a
@@ -56,7 +80,7 @@ echo -e "${GREEN}✓ Blockchain backup saved to: ${BACKUP_DIR}/${BACKUP_NAME}_bl
 cat > "${BACKUP_DIR}/${BACKUP_NAME}_metadata.txt" << EOF
 Backup Created: $(date)
 MySQL Backup: ${BACKUP_NAME}_mysql.sql
-Blockchain Backup: ${BACKUP_NAME}_blockchain.tar.gz
+Blockchain Backups:${NODE_ARCHIVES}
 
 Docker Compose Version: $(docker compose -f $COMPOSE_FILE --env-file $ENV_FILE version --short)
 Docker Version: $(docker version --format '{{.Server.Version}}')
@@ -70,14 +94,17 @@ echo -e "${GREEN}✓ Metadata saved to: ${BACKUP_DIR}/${BACKUP_NAME}_metadata.tx
 # Create compressed archive
 echo -e "${BLUE}Creating compressed backup archive...${NC}"
 cd "${BACKUP_DIR}"
+# NODE_ARCHIVES is a space-separated list of file names (no spaces inside)
+# shellcheck disable=SC2086
 tar czf "${BACKUP_NAME}.tar.gz" \
     "${BACKUP_NAME}_mysql.sql" \
-    "${BACKUP_NAME}_blockchain.tar.gz" \
+    ${NODE_ARCHIVES} \
     "${BACKUP_NAME}_metadata.txt"
 
 # Remove individual files
+# shellcheck disable=SC2086
 rm -f "${BACKUP_NAME}_mysql.sql" \
-      "${BACKUP_NAME}_blockchain.tar.gz" \
+      ${NODE_ARCHIVES} \
       "${BACKUP_NAME}_metadata.txt"
 
 cd ..

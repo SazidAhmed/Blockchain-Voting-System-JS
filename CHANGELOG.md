@@ -22,6 +22,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Backup and restore scripts work. Backup read database credentials that were
+  never set and left an empty dump; restore ran a command in a stopped
+  container. They now use the MySQL container's own credentials, check the
+  dump and archives, and save and restore all four blockchain nodes.
+
 - Builds are reproducible: every service now commits its `package-lock.json`
   and all Dockerfiles install with `npm ci`. Before, lock files were ignored
   by git, so `npm ci` in the production images failed on a clean clone.
