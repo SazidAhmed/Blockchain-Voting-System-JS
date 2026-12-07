@@ -88,6 +88,19 @@ class KeyManager {
   }
 
   /**
+   * Store freshly generated keypairs on this device and make them current.
+   * Called only after the server has accepted the new signing key.
+   */
+  async adoptKeys(keypairs, userId, password) {
+    await cryptoService.storeKeypairs(
+      keypairs,
+      password,
+      (userId || "").toUpperCase(),
+    );
+    this.currentKeys = keypairs;
+  }
+
+  /**
    * Get current session keys
    *
    * @returns {Object|null} Current keypairs or null if not loaded

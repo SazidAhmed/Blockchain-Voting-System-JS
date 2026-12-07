@@ -259,7 +259,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     if (users[0].public_key !== publicKey) {
       return res.status(400).json({
         message:
-          "Vote was not signed with your registered key. Please log in again on the device you registered with.",
+          "Vote was not signed with your registered key. Set up this device again from the vote page.",
       });
     }
 

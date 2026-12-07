@@ -240,6 +240,38 @@ Get the current authenticated user's profile.
 }
 ```
 
+### `POST /api/users/me/signing-key/code`
+
+Email a 6-digit code to the logged-in voter. The code is needed to replace
+the signing key (new device, or browser storage was cleared).
+
+**Auth:** required. **Rate limit:** OTP limiter (5 per 15 minutes per IP).
+
+**Response 200:** `{ "message": "...", "maskedEmail": "j***n@university.edu", "expiresInMinutes": 10 }`
+
+### `PUT /api/users/me/signing-key`
+
+Replace the voter's signing key. The voter app calls this when the device has
+no usable voting keys. The nullifier is derived from the user ID, so a new key
+cannot be used to vote twice. The change is written to the audit log
+(`SIGNING_KEY_REPLACED`).
+
+**Auth:** required. **Rate limit:** OTP limiter.
+
+**Body:**
+
+```json
+{
+  "password": "account password",
+  "code": "123456",
+  "publicKey": "base64 SPKI DER, ECDSA P-256"
+}
+```
+
+**Response 200:** `{ "message": "Signing key replaced", "publicKey": "..." }`
+
+**Errors:** `400` wrong password, wrong or expired code, or a key that is not P-256.
+
 ---
 
 ## Elections

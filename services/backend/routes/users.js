@@ -570,6 +570,136 @@ router.get("/me", auth, async (req, res) => {
   }
 });
 
+function isP256PublicKey(base64Spki) {
+  try {
+    const key = crypto.createPublicKey({
+      key: Buffer.from(String(base64Spki), "base64"),
+      format: "der",
+      type: "spki",
+    });
+    return (
+      key.asymmetricKeyType === "ec" &&
+      key.asymmetricKeyDetails?.namedCurve === "prime256v1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+// @route   POST /api/users/me/signing-key/code
+// @desc    Email a code to the logged-in voter, needed to replace the
+//          signing key (new device, or browser storage was cleared)
+// @access  Private
+router.post("/me/signing-key/code", auth, otpLimiter, async (req, res) => {
+  try {
+    const [users] = await pool.query(
+      "SELECT institution_id, username, email FROM users WHERE id = ?",
+      [req.user.id],
+    );
+    if (users.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const user = users[0];
+
+    let otpData;
+    try {
+      otpData = await otpService.createOTP(user.institution_id, user.email);
+    } catch (err) {
+      return res.status(429).json({ message: err.message });
+    }
+    await emailService.sendOTPEmail(
+      user.email,
+      otpData.code,
+      user.username,
+      user.institution_id,
+    );
+
+    res.json({
+      message: "Verification code sent to your institutional email.",
+      maskedEmail: otpData.maskedEmail,
+      expiresInMinutes: otpData.expiresInMinutes,
+    });
+  } catch (err) {
+    console.error("Signing key code error:", err.message);
+    res
+      .status(500)
+      .json({ message: "Failed to send verification code. Please try again." });
+  }
+});
+
+// @route   PUT /api/users/me/signing-key
+// @desc    Replace the voter's signing key. Needs the account password and
+//          the emailed code, because the key is what ties a vote to a device.
+//          The nullifier is derived from the user ID, so a new key cannot be
+//          used to vote twice.
+// @access  Private
+router.put("/me/signing-key", auth, otpLimiter, async (req, res) => {
+  try {
+    const { password, code, publicKey } = req.body;
+    if (
+      typeof password !== "string" ||
+      !password ||
+      !code ||
+      typeof publicKey !== "string" ||
+      publicKey.length > 1024 ||
+      !isP256PublicKey(publicKey)
+    ) {
+      return res.status(400).json({
+        message: "Password, verification code and a P-256 public key are required.",
+      });
+    }
+
+    const [users] = await pool.query(
+      "SELECT institution_id, password FROM users WHERE id = ?",
+      [req.user.id],
+    );
+    if (users.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const user = users[0];
+
+    if (!(await comparePassword(password, user.password))) {
+      return res.status(400).json({ message: "Invalid password" });
+    }
+
+    const result = await otpService.verifyOTP(user.institution_id, code);
+    if (
+      !result.valid ||
+      !(await otpService.consumeVerification(
+        user.institution_id,
+        result.registrationToken,
+      ))
+    ) {
+      return res.status(400).json({
+        message: result.valid
+          ? "Verification is no longer valid. Please request a new code."
+          : result.message,
+      });
+    }
+
+    await pool.query("UPDATE users SET public_key = ? WHERE id = ?", [
+      publicKey,
+      req.user.id,
+    ]);
+
+    await auditLogger.log({
+      type: "SIGNING_KEY_REPLACED",
+      category: "auth",
+      userId: req.user.id,
+      ipAddress: req.ip,
+      userAgent: req.get("user-agent"),
+      targetType: "user",
+      targetId: user.institution_id,
+      severity: "warning",
+    });
+
+    res.json({ message: "Signing key replaced", publicKey });
+  } catch (err) {
+    console.error("Signing key replace error:", err.message);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // @route   POST /api/users/logout (legacy alias: /api/users/auth/logout)
 // @desc    Logout user, revoke token
 // @access  Private
