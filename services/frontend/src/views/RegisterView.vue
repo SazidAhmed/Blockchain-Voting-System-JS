@@ -236,6 +236,10 @@
                 placeholder="Minimum 8 characters"
               />
             </div>
+            <p v-if="password && !passwordValid" class="field-error">
+              {{ PASSWORD_RULE }}
+            </p>
+            <p v-else class="hint">{{ PASSWORD_RULE }}</p>
           </div>
 
           <div class="form-group">
@@ -296,6 +300,7 @@
 import { mapGetters } from "vuex";
 import api from "@/services/api";
 import keyManager from "@/services/keyManager";
+import cryptoService from "@/services/crypto";
 import {
   PhShieldCheck,
   PhLock,
@@ -307,6 +312,10 @@ import {
   PhEnvelope,
 } from "@phosphor-icons/vue";
 import AppModal from "@/components/AppModal.vue";
+
+const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/;
+const PASSWORD_RULE =
+  "At least 8 characters with an uppercase letter, a lowercase letter and a number.";
 
 export default {
   name: "RegisterView",
@@ -323,6 +332,7 @@ export default {
   },
   data() {
     return {
+      PASSWORD_RULE,
       currentStep: 1,
       registrationToken: "",
       studentId: "",
@@ -354,9 +364,10 @@ export default {
       return this.isLoading || this.generatingKeys;
     },
     formValid() {
-      return (
-        this.password === this.confirmPassword && this.password.length >= 8
-      );
+      return this.password === this.confirmPassword && this.passwordValid;
+    },
+    passwordValid() {
+      return PASSWORD_PATTERN.test(this.password) && this.password.length >= 8;
     },
     otpValid() {
       return this.otpCode.length === 6 && /^\d{6}$/.test(this.otpCode);
@@ -503,19 +514,26 @@ export default {
         this.generatingKeys = true;
         this.localError = "";
 
-        const { publicKeys } = await keyManager.initializeUserKeys(
-          this.studentId.toUpperCase(),
-          this.password,
+        const keypairs = await cryptoService.generateUserKeypairs();
+        const publicKey = await cryptoService.exportPublicKey(
+          keypairs.signing.publicKey,
         );
 
         this.generatingKeys = false;
 
+        // Register first: keys are stored locally only once the server
+        // accepted them, so a rejected attempt leaves nothing behind
         await this.$store.dispatch("register", {
           institutionId: this.studentId.toUpperCase(),
           password: this.password,
-          publicKey: publicKeys.signingPublicKey,
+          publicKey,
           registrationToken: this.registrationToken,
         });
+        await keyManager.adoptKeys(
+          keypairs,
+          this.studentId.toUpperCase(),
+          this.password,
+        );
 
         this.$store.commit("SET_ERROR", null);
         this.showSuccessModal = true;

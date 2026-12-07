@@ -2,7 +2,7 @@
  * Key Management Service
  *
  * Handles the voter's signing key:
- * - generation during registration or when setting up a new device
+ * - storing freshly generated keys after registration or device setup
  * - password-encrypted storage in this browser and loading after login
  * - building the signed vote package
  */
@@ -12,46 +12,6 @@ import cryptoService from "./crypto.js";
 class KeyManager {
   constructor() {
     this.currentKeys = null;
-  }
-
-  /**
-   * Initialize keys for a new user during registration
-   *
-   * @param {string} userId - User identifier
-   * @param {string} password - User password (for key encryption)
-   * @returns {Promise<Object>} Generated keypairs with exported public keys
-   */
-  async initializeUserKeys(userId, password) {
-    try {
-      console.log("Generating cryptographic keypairs...");
-
-      const keypairs = await cryptoService.generateUserKeypairs();
-
-      console.log("Keypairs generated successfully");
-
-      // Export the public key for server registration
-      const publicKeys = {
-        signingPublicKey: await cryptoService.exportPublicKey(
-          keypairs.signing.publicKey,
-        ),
-      };
-
-      // Store keys locally (encrypted with password)
-      await cryptoService.storeKeypairs(keypairs, password, userId);
-
-      console.log("Keys stored securely");
-
-      // Keep keys in memory for this session
-      this.currentKeys = keypairs;
-
-      return {
-        keypairs,
-        publicKeys,
-      };
-    } catch (error) {
-      console.error("Failed to initialize user keys:", error);
-      throw new Error("Key initialization failed: " + error.message);
-    }
   }
 
   /**

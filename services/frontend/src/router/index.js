@@ -66,8 +66,12 @@ const router = createRouter({
 
 // Navigation guard
 router.beforeEach((to, from, next) => {
-  const user = JSON.parse(localStorage.getItem('voter_user') || 'null')
-  const isAuthenticated = !!user
+  let isAuthenticated = false
+  try {
+    isAuthenticated = !!JSON.parse(localStorage.getItem('voter_user'))
+  } catch {
+    isAuthenticated = false
+  }
 
   if (to.matched.some(record => record.meta.requiresAuth)) {
     if (!isAuthenticated) {

@@ -44,7 +44,7 @@
           <div class="stat-box glass">
             <PhCheckSquare :size="18" color="var(--accent)" />
             <span class="stat-label">Total Votes</span>
-            <span class="stat-value gradient-text">{{ totalVotes }}</span>
+            <span class="stat-value gradient-text">{{ displayCount(totalVotes) }}</span>
           </div>
           <div class="stat-box glass">
             <PhUsers :size="18" color="var(--accent)" />
@@ -81,9 +81,13 @@
             <PhLock :size="48" color="var(--text-muted)" />
             <h3>Results Not Yet Released</h3>
             <p>
-              Vote totals are shown live, but candidate breakdown stays hidden
-              until the admin releases the results.
+              Vote totals and the candidate breakdown stay hidden until the
+              admin releases the results.
             </p>
+          </div>
+
+          <div v-else-if="current.tallyError" class="alert alert-danger">
+            {{ current.tallyError }}
           </div>
 
           <template
@@ -105,16 +109,16 @@
                 >
                 <span class="cname">{{ candidate.name }}</span>
                 <span class="vcount"
-                  >{{ candidate.votes_count || 0 }} votes</span
+                  >{{ displayCount(candidate.votes_count) }} votes</span
                 >
               </div>
               <div class="bar-track">
                 <div
                   class="bar-fill"
-                  :style="{ width: pct(candidate) + '%' }"
+                  :style="{ width: candidatePercent(candidate, totalVotes) + '%' }"
                 ></div>
               </div>
-              <div class="bar-pct">{{ pct(candidate) }}%</div>
+              <div class="bar-pct">{{ candidatePercent(candidate, totalVotes) }}%</div>
             </div>
           </template>
         </div>
@@ -129,6 +133,14 @@
 
 <script>
 import api from "@/services/api";
+import {
+  formatDate,
+  formatStatus,
+  electionTotalVotes,
+  sortCandidates,
+  displayCount,
+  candidatePercent,
+} from "@/utils/electionFormat";
 import {
   PhChartBar,
   PhCheckSquare,
@@ -153,46 +165,17 @@ export default {
   },
   computed: {
     totalVotes() {
-      if (!this.current) return 0;
-      if (typeof this.current.totalVotes === "number")
-        return this.current.totalVotes;
-      if (!this.current.candidates) return 0;
-      return this.current.candidates.reduce(
-        (s, c) => s + (c.votes_count || 0),
-        0,
-      );
+      return electionTotalVotes(this.current);
     },
     sortedCandidates() {
-      if (!this.current || !this.current.candidates) return [];
-      return [...this.current.candidates].sort(
-        (a, b) => (b.votes_count || 0) - (a.votes_count || 0),
-      );
+      return sortCandidates(this.current);
     },
   },
   methods: {
-    pct(candidate) {
-      if (!this.totalVotes) return 0;
-      return Math.round(((candidate.votes_count || 0) / this.totalVotes) * 100);
-    },
-    formatStatus(s) {
-      return (
-        {
-          pending: "Upcoming",
-          active: "Active",
-          completed: "Completed",
-          cancelled: "Cancelled",
-        }[s] || s
-      );
-    },
-    formatDate(d) {
-      return new Date(d).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    },
+    formatDate,
+    formatStatus,
+    displayCount,
+    candidatePercent,
     async loadElection() {
       if (!this.selectedId) return;
       this.detailLoading = true;

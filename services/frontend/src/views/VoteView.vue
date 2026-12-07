@@ -5,8 +5,8 @@
       <p>Loading voting interface...</p>
     </div>
 
-    <div v-else-if="error" class="alert alert-danger">
-      {{ error }}
+    <div v-else-if="loadError" class="alert alert-danger">
+      {{ loadError }}
     </div>
 
     <div v-else-if="!election" class="empty-state card glass">
@@ -112,6 +112,10 @@
           />
         </div>
 
+        <div v-if="localError" class="alert alert-danger">
+          {{ localError }}
+        </div>
+
         <div v-if="encryptingVote" class="alert alert-info">
           <PhSpinner :size="16" class="spinning" /> Encrypting your vote...
           Please wait.
@@ -186,7 +190,7 @@ export default {
   data() {
     return {
       electionId: this.$route.params.id,
-      selectedCandidate: this.$route.query.candidateId || null,
+      selectedCandidate: null,
       submitting: false,
       voteSubmitted: false,
       alreadyVoted: false,
@@ -194,7 +198,6 @@ export default {
       localError: null,
       encryptingVote: false,
       showConfirmModal: false,
-      registrationError: null,
       // keyManager is not reactive, so the loaded state is mirrored here
       keysReady: keyManager.getCurrentKeys() !== null,
       hasStoredKeys: false,
@@ -213,8 +216,8 @@ export default {
     loading() {
       return this.isLoading;
     },
-    error() {
-      return this.getError || this.localError || this.registrationError;
+    loadError() {
+      return this.getError;
     },
     canSubmitVote() {
       return this.selectedCandidate && this.keysReady;
@@ -267,8 +270,7 @@ export default {
         });
 
         this.voteSubmitted = true;
-        // Receipt shows only the opaque receipt ID and transaction hash; the
-        // nullifier and signature stay off the receipt (H-02)
+        // The receipt holds only opaque IDs, no nullifier or signature (H-02)
         this.voteReceipt = {
           ...response.receipt,
           electionName: this.election.title,
@@ -298,9 +300,8 @@ export default {
         this.alreadyVoted = true;
         return;
       }
-    } catch (e) {
-      this.registrationError =
-        "Could not verify your registration status. Please refresh.";
+    } catch {
+      // Not blocking: the server registers the voter on the first vote
     }
 
     if (!this.keysReady && this.currentUser) {

@@ -78,6 +78,7 @@ export default createStore({
     },
 
     async login({ commit }, credentials) {
+      keyManager.clearKeys();
       commit("SET_LOADING", true);
       commit("CLEAR_ERROR");
       try {
@@ -190,26 +191,13 @@ export default createStore({
       }
     },
 
-    async castVote({ commit }, { electionId, voteData }) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.post(
-          `/elections/${electionId}/vote`,
-          voteData,
-        );
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to cast vote. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
+    // Errors are shown by the caller; the global error would replace the vote form
+    async castVote(_, { electionId, voteData }) {
+      const response = await api.post(
+        `/elections/${electionId}/vote`,
+        voteData,
+      );
+      return response.data;
     },
   },
 });
