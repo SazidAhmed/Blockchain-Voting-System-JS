@@ -520,7 +520,7 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 }
 ```
 
-**Errors:** 400 (invalid package, nullifier, key or signature; already voted), 403 (administrator; voting closed), 409 (vote already recorded / in progress), 503 (blockchain node unavailable — nothing was recorded).
+**Errors:** 400 (invalid package, nullifier, key or signature; already voted), 403 (administrator; voting closed), 409 (vote already recorded / in progress; when the ledger already held the vote but the database did not, the database is completed from the ledger and the response carries that vote's `receipt`), 503 (blockchain node unavailable — nothing was recorded).
 
 ### Vote Lifecycle
 

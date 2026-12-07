@@ -36,6 +36,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- When a vote reached the ledger but the database write failed, the voter's
+  retry only marked them "voted". The backend now copies the on-chain vote
+  into `votes_meta` and returns its receipt, so vote counts match the ledger
+  and an election with such a vote can no longer be deleted as "empty".
+
 - Integration tests can fail now. Checks that were always true (chain height
   `>= 0`, "not HTTP 500", "any error message") were replaced: the vote must be
   in a mined block on every node, all nodes must have the same newest block,
