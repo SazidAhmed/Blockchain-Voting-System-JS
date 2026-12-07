@@ -96,7 +96,7 @@
           </div>
         </div>
 
-        <div class="crypto-status" v-if="hasKeys">
+        <div class="crypto-status" v-if="keysReady">
           <div class="alert alert-success">
             <PhLock :size="16" weight="fill" />
             <strong>Cryptographic Keys Loaded</strong> — Your vote will be
@@ -105,11 +105,11 @@
         </div>
 
         <div class="crypto-status" v-else>
-          <div class="alert alert-warning">
-            <PhWarning :size="16" weight="fill" />
-            <strong>Keys Not Loaded</strong> — Please login again to load your
-            cryptographic keys.
-          </div>
+          <KeyUnlock
+            :institution-id="currentUser.institutionId"
+            :has-stored-keys="hasStoredKeys"
+            @unlocked="keysReady = true"
+          />
         </div>
 
         <div v-if="encryptingVote" class="alert alert-info">
@@ -154,6 +154,7 @@ import api, { getErrorMessage } from "@/services/api";
 import keyManager from "@/services/keyManager";
 import VoteReceipt from "@/components/VoteReceipt.vue";
 import AppModal from "@/components/AppModal.vue";
+import KeyUnlock from "@/components/KeyUnlock.vue";
 import {
   PhCheckCircle,
   PhXCircle,
@@ -171,6 +172,7 @@ export default {
   components: {
     VoteReceipt,
     AppModal,
+    KeyUnlock,
     PhCheckCircle,
     PhXCircle,
     PhWarning,
@@ -193,6 +195,9 @@ export default {
       encryptingVote: false,
       showConfirmModal: false,
       registrationError: null,
+      // keyManager is not reactive, so the loaded state is mirrored here
+      keysReady: keyManager.getCurrentKeys() !== null,
+      hasStoredKeys: false,
     };
   },
   computed: {
@@ -212,10 +217,7 @@ export default {
       return this.getError || this.localError || this.registrationError;
     },
     canSubmitVote() {
-      return this.selectedCandidate && keyManager.getCurrentKeys() !== null;
-    },
-    hasKeys() {
-      return keyManager.getCurrentKeys() !== null;
+      return this.selectedCandidate && this.keysReady;
     },
   },
   methods: {
@@ -301,21 +303,13 @@ export default {
         "Could not verify your registration status. Please refresh.";
     }
 
-    if (!keyManager.getCurrentKeys() && this.currentUser) {
+    if (!this.keysReady && this.currentUser) {
       try {
-        if (
-          await keyManager.hasStoredKeys(
-            this.currentUser.studentId || this.currentUser.id,
-          )
-        ) {
-          this.localError =
-            "Please provide your password to load your voting keys.";
-        }
+        this.hasStoredKeys = await keyManager.hasStoredKeys(
+          this.currentUser.institutionId,
+        );
       } catch (error) {
-        console.error("Failed to load keys:", error);
-        this.localError =
-          error.displayMessage ||
-          "Failed to load cryptographic keys. Please login again.";
+        console.error("Key storage check failed:", error);
       }
     }
   },

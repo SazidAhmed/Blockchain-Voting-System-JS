@@ -18,7 +18,6 @@ export default createStore({
     currentElection: null,
     loading: false,
     error: null,
-    keyLoadError: null,
   },
   getters: {
     isAuthenticated: (state) => !!state.user,
@@ -27,7 +26,6 @@ export default createStore({
     getCurrentElection: (state) => state.currentElection,
     isLoading: (state) => state.loading,
     getError: (state) => state.error,
-    getKeyLoadError: (state) => state.keyLoadError,
   },
   mutations: {
     SET_USER(state, user) {
@@ -56,12 +54,6 @@ export default createStore({
     },
     CLEAR_ERROR(state) {
       state.error = null;
-    },
-    SET_KEY_LOAD_ERROR(state, error) {
-      state.keyLoadError = error;
-    },
-    CLEAR_KEY_LOAD_ERROR(state) {
-      state.keyLoadError = null;
     },
   },
   actions: {
@@ -95,23 +87,15 @@ export default createStore({
         });
         commit("SET_USER", response.data.user);
 
-        // Load user's cryptographic keys
+        // Keys may be missing on this device; login still succeeds and the
+        // vote page (KeyUnlock) handles it
         try {
-          const userId = (
-            response.data.user.institutionId ||
-            response.data.user.id ||
-            ""
-          ).toUpperCase();
-          await keyManager.loadUserKeys(userId, credentials.password);
-          console.log("✅ User keys loaded successfully");
-        } catch (keyError) {
-          console.warn("⚠️ Failed to load user keys:", keyError);
-          commit(
-            "SET_KEY_LOAD_ERROR",
-            "Failed to load cryptographic keys. Some features may be unavailable.",
+          await keyManager.loadUserKeys(
+            response.data.user.institutionId,
+            credentials.password,
           );
-          // Don't fail login if keys can't be loaded
-          // User might need to regenerate them
+        } catch (keyError) {
+          console.warn("Voting keys not loaded:", keyError.message);
         }
 
         return response.data;
@@ -158,43 +142,6 @@ export default createStore({
       commit("CLEAR_AUTH");
       // Clear cryptographic keys from memory
       keyManager.clearKeys();
-    },
-
-    // Reload cryptographic keys from IndexedDB on app init
-    async restoreKeys({ commit, state }) {
-      if (!state.user) {
-        const savedUser = localStorage.getItem("voter_user");
-        if (savedUser) {
-          commit("SET_USER", JSON.parse(savedUser));
-        }
-      }
-      const user = state.user;
-      if (!user) return;
-
-      const userId = (
-        user.institutionId ||
-        user.studentId ||
-        user.id ||
-        ""
-      ).toUpperCase();
-      if (!userId) return;
-
-      if (keyManager.getCurrentKeys()) return;
-
-      try {
-        if (await keyManager.hasStoredKeys(userId)) {
-          keyManager.loadUserKeys(userId, "").catch((e) => {
-            console.warn("Key load failed:", e);
-            commit(
-              "SET_KEY_LOAD_ERROR",
-              "Could not load your voting keys. You may need to re-register.",
-            );
-          });
-        }
-      } catch (e) {
-        console.warn("Key storage check failed:", e);
-        commit("SET_KEY_LOAD_ERROR", "Could not access key storage.");
-      }
     },
 
     // Election actions

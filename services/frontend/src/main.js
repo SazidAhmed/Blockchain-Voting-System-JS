@@ -13,7 +13,4 @@ app.use(store);
 // Make store globally accessible for API interceptor
 window.__vueStore = store;
 
-// Restore cryptographic keys from localStorage if user was previously logged in
-store.dispatch("restoreKeys");
-
 app.mount("#app");
