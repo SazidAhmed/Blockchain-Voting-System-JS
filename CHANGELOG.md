@@ -16,6 +16,10 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- Results: a tally is reused for 30 seconds and concurrent requests share one
+  count. Before, every view of a results page asked the blockchain node to
+  mine and to send all of the election's votes.
+
 - CI runs on `main` and `dev` (was `main` and `develop`, a branch that does not
   exist). `scripts/ci.sh` now runs the unit tests and every integration test
   category, builds with generated secrets instead of the placeholder ones the
