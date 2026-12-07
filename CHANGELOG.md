@@ -6,6 +6,9 @@ All notable changes to this project are recorded here.
 
 ### Added
 
+- Unit tests (`node --test tests/unit/`): the backend and the blockchain node
+  must agree on the vote signing format, and node storage must survive restarts.
+
 - Voters can vote from a new device. When a browser has no voting keys, the
   vote page creates a new signing key and registers it with
   `PUT /api/users/me/signing-key`, after the account password and a code sent

@@ -7,8 +7,12 @@
 node --test tests/unit/
 ```
 
-Uses Node's built-in test runner. `blockchain-persistence.test.js` checks that
-a pending vote survives a node restart and is then mined.
+Uses Node's built-in test runner.
+
+- `blockchain-persistence.test.js` — a pending vote survives a node restart and
+  is then mined; per-block storage, conversion of old ledgers, chain replacement.
+- `vote-authority.test.js` — the backend and the node agree on the vote signing
+  format: a vote signed by the backend verifies on the node, a changed one does not.
 
 ## Integration Tests: Prerequisites
 
