@@ -8,10 +8,31 @@ module.exports = function createChainRoutes(
 ) {
   const router = express.Router();
 
+  // Whole chain by default (peers, scripts). Pages for the explorers:
+  //   ?last=N          the newest N blocks
+  //   ?from=I&limit=N  N blocks starting at index I
+  // `length` is always the total number of blocks.
   router.get("/chain", apiKeyAuth, (req, res) => {
+    const total = blockchain.chain.length;
+    const int = (v) => (/^\d+$/.test(String(v)) ? Number(v) : null);
+    const last = int(req.query.last);
+    const from = int(req.query.from);
+    const limit = int(req.query.limit);
+
+    let start = 0;
+    let end = total;
+    if (last !== null) {
+      start = Math.max(0, total - last);
+    } else if (from !== null || limit !== null) {
+      start = Math.min(from ?? 0, total);
+      end = Math.min(total, start + (limit ?? total));
+    }
+
     res.json({
-      chain: JSON.parse(JSON.stringify(blockchain.chain)),
-      length: blockchain.chain.length,
+      chain: blockchain.chain.slice(start, end),
+      length: total,
+      from: start,
+      totalVotes: blockchain.chainNullifiers.size,
     });
   });
 

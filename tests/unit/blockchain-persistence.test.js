@@ -78,3 +78,58 @@ test("a pending vote survives a node restart and is then mined", async () => {
   assert.ok(node.chain.isChainValid());
   await node.chain.db.close();
 });
+
+test("blocks are stored one key per block and an old ledger is converted", async () => {
+  let node = await open("layout-node");
+  for (const n of [10, 11]) {
+    node.chain.addVoteTransaction(signedVote(2, n));
+    await mine(node, "layout-node");
+  }
+  assert.strictEqual(String(await node.chain.db.get("height")), "3");
+  assert.strictEqual(
+    JSON.parse(await node.chain.db.get("block:000000000002")).index,
+    2,
+  );
+
+  // Rewrite the data the way older versions stored it: one "chain" value
+  const legacy = JSON.stringify(node.chain.chain);
+  await node.chain.db
+    .batch()
+    .put("chain", legacy)
+    .del("height")
+    .del("block:000000000000")
+    .del("block:000000000001")
+    .del("block:000000000002")
+    .write();
+  await node.chain.db.close();
+
+  node = await open("layout-node");
+  assert.strictEqual(node.chain.chain.length, 3);
+  assert.ok(node.chain.isChainValid());
+  assert.strictEqual(node.chain.getElectionVotes("2").length, 2);
+  assert.strictEqual(String(await node.chain.db.get("height")), "3");
+  await assert.rejects(node.chain.db.get("chain"), { notFound: true });
+  await node.chain.db.close();
+});
+
+test("a longer valid chain from a peer replaces ours and is stored", async () => {
+  const peer = await open("peer-a");
+  for (const n of [20, 21, 22]) {
+    peer.chain.addVoteTransaction(signedVote(3, n));
+    await mine(peer, "peer-a");
+  }
+
+  let local = await open("peer-b");
+  local.chain.registerValidator("peer-a", peer.keyPair.publicKey);
+  const received = JSON.parse(JSON.stringify(peer.chain.chain));
+  assert.deepStrictEqual(await local.chain.replaceChain(received), {
+    accepted: true,
+  });
+  await local.chain.db.close();
+  await peer.chain.db.close();
+
+  local = await open("peer-b");
+  assert.strictEqual(local.chain.chain.length, 4);
+  assert.strictEqual(local.chain.getElectionVotes("3").length, 3);
+  await local.chain.db.close();
+});

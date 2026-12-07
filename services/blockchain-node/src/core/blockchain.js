@@ -10,6 +10,8 @@ const nodeCrypto = require("crypto");
 const level = require("levelup");
 const leveldown = require("leveldown");
 
+const blockKey = (index) => `block:${String(index).padStart(12, "0")}`;
+
 // Blocks may not claim a timestamp further than this into the future
 const MAX_BLOCK_CLOCK_SKEW_MS = 2 * 60 * 1000;
 
@@ -47,26 +49,59 @@ class Blockchain {
     this.ready = this.init();
   }
 
-  async loadChain() {
+  // Storage layout: one LevelDB key per block ("block:<index>") plus
+  // "height". Saving a new block writes that block only; the chain used to be
+  // one value that was rewritten in full for every vote.
+  async dbGet(key) {
     try {
-      const chainData = await this.db.get("chain");
-      const parsed = JSON.parse(chainData);
-      this.chain = parsed.map((d) => Block.fromJSON(d));
-      console.log("Blockchain loaded from database");
+      return await this.db.get(key);
     } catch (error) {
-      // Key not found is expected for first run
-      if (error.notFound) {
-        console.log("No existing blockchain found, using genesis block");
-      } else {
-        console.log("Error loading blockchain:", error.message);
-      }
+      if (error.notFound) return undefined;
+      throw error;
     }
+  }
+
+  // Read errors are fatal on purpose: starting from genesis on top of an
+  // unreadable ledger would fork this node away from its own history.
+  async loadChain() {
+    const height = await this.dbGet("height");
+    if (height === undefined) {
+      const legacy = await this.dbGet("chain");
+      if (legacy === undefined) {
+        console.log("No existing blockchain found, using genesis block");
+        return;
+      }
+      // Ledger written by an older version (whole chain under one key)
+      this.chain = JSON.parse(String(legacy)).map((d) => Block.fromJSON(d));
+      await this.saveBlocks(0);
+      await this.db.del("chain");
+      console.log("Blockchain converted to per-block storage");
+      return;
+    }
+    // LevelDB returns Buffers
+    for (let i = 0; i < Number(String(height)); i++) {
+      this.chain.push(
+        Block.fromJSON(JSON.parse(String(await this.db.get(blockKey(i))))),
+      );
+    }
+    console.log("Blockchain loaded from database");
+  }
+
+  // Persist blocks from `fromIndex` to the tip, atomically with the height
+  async saveBlocks(fromIndex) {
+    const batch = this.db.batch();
+    for (let i = fromIndex; i < this.chain.length; i++) {
+      batch.put(blockKey(i), JSON.stringify(this.chain[i]));
+    }
+    batch.put("height", String(this.chain.length));
+    await batch.write();
   }
 
   async init() {
     await this.loadChain();
     if (this.chain.length === 0) {
       this.createGenesisBlock();
+      await this.saveBlocks(0);
     }
     if (this.chain[0].hash !== Block.genesis().hash) {
       throw new Error(
@@ -102,51 +137,42 @@ class Blockchain {
     await this.db.put("pending", JSON.stringify(this.pendingTransactions));
   }
 
-  // Rebuild the per-election vote index AND the nullifier sets from the
-  // chain (plus still-pending votes). Must run after every load, block add,
-  // and chain replacement, otherwise a restart forgets which nullifiers voted.
-  rebuildVoteIndex() {
-    this.electionVoteIndex = new Map();
-    this.chainNullifiers = new Set();
-    for (const block of this.chain) {
-      if (block.data && block.data.transactions) {
-        for (const tx of block.data.transactions) {
-          if (tx.type === "VOTE" && tx.electionId) {
-            if (!this.electionVoteIndex.has(tx.electionId)) {
-              this.electionVoteIndex.set(tx.electionId, []);
-            }
-            this.electionVoteIndex.get(tx.electionId).push(tx);
-            if (tx.nullifier) this.chainNullifiers.add(tx.nullifier);
-          }
+  // Add one block's votes to the per-election index and the nullifier sets
+  indexBlock(block) {
+    for (const tx of (block.data && block.data.transactions) || []) {
+      if (tx.type === "VOTE" && tx.electionId) {
+        if (!this.electionVoteIndex.has(tx.electionId)) {
+          this.electionVoteIndex.set(tx.electionId, []);
+        }
+        this.electionVoteIndex.get(tx.electionId).push(tx);
+        if (tx.nullifier) {
+          this.chainNullifiers.add(tx.nullifier);
+          this.usedNullifiers.add(tx.nullifier);
         }
       }
-    }
-    // Drop pending votes that are already on the chain; keep the rest reserved
-    this.pendingTransactions = this.pendingTransactions.filter(
-      (tx) => tx.type !== "VOTE" || !this.chainNullifiers.has(tx.nullifier),
-    );
-    this.usedNullifiers = new Set(this.chainNullifiers);
-    for (const tx of this.pendingTransactions) {
-      if (tx.type === "VOTE" && tx.nullifier) this.usedNullifiers.add(tx.nullifier);
     }
   }
 
-  async saveChain() {
-    let lastError;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await this.ready;
-        await this.db.put("chain", JSON.stringify(this.chain));
-        console.log("Blockchain saved to database");
-        return;
-      } catch (error) {
-        lastError = error;
-        if (attempt < 2) {
-          await new Promise((r) => setTimeout(r, 100 * Math.pow(2, attempt)));
-        }
-      }
+  // Drop pending votes that are already on the chain; keep the rest reserved
+  prunePending() {
+    this.pendingTransactions = this.pendingTransactions.filter(
+      (tx) => tx.type !== "VOTE" || !this.chainNullifiers.has(tx.nullifier),
+    );
+  }
+
+  // Rebuild the per-election vote index AND the nullifier sets from the
+  // whole chain (plus still-pending votes). Runs after a load or a chain
+  // replacement, otherwise a restart forgets which nullifiers voted. A single
+  // new block is added with indexBlock() instead.
+  rebuildVoteIndex() {
+    this.electionVoteIndex = new Map();
+    this.chainNullifiers = new Set();
+    this.usedNullifiers = new Set();
+    for (const block of this.chain) this.indexBlock(block);
+    this.prunePending();
+    for (const tx of this.pendingTransactions) {
+      if (tx.type === "VOTE" && tx.nullifier) this.usedNullifiers.add(tx.nullifier);
     }
-    console.error("Error saving blockchain after 3 attempts:", lastError);
   }
 
   createGenesisBlock() {
@@ -232,19 +258,29 @@ class Blockchain {
   // Returns true when accepted.
   async addBlock(newBlock) {
     await this.ready;
+    // validateBlock adds the block's nullifiers to the set only when valid
     const problem = this.validateBlock(
       newBlock,
       this.getLatestBlock(),
-      new Set(this.chainNullifiers),
+      this.chainNullifiers,
     );
     if (problem) {
       console.log(`Rejected block ${newBlock && newBlock.index}: ${problem}`);
       return false;
     }
 
-    this.chain.push(Block.fromJSON(newBlock));
-    await this.saveChain();
-    this.rebuildVoteIndex();
+    const block = Block.fromJSON(newBlock);
+    this.chain.push(block);
+    try {
+      await this.saveBlocks(this.chain.length - 1);
+    } catch (error) {
+      // Never keep a block that is not on disk
+      this.chain.pop();
+      this.rebuildVoteIndex();
+      throw error;
+    }
+    this.indexBlock(block);
+    this.prunePending();
     await this.savePending();
     return true;
   }
@@ -274,9 +310,18 @@ class Blockchain {
       }
     }
 
+    // Only blocks from the first difference onwards need rewriting
+    let firstChanged = 0;
+    while (
+      firstChanged < this.chain.length &&
+      this.chain[firstChanged].hash === receivedChain[firstChanged].hash
+    ) {
+      firstChanged++;
+    }
+
     this.chain = receivedChain.map((d) => Block.fromJSON(d));
     this.rebuildVoteIndex();
-    await this.saveChain();
+    await this.saveBlocks(firstChanged);
     await this.savePending();
     return { accepted: true };
   }

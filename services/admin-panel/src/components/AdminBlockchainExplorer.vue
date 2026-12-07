@@ -40,7 +40,7 @@
       </div>
       <div class="stat-card">
         <div class="stat-label">Chain Height</div>
-        <div class="stat-value">{{ chain.length }}</div>
+        <div class="stat-value">{{ chainHeight }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Total Votes</div>
@@ -343,6 +343,9 @@ export default {
   data() {
     return {
       chain: [],
+      // The backend sends the newest blocks plus chain totals
+      chainHeight: 0,
+      chainVotes: 0,
       nodeStatus: {},
       networkStatus: {},
       loading: false,
@@ -360,12 +363,7 @@ export default {
   },
   computed: {
     totalVotes() {
-      return this.chain.reduce(
-        (sum, b) =>
-          sum +
-          (b.data?.transactions || []).filter((t) => t.type === "VOTE").length,
-        0,
-      );
+      return this.chainVotes;
     },
     lastBlockAge() {
       if (!this.chain.length) return "\u2014";
@@ -433,6 +431,8 @@ export default {
           api.get("/blockchain/network-status"),
         ]);
         this.chain = chainRes.data.chain || [];
+        this.chainHeight = chainRes.data.length ?? this.chain.length;
+        this.chainVotes = chainRes.data.totalVotes ?? 0;
         this.nodeStatus = statusRes.data || {};
         this.networkStatus = networkRes.data || {};
       } catch (e) {

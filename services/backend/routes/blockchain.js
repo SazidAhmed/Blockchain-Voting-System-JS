@@ -58,14 +58,28 @@ function proxy(path, transform = (d) => d) {
   };
 }
 
-// @route   GET /api/blockchain/chain
-router.get(
-  "/chain",
-  proxy("/chain", (d) => {
-    const chain = sanitizeChain(d.chain);
-    return { chain, length: chain.length };
-  }),
-);
+// The explorers get the newest blocks only; sending the whole chain on every
+// refresh grew without limit. Sizes are rounded to a few steps so the cache
+// holds at most MAX_BLOCKS / BLOCK_STEP entries.
+const BLOCK_STEP = 200;
+const MAX_BLOCKS = 2000;
+
+// @route   GET /api/blockchain/chain?last=N
+// @desc    Newest N blocks (default 200, max 2000). `length` is the total
+//          number of blocks, `totalVotes` the number of votes on the chain.
+router.get("/chain", (req, res) => {
+  const asked = parseInt(req.query.last, 10);
+  const last =
+    Number.isSafeInteger(asked) && asked > 0
+      ? Math.min(Math.ceil(asked / BLOCK_STEP) * BLOCK_STEP, MAX_BLOCKS)
+      : BLOCK_STEP;
+  return proxy(`/chain?last=${last}`, (d) => ({
+    chain: sanitizeChain(d.chain),
+    length: d.length,
+    from: d.from,
+    totalVotes: d.totalVotes,
+  }))(req, res);
+});
 
 // @route   GET /api/blockchain/node-status
 router.get("/node-status", proxy("/node/status"));

@@ -650,7 +650,7 @@ if (process.env.PEERS) {
 // Docker stops containers with SIGTERM; Ctrl+C sends SIGINT
 async function shutdown() {
   console.log("\nShutting down gracefully...");
-  await blockchain.saveChain();
+  // Blocks are written when they are added; only the pending pool is saved here
   await blockchain
     .savePending()
     .catch((err) => console.error("Error saving pending pool:", err.message));

@@ -571,7 +571,7 @@ Get all elections with statistics (candidates count, registrations, votes, per-c
 
 Sanitised, cached (3 s) copies of node data for the explorers. Browsers never call the nodes and never hold a node API key. Vote transactions are returned without `voterId`, `publicKey` or `signature`.
 
-- `GET /api/blockchain/chain` → `{ chain, length }`
+- `GET /api/blockchain/chain?last=N` → `{ chain, length, from, totalVotes }` — the newest N blocks (default 200, rounded up to a multiple of 200, max 2000). `length` is the total number of blocks.
 - `GET /api/blockchain/node-status`
 - `GET /api/blockchain/network-status`
 

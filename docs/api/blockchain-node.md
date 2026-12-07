@@ -58,7 +58,13 @@ Peer discovery reads `PEERS` env var. Each peer connection is staggered by 2 sec
 
 ### `GET /chain`
 
-Full blockchain data.
+Blockchain data. Returns the full chain by default; pass a query to get a page:
+
+- `?last=N` — the newest N blocks
+- `?from=I&limit=N` — N blocks starting at index I
+
+`length` is always the total number of blocks. The response also carries
+`from` (index of the first block returned) and `totalVotes` (votes on the chain).
 
 **Auth:** API key required (`x-api-key` header)
 

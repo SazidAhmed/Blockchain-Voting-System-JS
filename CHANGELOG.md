@@ -13,6 +13,12 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- Blockchain node stores one LevelDB key per block instead of rewriting the
+  whole chain for every vote. Existing ledgers are converted on first start.
+- `GET /chain` on the node accepts `?last=N` or `?from=I&limit=N`.
+  `GET /api/blockchain/chain` returns the newest blocks only (default 200) with
+  chain totals; the explorer has a "Load older blocks" button.
+
 - Rate limits no longer lock out a shared campus address. Login, registration
   and email-code limits are counted per address + account, with a per-address
   ceiling. Defaults: general 1000 (was 100), lookups 100 (was 20). All are set
