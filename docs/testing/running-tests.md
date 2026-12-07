@@ -1,6 +1,16 @@
 # Running Tests
 
-## Prerequisites
+## Unit Tests (no Docker)
+
+```bash
+(cd services/blockchain-node && npm ci)
+node --test tests/unit/
+```
+
+Uses Node's built-in test runner. `blockchain-persistence.test.js` checks that
+a pending vote survives a node restart and is then mined.
+
+## Integration Tests: Prerequisites
 
 - Docker and Docker Compose installed
 - Test Docker stack running on offset ports (no interference with dev)

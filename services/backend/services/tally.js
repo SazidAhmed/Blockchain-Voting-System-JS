@@ -54,6 +54,12 @@ const cache = new Map();
 
 // election: row with id and tally_key. candidates: [{ id, ... }]
 async function computeElectionTally(election, candidates) {
+  // Votes are counted from mined blocks only. Mine anything still waiting
+  // (e.g. the last vote, if its auto-mine failed) so it is not left out.
+  await node
+    .post("/mine")
+    .catch((err) => console.error("Pre-tally mine failed:", err.message));
+
   const { data } = await node.get(
     `/elections/${encodeURIComponent(String(election.id))}/results`,
   );

@@ -54,7 +54,7 @@ bash scripts/run-all-checks.sh
 
 ## Testing
 
-No unit test framework configured — `npm test` is a stub in all services. Testing is integration-only via shell scripts:
+Unit tests use Node's built-in runner (no framework, `npm test` is still a stub): `node --test tests/unit/` (needs `npm ci` in `services/blockchain-node`). Integration tests are shell scripts:
 
 - `tests/run-tests.sh` — interactive test runner (menu or `all` to run everything)
 - `tests/categories/smoke-test.sh` — quick smoke test (health, login, vote, double-vote)
@@ -111,6 +111,7 @@ tests/
   run-tests.sh     # Interactive test runner (menu or `all` to run everything)
   test-config.sh   # Centralized config: URLs, ports, credentials, helpers
   categories/      # Active test scripts (smoke, integration, attack, detection, security, resilience)
+  unit/            # node --test unit tests (no Docker)
   results/         # Test run output (created at runtime)
 ```
 

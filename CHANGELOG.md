@@ -13,6 +13,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Blockchain node: votes waiting for a block are now saved to disk and
+  restored on restart, and the node shuts down cleanly on `SIGTERM`. The
+  backend mines waiting votes before it counts results. Before, a restart or a
+  failed mine could leave a voter marked "voted" with no counted vote.
+
 - Voter app: after a page reload the vote page now asks for the password to
   unlock the voting keys, instead of failing and asking the voter to log in
   again. The key lookup uses the institution ID.

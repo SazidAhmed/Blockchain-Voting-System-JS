@@ -118,6 +118,8 @@ API endpoints serve Merkle roots per block/election, generate proofs per vote, a
 
 LevelDB stores the full chain at `./data/{nodeId}`. `Blockchain.saveChain()` serializes all blocks, `loadChain()` reconstructs them with `Block` constructors on startup. No chain history is pruned — the full ledger persists.
 
+**Pending pool:** votes waiting for a block are stored under the LevelDB key `pending` (`savePending()`), written before `POST /vote` answers and after every block. `loadPending()` restores them at start and re-checks each one. The backend records a voter as "voted" on that answer, so a pool kept only in memory would lose votes on a restart. The node handles `SIGTERM` (Docker stop) the same as `SIGINT`.
+
 **Genesis block guard (C-03):** `init()` checks `this.chain.length` before creating genesis block — prevents duplicate genesis blocks on restart when chain is loaded from DB.
 
 **Async persistence (C-04):** `addBlock()` awaits `saveChain()` to ensure blocks are persisted before returning. Chain is never lost on process exit.

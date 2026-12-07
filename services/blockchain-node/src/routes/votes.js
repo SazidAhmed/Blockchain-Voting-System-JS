@@ -14,7 +14,7 @@ module.exports = function createVotesRoutes(
 
   // Accepts only vote-authority-signed transactions from the backend.
   // No voter identity (user ID, voter public key, voter signature) is stored.
-  router.post("/vote", apiKeyAuth, voteLimiter, (req, res) => {
+  router.post("/vote", apiKeyAuth, voteLimiter, async (req, res) => {
     const vote = req.body || {};
 
     if (
@@ -30,8 +30,18 @@ module.exports = function createVotesRoutes(
       });
     }
 
+    let accepted;
     try {
-      const { blockIndex, transaction } = blockchain.addVoteTransaction(vote);
+      accepted = blockchain.addVoteTransaction(vote);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    try {
+      const { blockIndex, transaction } = accepted;
+      // Durable before we answer: the backend records the voter as "voted"
+      // on this response
+      await blockchain.savePending();
       nodeMonitor.recordVoteProcessed();
       metrics.recordVoteProcessed();
 
@@ -46,11 +56,12 @@ module.exports = function createVotesRoutes(
         },
       });
     } catch (error) {
-      res.status(400).json({ message: error.message });
+      console.error("Failed to store pending vote:", error.message);
+      res.status(500).json({ message: "Vote could not be stored" });
     }
   });
 
-  router.post("/transactions/new", apiKeyAuth, (req, res) => {
+  router.post("/transactions/new", apiKeyAuth, async (req, res) => {
     const transaction = req.body;
 
     if (
@@ -68,6 +79,7 @@ module.exports = function createVotesRoutes(
 
     try {
       const index = blockchain.addTransaction(transaction);
+      await blockchain.savePending();
       nodeMonitor.recordTransactionProcessed();
       metrics.recordTransactionProcessed(0);
 
@@ -102,7 +114,7 @@ module.exports = function createVotesRoutes(
       newBlock.signBlock(nodeKeyPair.privateKey);
 
       if (await blockchain.addBlock(newBlock, nodeId, newBlock.signature)) {
-        blockchain.commitBlock(newBlock, pendingSnapshot);
+        await blockchain.commitBlock(newBlock, pendingSnapshot);
         nodeMonitor.recordBlockProduced(newBlock);
         nodeMonitor.updateChainHeight(blockchain.chain.length);
 

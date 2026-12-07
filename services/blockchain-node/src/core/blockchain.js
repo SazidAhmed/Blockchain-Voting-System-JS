@@ -74,7 +74,32 @@ class Blockchain {
           "Reset this node's data directory (docker compose ... down -v) and restart.",
       );
     }
+    await this.loadPending();
     this.rebuildVoteIndex();
+  }
+
+  // The pending pool must survive a restart: the backend marks a voter as
+  // "voted" as soon as this node accepts the vote, before it is mined. A pool
+  // kept only in memory silently dropped those votes from the count.
+  async loadPending() {
+    try {
+      const saved = JSON.parse(await this.db.get("pending"));
+      // Re-check every transaction exactly as on arrival
+      this.pendingTransactions = (Array.isArray(saved) ? saved : []).filter(
+        (tx) =>
+          tx && tx.type === "VOTE"
+            ? Blockchain.checkVoteTx(tx) === null
+            : this.verifyTransactionSignature(tx || {}),
+      );
+    } catch (error) {
+      if (!error.notFound) {
+        console.error("Error loading pending transactions:", error.message);
+      }
+    }
+  }
+
+  async savePending() {
+    await this.db.put("pending", JSON.stringify(this.pendingTransactions));
   }
 
   // Rebuild the per-election vote index AND the nullifier sets from the
@@ -220,6 +245,7 @@ class Blockchain {
     this.chain.push(Block.fromJSON(newBlock));
     await this.saveChain();
     this.rebuildVoteIndex();
+    await this.savePending();
     return true;
   }
 
@@ -251,6 +277,7 @@ class Blockchain {
     this.chain = receivedChain.map((d) => Block.fromJSON(d));
     this.rebuildVoteIndex();
     await this.saveChain();
+    await this.savePending();
     return { accepted: true };
   }
 
@@ -281,6 +308,7 @@ class Blockchain {
     this.pendingTransactions = this.pendingTransactions.filter(
       (tx) => !pendingSnapshot.includes(tx),
     );
+    await this.savePending();
   }
 
   // Add a new transaction to pending transactions

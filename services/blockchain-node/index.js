@@ -309,6 +309,7 @@ async function handleMessage(senderId, message) {
       }
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
+        await blockchain.savePending();
         nodeMonitor.recordVoteProcessed();
         metrics.recordVoteProcessed();
         peerManager.broadcastVote(transaction);
@@ -357,6 +358,7 @@ async function handleMessage(senderId, message) {
       console.log("[MSG] Received transaction");
       try {
         blockchain.addTransaction(message.data);
+        await blockchain.savePending();
         nodeMonitor.recordTransactionProcessed();
         metrics.recordTransactionProcessed(0);
         peerManager.broadcastMessage(message);
@@ -375,7 +377,7 @@ async function handleMessage(senderId, message) {
         if (
           await blockchain.addBlock(minedBlock, nodeId, minedBlock.signature)
         ) {
-          blockchain.commitBlock(minedBlock, minedSnapshot);
+          await blockchain.commitBlock(minedBlock, minedSnapshot);
           nodeMonitor.recordBlockProduced(minedBlock);
           nodeMonitor.updateChainHeight(blockchain.chain.length);
           metrics.recordBlockCreated(minedBlock);
@@ -645,9 +647,13 @@ if (process.env.PEERS) {
 // Graceful shutdown
 });
 
-process.on("SIGINT", async () => {
+// Docker stops containers with SIGTERM; Ctrl+C sends SIGINT
+async function shutdown() {
   console.log("\nShutting down gracefully...");
   await blockchain.saveChain();
+  await blockchain
+    .savePending()
+    .catch((err) => console.error("Error saving pending pool:", err.message));
   peerManager.shutdown();
   securityMonitor.destroy();
   const forceExit = setTimeout(() => {
@@ -659,6 +665,8 @@ process.on("SIGINT", async () => {
     console.log("Server closed");
     process.exit(0);
   });
-});
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 module.exports = { app, server, blockchain, peerManager, nodeMonitor };
