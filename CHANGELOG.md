@@ -40,6 +40,13 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Monitoring: container alerts and dashboard panels matched a compose project
+  named `voting` that does not exist, so they never showed data; they now match
+  containers named `voting-*`. Removed the backend and Docker-daemon scrape
+  targets (neither has a metrics endpoint, so `ServiceDown` fired forever) and
+  the `BackendAPIDown` and `HighErrorRate` alerts that depended on them. The
+  restart alert now counts restarts.
+
 - Docs: `docs/architecture/crypto.md` no longer describes blind-signed
   eligibility tokens (they are not implemented) and no longer says a receipt
   cannot be matched to a transaction on the chain. It now states what protects

@@ -13,7 +13,7 @@
         "type": "stat",
         "targets": [
           {
-            "expr": "up{job=~\"backend-api|blockchain-node|mysql|prometheus\"}",
+            "expr": "up{job=~\"blockchain-node|mysql|prometheus\"}",
             "legendFormat": "{{job}}"
           }
         ],
@@ -44,7 +44,7 @@
         "type": "graph",
         "targets": [
           {
-            "expr": "rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"voting\"}[5m]) * 100",
+            "expr": "rate(container_cpu_usage_seconds_total{name=~\"voting-.*\"}[5m]) * 100",
             "legendFormat": "{{container_label_com_docker_compose_service}}"
           }
         ],
@@ -60,7 +60,7 @@
         "type": "graph",
         "targets": [
           {
-            "expr": "container_memory_usage_bytes{container_label_com_docker_compose_project=\"voting\"} / 1024 / 1024",
+            "expr": "container_memory_usage_bytes{name=~\"voting-.*\"} / 1024 / 1024",
             "legendFormat": "{{container_label_com_docker_compose_service}}"
           }
         ],
@@ -76,11 +76,11 @@
         "type": "graph",
         "targets": [
           {
-            "expr": "rate(container_network_receive_bytes_total{container_label_com_docker_compose_project=\"voting\"}[5m])",
+            "expr": "rate(container_network_receive_bytes_total{name=~\"voting-.*\"}[5m])",
             "legendFormat": "{{container_label_com_docker_compose_service}} - RX"
           },
           {
-            "expr": "rate(container_network_transmit_bytes_total{container_label_com_docker_compose_project=\"voting\"}[5m])",
+            "expr": "rate(container_network_transmit_bytes_total{name=~\"voting-.*\"}[5m])",
             "legendFormat": "{{container_label_com_docker_compose_service}} - TX"
           }
         ],
@@ -132,7 +132,7 @@
         "type": "stat",
         "targets": [
           {
-            "expr": "changes(container_last_seen{container_label_com_docker_compose_project=\"voting\"}[1h])",
+            "expr": "changes(container_start_time_seconds{name=~\"voting-.*\"}[1h])",
             "legendFormat": "{{container_label_com_docker_compose_service}}"
           }
         ],
