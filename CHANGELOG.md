@@ -22,6 +22,11 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Admin panel: election start and end times are sent as absolute instants, so
+  an election opens at the time the admin typed in their own time zone (they
+  were read as UTC). The edit form shows local time. The auto-release check
+  uses the backend clock instead of MySQL `NOW()`.
+
 - Blockchain node: votes waiting for a block are now saved to disk and
   restored on restart, and the node shuts down cleanly on `SIGTERM`. The
   backend mines waiting votes before it counts results. Before, a restart or a

@@ -655,6 +655,17 @@ export default {
       return new Date(election.start_date) <= new Date();
     };
 
+    // A datetime-local input holds the admin's local wall-clock time with no
+    // zone. Send an absolute instant so the server (UTC in Docker) never
+    // reads 09:00 local as 09:00 UTC, and show stored instants in local time.
+    const toIsoInstant = (localValue) => new Date(localValue).toISOString();
+    const toLocalInput = (instant) => {
+      const d = new Date(instant);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    };
+
     const createElectionHandler = async () => {
       creating.value = true;
       createError.value = null;
@@ -665,8 +676,8 @@ export default {
           await electionsStore.updateElection(editingElectionId.value, {
             title: newElection.value.title,
             description: newElection.value.description,
-            startDate: newElection.value.startDate,
-            endDate: newElection.value.endDate,
+            startDate: toIsoInstant(newElection.value.startDate),
+            endDate: toIsoInstant(newElection.value.endDate),
             candidates: newElection.value.candidates.filter((c) => c.name),
           });
           createSuccess.value = "Election updated successfully!";
@@ -674,8 +685,8 @@ export default {
           await electionsStore.createElection({
             title: newElection.value.title,
             description: newElection.value.description,
-            startDate: newElection.value.startDate,
-            endDate: newElection.value.endDate,
+            startDate: toIsoInstant(newElection.value.startDate),
+            endDate: toIsoInstant(newElection.value.endDate),
             candidates: newElection.value.candidates.filter((c) => c.name),
           });
           createSuccess.value = "Election created successfully!";
@@ -777,8 +788,8 @@ export default {
       newElection.value = {
         title: election.title,
         description: election.description,
-        startDate: new Date(election.start_date).toISOString().slice(0, 16),
-        endDate: new Date(election.end_date).toISOString().slice(0, 16),
+        startDate: toLocalInput(election.start_date),
+        endDate: toLocalInput(election.end_date),
         candidates: election.candidates || [],
       };
       activeTab.value = "create";

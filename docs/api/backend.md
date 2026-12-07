@@ -337,6 +337,9 @@ Get a single election with candidates and, once results are released, the vote t
 
 Create an election. Auto-registers all existing verified users.
 
+Send `startDate` and `endDate` as ISO 8601 with a time zone (`Z` or an offset).
+A value without a zone is read in the backend's own zone (UTC in Docker).
+
 **Auth:** adminAuth
 
 **Body:**
