@@ -66,7 +66,6 @@ if (process.env.NODE_ENV !== "production") {
         metrics: "/metrics",
         vote: "/vote",
         mine: "/mine",
-        transactions: "/transactions/new",
         merkle: "/merkle/stats",
         elections: "/elections/:electionId/results",
         nullifier: "/nullifier/:nullifier",
@@ -354,41 +353,6 @@ async function handleMessage(senderId, message) {
       }
       break;
 
-    case "TRANSACTION":
-      console.log("[MSG] Received transaction");
-      try {
-        blockchain.addTransaction(message.data);
-        await blockchain.savePending();
-        nodeMonitor.recordTransactionProcessed();
-        metrics.recordTransactionProcessed(0);
-        peerManager.broadcastMessage(message);
-      } catch (error) {
-        console.error("Error adding transaction:", error.message);
-      }
-      break;
-
-    case "MINE":
-      console.log("[MSG] Received mining request");
-      try {
-        const { block: minedBlock, pendingSnapshot: minedSnapshot } =
-          await blockchain.createBlock(nodeId);
-        minedBlock.signBlock(nodeKeyPair.privateKey);
-
-        if (
-          await blockchain.addBlock(minedBlock, nodeId, minedBlock.signature)
-        ) {
-          await blockchain.commitBlock(minedBlock, minedSnapshot);
-          nodeMonitor.recordBlockProduced(minedBlock);
-          nodeMonitor.updateChainHeight(blockchain.chain.length);
-          metrics.recordBlockCreated(minedBlock);
-          peerManager.broadcastBlock(minedBlock);
-          console.log("New block mined and added to chain");
-        }
-      } catch (error) {
-        console.error("Error mining block:", error.message);
-      }
-      break;
-
     default:
       console.log(`[MSG] Unknown message type: ${message.type}`);
   }
@@ -455,52 +419,6 @@ app.get("/peers/discovery-status", apiKeyAuth, (req, res) => {
   });
 });
 
-app.post("/nodes/register", apiKeyAuth, (req, res) => {
-  const nodes = req.body.nodes || [];
-
-  if (nodes.length === 0) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply a valid list of nodes" });
-  }
-
-  const validNodes = nodes.filter((n) => {
-    try {
-      new URL(n);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-
-  validNodes.forEach((node) => {
-    blockchain.registerNode(node);
-  });
-
-  res.json({
-    message: "New nodes have been added",
-    total: validNodes.length,
-    totalNodes: Array.from(blockchain.nodes),
-  });
-});
-
-app.post("/validators/register", apiKeyAuth, (req, res) => {
-  const { validatorId, publicKey } = req.body;
-
-  if (!validatorId || !publicKey) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply validator ID and public key" });
-  }
-
-  blockchain.registerValidator(validatorId, publicKey);
-
-  res.json({
-    message: "New validator has been registered",
-    validators: Array.from(blockchain.validators.keys()),
-  });
-});
-
 app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   const electionId = req.params.electionId;
   // Strip any identity fields that legacy (pre-authority) transactions carried
@@ -538,7 +456,6 @@ app.use((req, res) => {
       "GET /peers",
       "POST /mine",
       "POST /vote",
-      "POST /transactions/new",
       "GET /elections/:electionId/results",
     ],
   });

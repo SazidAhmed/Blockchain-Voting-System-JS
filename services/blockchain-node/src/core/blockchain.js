@@ -6,7 +6,6 @@ const {
 
 const EC = require("elliptic").ec;
 const ec = new EC("p256");
-const nodeCrypto = require("crypto");
 const level = require("levelup");
 const leveldown = require("leveldown");
 
@@ -33,9 +32,7 @@ class Blockchain {
     this.chain = [];
     this.pendingTransactions = [];
     this.difficulty = 2;
-    this.miningReward = 0;
     this.nodeId = nodeId;
-    this.nodes = new Set();
     this.validators = new Map();
     this.pinnedValidators = parseTrustedValidators(process.env.TRUSTED_VALIDATORS);
     // Nullifiers on the chain, and on the chain + pending pool
@@ -121,10 +118,7 @@ class Blockchain {
       const saved = JSON.parse(await this.db.get("pending"));
       // Re-check every transaction exactly as on arrival
       this.pendingTransactions = (Array.isArray(saved) ? saved : []).filter(
-        (tx) =>
-          tx && tx.type === "VOTE"
-            ? Blockchain.checkVoteTx(tx) === null
-            : this.verifyTransactionSignature(tx || {}),
+        (tx) => Blockchain.checkVoteTx(tx) === null,
       );
     } catch (error) {
       if (!error.notFound) {
@@ -222,16 +216,13 @@ class Blockchain {
 
     const blockNullifiers = new Set();
     for (const tx of candidate.data.transactions) {
-      if (tx && tx.type === "VOTE") {
-        const problem = Blockchain.checkVoteTx(tx);
-        if (problem) return `invalid vote transaction: ${problem}`;
-        if (seenNullifiers.has(tx.nullifier) || blockNullifiers.has(tx.nullifier)) {
-          return "duplicate vote nullifier";
-        }
-        blockNullifiers.add(tx.nullifier);
-      } else if (!this.verifyTransactionSignature(tx || {})) {
-        return "invalid non-vote transaction";
+      // Votes are the only transaction type on this ledger
+      const problem = Blockchain.checkVoteTx(tx);
+      if (problem) return `invalid vote transaction: ${problem}`;
+      if (seenNullifiers.has(tx.nullifier) || blockNullifiers.has(tx.nullifier)) {
+        return "duplicate vote nullifier";
       }
+      blockNullifiers.add(tx.nullifier);
     }
 
     for (const n of blockNullifiers) seenNullifiers.add(n);
@@ -356,27 +347,6 @@ class Blockchain {
     await this.savePending();
   }
 
-  // Add a new transaction to pending transactions
-  addTransaction(transaction) {
-    // Validate transaction
-    if (
-      !transaction.fromAddress ||
-      !transaction.toAddress ||
-      !transaction.amount
-    ) {
-      throw new Error("Transaction must include from, to, and amount");
-    }
-
-    // Verify signature
-    if (!this.verifyTransactionSignature(transaction)) {
-      throw new Error("Cannot add invalid transaction to chain");
-    }
-
-    // Add to pending transactions
-    this.pendingTransactions.push(transaction);
-    return this.getLatestBlock().index + 1;
-  }
-
   // Structural + cryptographic checks for one ledger vote transaction.
   // Returns an error string, or null when the transaction is valid.
   static checkVoteTx(tx) {
@@ -432,28 +402,6 @@ class Blockchain {
     return this.usedNullifiers.has(nullifier);
   }
 
-  // Verify transaction signature using ECDSA P-256
-  verifyTransactionSignature(transaction) {
-    if (!transaction.signature || !transaction.publicKey) {
-      return false;
-    }
-    try {
-      const key = ec.keyFromPublic(transaction.publicKey, "hex");
-      const hash = nodeCrypto
-        .createHash("sha256")
-        .update(
-          transaction.fromAddress +
-            transaction.toAddress +
-            transaction.amount +
-            transaction.timestamp,
-        )
-        .digest();
-      return key.verify(hash, Buffer.from(transaction.signature, "hex"));
-    } catch (e) {
-      return false;
-    }
-  }
-
   // Persist this node's ECDSA keypair to the database
   async getOrCreateNodeKey() {
     await this.ready;
@@ -489,16 +437,6 @@ class Blockchain {
     if (existing && existing !== key) return false;
     this.validators.set(validatorId, key);
     return true;
-  }
-
-  // Remove a validator node
-  removeValidator(nodeId) {
-    this.validators.delete(nodeId);
-  }
-
-  // Register a peer node
-  registerNode(address) {
-    this.nodes.add(address);
   }
 
   // Get all votes for a specific election

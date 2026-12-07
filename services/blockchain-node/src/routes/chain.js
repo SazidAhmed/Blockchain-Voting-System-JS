@@ -43,7 +43,7 @@ module.exports = function createChainRoutes(
       validators: Array.from(blockchain.validators.keys()),
       // This node's block-signing key (for TRUSTED_VALIDATORS pinning)
       publicKey: blockchain.validators.get(process.env.NODE_ID || "node1") || null,
-      peers: blockchain.nodes.size,
+      peers: peerManager.peers.size,
     });
   });
 

@@ -61,40 +61,6 @@ module.exports = function createVotesRoutes(
     }
   });
 
-  router.post("/transactions/new", apiKeyAuth, async (req, res) => {
-    const transaction = req.body;
-
-    if (
-      !transaction ||
-      typeof transaction !== "object" ||
-      typeof transaction.fromAddress !== "string" ||
-      typeof transaction.toAddress !== "string" ||
-      !(typeof transaction.amount === "number" && transaction.amount > 0)
-    ) {
-      return res.status(400).json({
-        message:
-          "Transaction body required with fromAddress, toAddress, and numeric amount",
-      });
-    }
-
-    try {
-      const index = blockchain.addTransaction(transaction);
-      await blockchain.savePending();
-      nodeMonitor.recordTransactionProcessed();
-      metrics.recordTransactionProcessed(0);
-
-      peerManager.broadcastMessage({
-        type: "TRANSACTION",
-        data: transaction,
-        timestamp: Date.now(),
-      });
-
-      res.json({ message: `Transaction will be added to Block ${index}` });
-    } catch (error) {
-      res.status(400).json({ message: error.message });
-    }
-  });
-
   router.post("/mine", apiKeyAuth, async (req, res) => {
     try {
       if (blockchain.pendingTransactions.length < 1) {
