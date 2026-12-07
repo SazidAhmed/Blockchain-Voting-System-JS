@@ -16,6 +16,11 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- CI runs on `main` and `dev` (was `main` and `develop`, a branch that does not
+  exist). `scripts/ci.sh` now runs the unit tests and every integration test
+  category, builds with generated secrets instead of the placeholder ones the
+  services refuse, and no longer deletes the development Docker volumes.
+
 - Blockchain node stores one LevelDB key per block instead of rewriting the
   whole chain for every vote. Existing ledgers are converted on first start.
 - `GET /chain` on the node accepts `?last=N` or `?from=I&limit=N`.
