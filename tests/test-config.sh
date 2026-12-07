@@ -28,14 +28,14 @@ BACKEND_HOST="${TEST_BACKEND_HOST:-http://localhost:3005}"
 
 # Blockchain nodes
 BLOCKCHAIN_PORTS=(${TEST_BLOCKCHAIN_PORTS:-3010 3011 3012 3013})
-BLOCKCHAIN_URL="${TEST_BLOCKCHAIN_URL:-${VITE_BLOCKCHAIN_URL:-http://localhost:3010}}"
+BLOCKCHAIN_URL="${TEST_BLOCKCHAIN_URL:-http://localhost:3010}"
 BLOCKCHAIN_API_KEY="${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}"
 
 # Vote package helper (builds a client-side encrypted vote payload)
 VOTE_PACKAGE_HELPER="$TEST_CONFIG_DIR/helpers/vote-package.js"
 
 # Institution API
-INSTITUTION_API_URL="${TEST_INSTITUTION_URL:-${VITE_INSTITUTION_API_URL:-http://localhost:4005}}"
+INSTITUTION_API_URL="${TEST_INSTITUTION_URL:-http://localhost:4005}"
 
 # MySQL
 MYSQL_HOST="${TEST_MYSQL_HOST:-localhost}"

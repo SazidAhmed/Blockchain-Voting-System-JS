@@ -57,6 +57,7 @@ fi
 # placeholder secrets in .env.example, and your own .env is never touched.
 CI_ENV="$(mktemp)"
 TEST_COMPOSE_FILE="infra/docker/docker-compose.test.yml"
+PROD_COMPOSE_FILE="infra/docker/docker-compose.prod.yml"
 cleanup() {
   rm -f "$CI_ENV"
   # Test stack only: its volumes are separate from the development stack
@@ -66,6 +67,8 @@ trap cleanup EXIT
 cp .env.example "$CI_ENV"
 run_step "Generate secrets" bash infra/scripts/generate-secrets.sh "$CI_ENV"
 run_step "Docker build" docker compose -f "$COMPOSE_FILE" --env-file "$CI_ENV" build
+run_step "Prod compose config" docker compose -f "$PROD_COMPOSE_FILE" --env-file "$CI_ENV" config -q
+run_step "Prod Docker build" docker compose -f "$PROD_COMPOSE_FILE" --env-file "$CI_ENV" build
 
 # ── Phase 3: Integration tests ──
 # Runs every category against the isolated test stack (own ports and volumes).

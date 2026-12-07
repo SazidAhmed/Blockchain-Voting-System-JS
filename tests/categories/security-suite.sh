@@ -67,4 +67,21 @@ for i in $(seq 1 20); do
 done
 check "s4" "Rate limit activates" [ "$R429" = "1" ]
 
+# S6: Key-only routes refuse requests without the x-api-key header
+echo -e "\n${BLUE}[S6] Key-only routes without API key${NC}"
+NULLIFIER_HEX=$(printf 'a%.0s' $(seq 1 64))
+for route in "GET /chain" "GET /node" "GET /node/status" "GET /network/status" \
+  "GET /peers" "GET /peers/discovery-status" "GET /elections/1/results" \
+  "GET /nullifier/$NULLIFIER_HEX" "GET /security/status" "GET /merkle/stats" \
+  "POST /vote" "POST /mine"; do
+  method="${route%% *}"; path="${route#* }"
+  code=$(curl -s -o /dev/null -w "%{http_code}" -X "$method" "$BLOCKCHAIN_URL$path" \
+    -H "Content-Type: application/json" -d '{}' 2>/dev/null || true)
+  check "s6" "Node $method ${path:0:30} without key: HTTP $code" [ "$code" = "401" ]
+done
+for route in "/api/members" "/api/lookup/ANYID01"; do
+  code=$(curl -s -o /dev/null -w "%{http_code}" "$INSTITUTION_API_URL$route")
+  check "s6" "Institution API GET $route without key: HTTP $code" [ "$code" = "401" ]
+done
+
 summary

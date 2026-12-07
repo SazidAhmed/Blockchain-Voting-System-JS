@@ -24,20 +24,22 @@ VOTER_LOGIN=$(curl -s -c "$VOTER_COOKIE" -X POST "$BACKEND_URL/users/login" -H "
 
 VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
+NODE1_PORT="${BLOCKCHAIN_PORTS[0]}"
+
 # R1: Reboot blockchain node 1
 echo -e "\n${BLUE}[R1] Node restart${NC}"
-H_BEFORE=$(node_height 3010)
-BLOCKCHAIN_CONTAINER=$(docker compose -f "$PROJECT_DIR/infra/docker/docker-compose.test.yml" ps -q blockchain-node 2>/dev/null || echo "")
+H_BEFORE=$(node_height "$NODE1_PORT")
+BLOCKCHAIN_CONTAINER=$(cd "$PROJECT_DIR" && docker compose -f "$COMPOSE_FILE" ps -q blockchain-node 2>/dev/null || echo "")
 check "r1a" "Node container found" [ -n "$BLOCKCHAIN_CONTAINER" ]
 [ -n "$BLOCKCHAIN_CONTAINER" ] && docker restart "$BLOCKCHAIN_CONTAINER" >/dev/null
 R1=000
 for i in $(seq 1 20); do
-  R1=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:3010/health" 2>/dev/null || true)
+  R1=$(curl -s -o /dev/null -w "%{http_code}" -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$NODE1_PORT/health" 2>/dev/null || true)
   [ "$R1" = "200" ] && break
   sleep 1
 done
-check "r1b" "Node 3010 after restart: HTTP $R1" [ "$R1" = "200" ]
-H_AFTER=$(node_height 3010)
+check "r1b" "Node $NODE1_PORT after restart: HTTP $R1" [ "$R1" = "200" ]
+H_AFTER=$(node_height "$NODE1_PORT")
 check "r1c" "Chain kept across restart ($H_BEFORE → $H_AFTER blocks)" [ "$H_BEFORE" -ge 1 -a "$H_AFTER" -ge "$H_BEFORE" ]
 
 # R2: Vote after node restart
@@ -56,9 +58,16 @@ check "r3-tip" "All nodes have the same newest block" nodes_agree node_tip
 
 # R4: Backend restart
 echo -e "\n${BLUE}[R4] Backend restart${NC}"
-docker restart voting-test-backend 2>/dev/null
-sleep 5
-R4=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_HOST/health" 2>/dev/null)
-check "r4" "Backend after restart: HTTP $R4" [ "$R4" = "200" ]
+BACKEND_CONTAINER=$(cd "$PROJECT_DIR" && docker compose -f "$COMPOSE_FILE" ps -q backend 2>/dev/null || echo "")
+check "r4a" "Backend container found" [ -n "$BACKEND_CONTAINER" ]
+[ -n "$BACKEND_CONTAINER" ] && docker restart "$BACKEND_CONTAINER" >/dev/null
+# The container runs migrations before listening: poll instead of sleeping
+R4=000
+for i in $(seq 1 60); do
+  R4=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_HOST/health" 2>/dev/null || true)
+  [ "$R4" = "200" ] && break
+  sleep 1
+done
+check "r4b" "Backend after restart: HTTP $R4" [ "$R4" = "200" ]
 
 summary
