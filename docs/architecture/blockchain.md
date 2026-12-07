@@ -82,7 +82,7 @@ Genesis block is created at index 0 with message "Genesis Block" and empty trans
 
 ## Mining Flow
 
-1. `POST /mine` or `MINE` message: create block from pending transactions
+1. `POST /mine`: create block from pending transactions
 2. `mineBlock(difficulty)`: increment nonce until hash starts with `difficulty` zeros
 3. `signBlock(privateKey)`: ECDSA P-256 signature using node's persistent keypair (from LevelDB)
 4. `addBlock()`: validate index, previousHash, hash, validator, and verify block signature against registered validator key (H-18)

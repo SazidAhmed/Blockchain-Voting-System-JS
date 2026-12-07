@@ -24,7 +24,6 @@ Every port is configurable via `.env`. Defaults shown below:
 | `BLOCKCHAIN_NODE2_PORT` | `3002`  | Blockchain node 2                   |
 | `BLOCKCHAIN_NODE3_PORT` | `3003`  | Blockchain node 3                   |
 | `BLOCKCHAIN_NODE4_PORT` | `3004`  | Blockchain node 4                   |
-| `BLOCKCHAIN_NODE5_PORT` | `3005`  | Blockchain node 5 (multi-node only) |
 | `PMA_HOST_PORT`         | `8080`  | phpMyAdmin host port                |
 
 ### Monitoring Ports
@@ -59,8 +58,8 @@ Every port is configurable via `.env`. Defaults shown below:
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 | `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
 | `TRUST_PROXY`          | _(unset = off)_                                        | Set to `1` only when a reverse proxy (nginx) is in front and overwrites `X-Forwarded-For`. When off, client-supplied `X-Forwarded-For` is ignored |
-| `RATE_LIMIT_GENERAL_MAX` | `1000`                                               | Requests per IP per 15 min. Raise for large shared campus NATs |
-| `RATE_LIMIT_AUTH_IP_MAX` | `300`                                                | Login, registration and email-code requests per IP per 15 min (per-account limits apply on top) |
+| `RATE_LIMIT_GENERAL_MAX` | `20000`                                              | Requests per IP per 15 min. Sized for a campus that shares one public address |
+| `RATE_LIMIT_AUTH_IP_MAX` | `6000`                                               | Login, registration and email-code requests per IP per 15 min (per-account limits apply on top) |
 | `RATE_LIMIT_LOOKUP_MAX` | `100`                                                 | Directory lookups per IP per 15 min |
 | `RATE_LIMIT_VOTE_MAX`  | `10`                                                   | Vote attempts per **account** per hour |
 
@@ -75,12 +74,11 @@ Two sets — `DB_*` for application use, `MYSQL_*` for Docker image.
 | `DB_USER`             | `voting_user`    | Application DB user                         |
 | `DB_PASSWORD`         | `change-me`      | Application DB password                     |
 | `DB_NAME`             | `voting_db`      | Application DB name                         |
-| `DB_ROOT_PASSWORD`    | `change-me`      | MySQL root password                         |
 | `MYSQL_ROOT_PASSWORD` | `change-me`      | Docker MySQL root password                  |
 | `MYSQL_DATABASE`      | `voting_db`      | Docker MySQL database                       |
 | `MYSQL_USER`          | `voting_user`    | Docker MySQL user                           |
 | `MYSQL_PASSWORD`      | `change-me`      | Docker MySQL password                       |
-| `INSTITUTION_DB_NAME` | `institution_db` | Institution API schema                      |
+| `INSTITUTION_DB_NAME` | `institution_db` | Institution API database, created by the MySQL init script on a fresh volume (see [database/setup.md](../database/setup.md)) |
 
 ### Frontend (port ${FRONTEND_PORT})
 
@@ -90,8 +88,14 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | -------------------------- | ----------------------- | ------------------- |
 | `VITE_API_BASE_URL`        | `http://localhost:3000` | Backend API URL     |
 | `VITE_FRONTEND_URL`        | value of `FRONTEND_URL` | Admin panel only: where the voter app is served. The "Blockchain Explorer" entry in the admin panel opens `<this>/explorer`. Docker Compose sets it from `FRONTEND_URL`. |
-| `VITE_BLOCKCHAIN_URL`      | `http://localhost:3001` | Unused by the apps; explorers read `/api/blockchain/*`. No node API key is ever passed to the browser |
-| `VITE_INSTITUTION_API_URL` | `http://localhost:4000` | Unused by the apps; directory admin goes through `/api/admin/institution/*`. No institution API key is passed to the browser |
+
+Admin panel build argument only (not read by the voter app):
+
+| Variable          | Default | Description                                                                                  |
+| ----------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `VITE_BASE_PATH`  | `/`     | URL path the admin panel is served under. The production image is built with `/admin/`; nginx strips the prefix. |
+
+No node or institution API key is ever passed to the browser apps; explorers read `/api/blockchain/*` and directory admin goes through `/api/admin/institution/*`.
 
 ### Blockchain Node (port ${BLOCKCHAIN_NODE1_PORT})
 
@@ -112,7 +116,6 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | Variable              | Default               | Description                                             |
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
-| `ENABLE_VOTER_PICKER` | `false`               | Demo page that lists directory members. Keep `false` outside local demos. Not passed by the compose files. |
 | `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
 
 ### SMTP (Optional)
@@ -140,7 +143,7 @@ Configured SMTP is used for **real email addresses** (non-institutional). Instit
 - `DB_HOST`, `DB_PORT`
 - `JWT_SECRET`, `NULLIFIER_SECRET`
 - `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`
-- `VITE_API_BASE_URL`, `VITE_BLOCKCHAIN_URL`
+- `VITE_API_BASE_URL`
 - `BLOCKCHAIN_API_KEY`
 - `INSTITUTION_API_KEY`
 - `CORS_ALLOWED_ORIGINS`

@@ -94,7 +94,7 @@ Update `DB_USER`/`DB_PASSWORD` in `.env`, update MySQL user, restart backend.
 | Registration    | 5 requests   | 15 minutes |
 | Login           | 10 requests  | 15 minutes |
 | Vote submission | 10 requests  | 1 hour     |
-| General API     | 100 requests | 15 minutes |
+| General API     | 20,000 requests per address (`RATE_LIMIT_GENERAL_MAX`) | 15 minutes |
 
 Rate limiter uses in-memory store. For production, configure Redis backend.
 
@@ -184,15 +184,22 @@ curl http://localhost:3000/api/admin/verify-audit-integrity/:logId
 Run from the project root, with the stack running:
 
 ```bash
-# Backup: MySQL dump + the data of all four blockchain nodes
+# Backup: one MySQL dump of both databases (voting and directory) + the data of all four blockchain nodes
 bash infra/scripts/docker-backup.sh
 
 # Restore (asks for confirmation)
 bash infra/scripts/docker-restore.sh backups/voting_backup_YYYYMMDD_HHMMSS.tar.gz
+
+# Back up the production stack
+COMPOSE_FILE=infra/docker/docker-compose.prod.yml bash infra/scripts/docker-backup.sh
 ```
+
+Backups made before the directory database was included still restore.
 
 What the scripts do:
 
+- One `mysqldump` as root inside the MySQL container covers both the voting
+  and the directory database (`COMPOSE_FILE` selects the stack to back up).
 - Database credentials are read inside the MySQL container; nothing is parsed
   from `.env` and no password appears on a command line.
 - Backup stops with an error if the dump is incomplete or a node archive is

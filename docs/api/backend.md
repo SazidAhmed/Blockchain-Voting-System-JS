@@ -38,10 +38,10 @@ Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory 
 | `registerLimiter` | 15m    | 5    | address + account | POST /api/users/register                           |
 | `loginLimiter`    | 15m    | 10   | address + account | POST /api/users/login                              |
 | `otpLimiter`      | 15m    | 5    | address + account | POST /api/users/send-otp, /verify-otp, signing-key |
-| `authIpLimiter`   | 15m    | 300  | address           | all of the three above together                    |
+| `authIpLimiter`   | 15m    | 6000 | address           | all of the three above together                    |
 | `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
 | `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
-| `generalLimiter`  | 15m    | 1000 | address           | every request                                      |
+| `generalLimiter`  | 15m    | 20000 | address          | every request                                      |
 
 All return `429 Too Many Requests` with `RateLimit-*` headers. Voters on campus
 share one public address, so sign-in limits are counted per address + account;
@@ -196,6 +196,8 @@ Authenticate. JWT set as httpOnly cookie.
 | `institutionId` | string | yes      | Institution ID                                                                          |
 | `password`      | string | yes      | Account password                                                                        |
 | `loginType`     | string | no       | `"voter"` or `"admin"` — filters by role. Omit for any-role login (backward compatible) |
+
+`institutionId` is trimmed and upper-cased, then must match letters, digits, hyphen and underscore, 3–50 characters. Any other value is answered `400` with `"Invalid credentials"`.
 
 **Error responses:**
 

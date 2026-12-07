@@ -19,7 +19,6 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - `/chain`, `/node`, `/node/status`, `/network/status` — chain/node data (C-07)
 - `/merkle/verify` — Merkle proof verification (C-06)
 - `/vote` — vote submission
-- `/transactions/new` — transaction submission
 - All Merkle endpoints except health
 - `/elections/:electionId/results`, `/nullifier/:nullifier` — votes and nullifier lookups
 - `/peers`, `/peers/discovery-status` — peer addresses and health
@@ -114,22 +113,7 @@ Mine a new block from pending transactions. Signs the block with the node's pers
 
 ## Transactions
 
-### `POST /transactions/new`
-
-Add a general transaction to the mempool. Validates fromAddress, toAddress (strings), and amount (positive number). Broadcasts to connected peers.
-
-**Auth:** API key required (`x-api-key` header)
-
-**Body:**
-
-```json
-{
-  "type": "vote",
-  "data": { "electionId": 1, "nullifier": "...", "encryptedBallot": "..." }
-}
-```
-
-**Response 200:** `{ "message": "Transaction will be added to Block 3" }`
+The ledger accepts only vote transactions. A block containing any other transaction type is rejected.
 
 ### `POST /vote`
 
@@ -286,18 +270,6 @@ Detailed peer discovery info including configured URLs, connected/healthy/unheal
 
 **Auth:** API key required (`x-api-key` header)
 
-### `POST /nodes/register`
-
-Register one or more peer nodes.
-
-**Body:** `{ "nodes": ["http://localhost:3002", "http://localhost:3003"] }`
-
-### `POST /validators/register`
-
-Register a new validator.
-
-**Body:** `{ "validatorId": "node2", "publicKey": "..." }`
-
 ---
 
 ## Metrics & Monitoring
@@ -349,8 +321,6 @@ WebSocket-based peer communication on the same port. Message types:
 | `HEARTBEAT_RESPONSE` | bidirectional | Acknowledge liveness           |
 | `VOTE_BROADCAST`     | incoming      | Relay vote to all peers        |
 | `BLOCK_BROADCAST`    | incoming      | Relay new block to all peers   |
-| `TRANSACTION`        | incoming      | Relay transaction to all peers |
-| `MINE`               | incoming      | Remote mining request          |
 
 ### Chain Sync Logic
 

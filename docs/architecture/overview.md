@@ -53,8 +53,6 @@ Requests with no `Origin` header (Postman, curl, server-to-server) are permitted
 ## Environment Variables
 
 - `VITE_API_BASE_URL` — API endpoint for frontend (`http://localhost:3000`)
-- `VITE_BLOCKCHAIN_URL` — Blockchain node URL (`http://localhost:3001`)
-- `VITE_INSTITUTION_API_URL` — Institution API URL (`http://localhost:4000`)
 - `BLOCKCHAIN_NODE_URL` — Backend uses this to submit votes to blockchain
 - `JWT_SECRET` — JWT signing secret
 - `NULLIFIER_SECRET` — HMAC key for server-derived nullifiers (required; backend exits if missing, short, or a placeholder)
@@ -125,7 +123,7 @@ Both paths use `POST /api/elections/:id/register` internally, returning `electio
 
 ## Further Reading
 
-- [Deployment](../deployment/docker.md) — multi-node and production compose files
+- [Deployment](../deployment/docker.md) — test and production compose files
 - [API docs](../api/backend.md) — backend REST endpoints
 - [Database schema](../database/schema.md) — MySQL table structure
 - **New to blockchain voting?** See the [Knowledge Base](../knowledge/blockchain.md) for academic explainers of blockchain, cryptography, security, and e-voting concepts

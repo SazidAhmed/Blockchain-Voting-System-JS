@@ -86,7 +86,6 @@
             └── 📁nginx
                 ├── nginx.conf
             ├── docker-compose.monitoring.yml
-            ├── docker-compose.multi-node.yml
             ├── docker-compose.prod.yml
             ├── docker-compose.test.yml
             ├── docker-compose.yml
@@ -119,21 +118,12 @@
             ├── docker-start.bat
             ├── docker-start.sh
             ├── generate-secrets.sh
-            ├── seed-test-attack.sh
             ├── seed-test-data.sh
-            ├── seed-test-detection.sh
             ├── seed-test-expected-values.sh
-            ├── seed-test-integration.sh
-            ├── seed-test-resilience.sh
-            ├── seed-test-security.sh
-            ├── seed-test-smoke.sh
-            ├── start-multi-node.sh
-            ├── verify-multi-node.sh
     └── 📁scripts
         ├── check-branch-name.sh
         ├── check-commit-msg.sh
         ├── check-console-logs.sh
-        ├── check-docker.sh
         ├── check-env-example.sh
         ├── check-secrets.sh
         ├── check-syntax.sh
@@ -306,7 +296,6 @@
                     ├── health.js
                     ├── lookup.js
                     ├── members.js
-                    ├── voter-picker.js
                 ├── app.js
                 ├── server.js
             ├── .dockerignore

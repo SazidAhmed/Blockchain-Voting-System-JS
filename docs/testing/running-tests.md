@@ -13,6 +13,7 @@ Uses Node's built-in test runner.
   is then mined; per-block storage, conversion of old ledgers, chain replacement.
 - `vote-authority.test.js` — the backend and the node agree on the vote signing
   format: a vote signed by the backend verifies on the node, a changed one does not.
+- `ballot-count.test.js` — the tally counting rules.
 
 ## Integration Tests: Prerequisites
 
@@ -87,9 +88,3 @@ Output saved to `tests/results/` with timestamped log files.
 | Seed Script                              | Contents                                             |
 | ---------------------------------------- | ---------------------------------------------------- |
 | `infra/scripts/seed-test-data.sh`        | Comprehensive — 3 elections, 15 candidates, 6 voters |
-| `infra/scripts/seed-test-smoke.sh`       | 1 active election, 3 candidates, 1 voter             |
-| `infra/scripts/seed-test-integration.sh` | 1 active election, 5 candidates, 2 voters            |
-| `infra/scripts/seed-test-attack.sh`      | Tampered chain data, malicious voter records         |
-| `infra/scripts/seed-test-detection.sh`   | Byzantine configs, suspicious activity logs          |
-| `infra/scripts/seed-test-resilience.sh`  | Multi-node state, partition scenario data            |
-| `infra/scripts/seed-test-security.sh`    | Security test scenarios, rate limit test data        |
