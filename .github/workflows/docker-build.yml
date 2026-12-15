@@ -25,10 +25,6 @@ jobs:
       - name: Run CI
         run: bash scripts/ci.sh
 
-      - name: Show logs on failure
-        if: failure()
-        run: docker compose -f infra/docker/docker-compose.test.yml logs --tail=200
-
   security-scan:
     runs-on: ubuntu-latest
     permissions:
