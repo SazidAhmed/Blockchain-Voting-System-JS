@@ -19,7 +19,7 @@ All files in `infra/docker/`:
 
 | Service           | Container                | Build Context                             | Default Port |
 | ----------------- | ------------------------ | ----------------------------------------- | ------------ |
-| mysql             | voting-mysql             | mysql:8.0 (image)                         | 3306         |
+| mysql             | voting-mysql             | mysql:8.4.13 (image)                      | 3306         |
 | phpmyadmin        | voting-phpmyadmin        | phpmyadmin:5.2 (image)                    | 8080 (host)  |
 | blockchain-node   | voting-blockchain        | context: `../../services/blockchain-node` | 3001         |
 | blockchain-node-2 | voting-blockchain-node-2 | same                                      | 3002         |
@@ -184,3 +184,26 @@ docker compose -f infra/docker/docker-compose.yml exec backend sh
 # Run migrations manually
 docker compose -f infra/docker/docker-compose.yml exec backend npm run migrate
 ```
+
+---
+
+## Upgrading MySQL from 8.0 to 8.4
+
+The stack runs MySQL 8.4.13 (LTS), and Node 24 for all Node images. Upgrading an existing data volume is a one-way step: the 8.4 server upgrades the data files on its first start, and 8.0 cannot read them afterwards. Take a backup first.
+
+1. Back up while the old 8.0 stack is still running. Use the compose file of your stack (`COMPOSE_FILE` defaults to the dev stack):
+
+   ```bash
+   COMPOSE_FILE=infra/docker/docker-compose.prod.yml bash infra/scripts/docker-backup.sh
+   ```
+
+   Keep the archive in `./backups/` and copy it off the server.
+2. Pull the new code, stop the stack, and start it with the new images:
+
+   ```bash
+   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env up --build -d
+   ```
+
+3. MySQL upgrades the data by itself at the first start. Check `docker compose ... logs mysql` for the upgrade messages and wait until the `mysql` service is healthy, then run `bash infra/scripts/docker-health-check.sh`.
+
+Going back to 8.0 is not possible on the upgraded volume. Restore the backup into an 8.0 volume if you need to return to the old version.

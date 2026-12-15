@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Docker Desktop (includes Docker Compose)
-- Node.js 18+ (local dev only)
+- Node.js 24 (local dev only; the Docker images use Node 24)
 - Ports free: 3000, 3001-3004, 3306, 5173, 5174, 4000, 8080
 - 4 GB+ free RAM
 
@@ -33,6 +33,8 @@ docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
 First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; to upgrade an existing database run `npm run migrate` in `services/backend` (the backend does not migrate on boot).
+
+The stack runs MySQL 8.4. An existing 8.0 data volume is upgraded in place on the first start and cannot be reverted: back up first, see [Upgrading MySQL from 8.0 to 8.4](docker.md#upgrading-mysql-from-80-to-84).
 
 ### Upgrading an existing installation (security hardening)
 

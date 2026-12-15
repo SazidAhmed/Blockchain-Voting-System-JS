@@ -2,13 +2,13 @@
 
 ## Prerequisites
 
-- MySQL 8.0+
-- Node.js 16+
+- MySQL 8.4
+- Node.js 24
 - Docker (optional, for containerized stack)
 
 ## Database
 
-- **Engine:** MySQL 8.0
+- **Engine:** MySQL 8.4 (the Docker image is `mysql:8.4.13`)
 - **Database name:** `voting_db` (default; set via `DB_NAME` env var)
 - **Connection config:** `services/backend/config/db.js`
 - **phpMyAdmin:** `http://localhost:8080` (when Docker stack is running). Log in with `MYSQL_USER` / `MYSQL_PASSWORD` from `.env`; there is no auto-login.

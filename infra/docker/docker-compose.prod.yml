@@ -48,7 +48,7 @@ x-blockchain-node-after-1: &blockchain-node-after-1
 services:
   # ── Data Layer ───────────────────────────────────────────────────────────────
   mysql:
-    image: mysql:8.0.36
+    image: mysql:8.4.13
     container_name: voting-mysql-prod
     restart: always
     deploy:
@@ -392,7 +392,7 @@ services:
 
   # ── Reverse Proxy ────────────────────────────────────────────────────────────
   nginx:
-    image: nginx:1.25-alpine
+    image: nginx:1.30-alpine
     container_name: voting-nginx
     restart: always
     deploy:

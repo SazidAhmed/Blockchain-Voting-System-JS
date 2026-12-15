@@ -1,6 +1,6 @@
 # Institution API
 
-Express 4 · Port 4000 · MySQL 8.0
+Express 4 · Port 4000 · MySQL 8.4
 
 Mock directory service for voter registration. Provides the institutional member database that the backend queries during user registration.
 
