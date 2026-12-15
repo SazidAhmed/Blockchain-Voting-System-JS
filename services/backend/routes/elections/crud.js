@@ -87,28 +87,28 @@ router.post(
           );
         });
 
-      // Insert election into database
-      const [result] = await pool.query(
-        "INSERT INTO elections (title, description, start_date, end_date, status, created_by, public_key, tally_key, is_locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-          title,
-          description,
-          startDate,
-          endDate,
-          "pending",
-          adminId,
-          electionPublicKey,
-          // Stored encrypted under TALLY_KEY_ENCRYPTION_KEY, never as plain PEM
-          wrapElectionKey(tallyKey),
-          false,
-        ],
-      );
-
-      const electionId = result.insertId;
-
       const connection = await pool.getConnection();
+      let electionId;
       try {
         await connection.beginTransaction();
+
+        // The election, its candidates and registrations commit together
+        const [result] = await connection.query(
+          "INSERT INTO elections (title, description, start_date, end_date, status, created_by, public_key, tally_key, is_locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [
+            title,
+            description,
+            startDate,
+            endDate,
+            "pending",
+            adminId,
+            electionPublicKey,
+            // Stored encrypted under TALLY_KEY_ENCRYPTION_KEY, never as plain PEM
+            wrapElectionKey(tallyKey),
+            false,
+          ],
+        );
+        electionId = result.insertId;
 
         // Batch insert candidates
         if (candidates && candidates.length > 0) {
