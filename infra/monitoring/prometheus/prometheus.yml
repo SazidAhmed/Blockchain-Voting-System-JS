@@ -6,14 +6,12 @@ global:
   evaluation_interval: 15s # Evaluate rules every 15 seconds
   external_labels:
     monitor: "voting-system"
-    environment: "development"
 
 # Alertmanager configuration
 alerting:
   alertmanagers:
     - static_configs:
-        - targets:
-          # - alertmanager:9093
+        - targets: ["alertmanager:9093"]
 
 # Load rules once and periodically evaluate them
 rule_files:
@@ -62,10 +60,12 @@ scrape_configs:
   # Blockchain Node metrics
   - job_name: "blockchain-node"
     static_configs:
+      # Compose service names: they resolve in the dev and the prod stack
+      # (container names differ between the two)
       - targets:
-          - "voting-blockchain:3001"
-          - "voting-blockchain-node-2:3002"
-          - "voting-blockchain-node-3:3003"
-          - "voting-blockchain-node-4:3004"
+          - "blockchain-node:3001"
+          - "blockchain-node-2:3002"
+          - "blockchain-node-3:3003"
+          - "blockchain-node-4:3004"
     metrics_path: "/metrics"
     scrape_interval: 15s
