@@ -55,12 +55,25 @@ async function tallyFromLedger(election, candidates) {
     .post("/mine")
     .catch((err) => console.error("Pre-tally mine failed:", err.message));
 
-  const { data } = await node.get(
-    `/elections/${encodeURIComponent(String(election.id))}/results`,
-  );
+  const base = `/elections/${encodeURIComponent(String(election.id))}`;
+  const cached = cache.get(key);
+  if (cached) {
+    // The node keeps every vote it holds (a replacement chain that drops one
+    // is refused) and a vote hash is its content, so an unchanged count means
+    // an unchanged set of votes. Ask for the count before downloading votes.
+    const count = await node
+      .get(`${base}/vote-count`)
+      .then(({ data }) => data.voteCount)
+      .catch(() => null);
+    if (count === cached.ledgerCount) {
+      cached.at = Date.now();
+      return cached.result;
+    }
+  }
+
+  const { data } = await node.get(`${base}/results`);
   const ledgerVotes = Array.isArray(data.votes) ? data.votes : [];
 
-  const cached = cache.get(key);
   if (cached && cached.ledgerCount === ledgerVotes.length) {
     cached.at = Date.now();
     return cached.result;

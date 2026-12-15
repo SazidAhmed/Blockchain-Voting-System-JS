@@ -456,6 +456,16 @@ app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   });
 });
 
+// Number of mined votes for an election, counted from the same set as the
+// results above but without sending the votes.
+app.get("/elections/:electionId/vote-count", apiKeyAuth, (req, res) => {
+  const electionId = req.params.electionId;
+  res.json({
+    electionId: electionId,
+    voteCount: blockchain.getElectionVotes(electionId).length,
+  });
+});
+
 app.get("/nullifier/:nullifier", apiKeyAuth, (req, res) => {
   const nullifier = req.params.nullifier;
   const isUsed = blockchain.isNullifierUsed(nullifier);
@@ -480,6 +490,7 @@ app.use((req, res) => {
       "POST /mine",
       "POST /vote",
       "GET /elections/:electionId/results",
+      "GET /elections/:electionId/vote-count",
     ],
   });
 });
