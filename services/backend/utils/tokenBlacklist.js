@@ -22,12 +22,6 @@ module.exports = {
     );
     return rows.length > 0;
   },
-  async remove(token) {
-    await pool.query("DELETE FROM token_blacklist WHERE jti = ?", [token]);
-  },
-  async clear() {
-    await pool.query("DELETE FROM token_blacklist");
-  },
   // Periodic cleanup of expired entries (M-05)
   async cleanupExpired() {
     await pool.query("DELETE FROM token_blacklist WHERE expires_at <= ?", [
@@ -37,10 +31,11 @@ module.exports = {
 };
 
 // Run cleanup hourly
-setInterval(() => {
+const cleanupTimer = setInterval(() => {
   module.exports
     .cleanupExpired()
     .catch((err) =>
       console.error("Token blacklist cleanup failed:", err.message),
     );
 }, 3600000);
+cleanupTimer.unref();

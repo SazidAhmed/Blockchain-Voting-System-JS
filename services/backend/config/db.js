@@ -17,35 +17,4 @@ const pool = mysql.createPool({
   idleTimeout: 60000,
 });
 
-// Test database connection
-async function testConnection() {
-  try {
-    const connection = await pool.getConnection();
-    console.log("Connected to MySQL database successfully");
-    connection.release();
-    return { success: true };
-  } catch (error) {
-    console.error("Database connection error:", error.message);
-    if (error.code === "ECONNREFUSED") {
-      console.error(
-        "  → MySQL server is not running or not reachable at",
-        process.env.DB_HOST || "localhost",
-      );
-    } else if (error.code === "ER_ACCESS_DENIED_ERROR") {
-      console.error("  → Invalid username or password");
-    } else if (error.code === "ER_BAD_DB_ERROR") {
-      console.error(
-        '  → Database "' +
-          (process.env.DB_NAME || "voting_db") +
-          '" does not exist',
-      );
-    }
-    return { success: false, error: error.message };
-  }
-}
-
-// Export the pool and functions
-module.exports = {
-  pool,
-  testConnection,
-};
+module.exports = { pool };
