@@ -21,12 +21,16 @@
     </div>
 
     <div
-      v-else-if="election.status !== 'active'"
+      v-else-if="!voteSubmitted && !alreadyVoted && votingState !== 'open'"
       class="empty-state card glass"
     >
       <PhWarning :size="48" color="var(--warning)" />
       <h2>Voting Not Available</h2>
-      <p>This election is not currently active for voting.</p>
+      <p>
+        {{
+          windowLabel || "This election is not currently active for voting."
+        }}
+      </p>
       <router-link to="/elections" class="btn btn-primary"
         >Back to Elections</router-link
       >
@@ -160,6 +164,11 @@ import VoteReceipt from "@/components/VoteReceipt.vue";
 import AppModal from "@/components/AppModal.vue";
 import KeyUnlock from "@/components/KeyUnlock.vue";
 import {
+  votingWindow,
+  votingWindowLabel,
+  nowTicker,
+} from "@/utils/electionFormat";
+import {
   PhCheckCircle,
   PhXCircle,
   PhWarning,
@@ -173,6 +182,7 @@ import {
 
 export default {
   name: "VoteView",
+  mixins: [nowTicker],
   components: {
     VoteReceipt,
     AppModal,
@@ -219,8 +229,14 @@ export default {
     loadError() {
       return this.getError;
     },
+    votingState() {
+      return votingWindow(this.election, this.now);
+    },
+    windowLabel() {
+      return votingWindowLabel(this.election, this.now);
+    },
     canSubmitVote() {
-      return this.selectedCandidate && this.keysReady;
+      return this.selectedCandidate && this.keysReady && this.votingState === "open";
     },
   },
   methods: {
@@ -230,6 +246,20 @@ export default {
     confirmAndSubmit() {
       this.showConfirmModal = false;
       this.submitVote();
+    },
+    // Without a receipt the page falls back to the "already voted" screen
+    markVoted(receipt) {
+      if (receipt) {
+        this.voteSubmitted = true;
+        // The receipt holds only opaque IDs, no nullifier or signature (H-02)
+        this.voteReceipt = {
+          ...receipt,
+          electionName: this.election.title,
+          electionDescription: this.election.description,
+        };
+      } else {
+        this.alreadyVoted = true;
+      }
     },
     async submitVote() {
       if (!this.canSubmitVote) return;
@@ -269,14 +299,21 @@ export default {
           voteData: votePackage,
         });
 
-        this.voteSubmitted = true;
-        // The receipt holds only opaque IDs, no nullifier or signature (H-02)
-        this.voteReceipt = {
-          ...response.receipt,
-          electionName: this.election.title,
-          electionDescription: this.election.description,
-        };
+        this.markVoted(response.receipt);
       } catch (error) {
+        const { status, data } = error.response || {};
+        // 409: the vote is already recorded, show it as done
+        if (status === 409) {
+          this.markVoted(data?.receipt);
+          return;
+        }
+        if (
+          status === 400 &&
+          data?.message === "You have already voted in this election"
+        ) {
+          this.markVoted(null);
+          return;
+        }
         this.localError = getErrorMessage(
           error,
           "Failed to submit vote. Please try again.",

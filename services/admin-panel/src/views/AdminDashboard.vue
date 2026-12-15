@@ -94,7 +94,7 @@
                     <td class="text-center">{{ election.votes_count || 0 }}</td>
                     <td class="actions">
                       <button
-                        v-if="election.status !== 'active'"
+                        v-if="election.status === 'pending'"
                         @click="editElection(election)"
                         class="btn btn-small btn-primary"
                         title="Edit election details"
@@ -102,7 +102,7 @@
                         Edit
                       </button>
                       <button
-                        v-if="election.status !== 'active'"
+                        v-if="election.status === 'pending'"
                         @click="promptActivate(election)"
                         class="btn btn-small btn-warning"
                       >
@@ -321,7 +321,7 @@
                       <span>Votes: {{ candidate.votes_count || 0 }}</span>
                     </div>
                     <button
-                      v-if="selectedElection?.status !== 'active'"
+                      v-if="canEditCandidates(selectedElection)"
                       @click="deleteCandidate(candidate.id)"
                       class="btn btn-danger btn-small"
                     >
@@ -331,7 +331,7 @@
                 </div>
 
                 <div
-                  v-if="selectedElection?.status !== 'active'"
+                  v-if="canEditCandidates(selectedElection)"
                   class="add-candidate-form"
                 >
                   <h4>Add New Candidate</h4>
@@ -666,6 +666,10 @@ export default {
       return tab ? tab.label : "Dashboard";
     };
 
+    // Same rule as the API: only pending, unlocked elections take candidate changes
+    const canEditCandidates = (election) =>
+      election?.status === "pending" && !election.is_locked;
+
     const hasElectionStarted = (election) => {
       return new Date(election.start_date) <= new Date();
     };
@@ -920,6 +924,7 @@ export default {
       releasing,
       getCurrentTabLabel,
       hasElectionStarted,
+      canEditCandidates,
       createElectionHandler,
       promptActivate,
       confirmActivate,

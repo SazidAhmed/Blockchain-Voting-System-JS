@@ -29,9 +29,8 @@ export const useElectionsStore = defineStore('elections', () => {
     error.value = null
 
     try {
-      const { data: newElection } = await api.post('/elections', electionData)
-      elections.value.push(newElection)
-      return newElection
+      const { data } = await api.post('/elections', electionData)
+      return data
     } catch (err) {
       error.value = err.displayMessage || err.response?.data?.message || 'Failed to create election. Please try again.'
       throw err

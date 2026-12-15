@@ -191,6 +191,10 @@ export default {
 
         if (result.valid) {
           alert(`✓ Audit log #${logId} integrity verified - Hash matches`);
+        } else if (result.legacy) {
+          alert(
+            `Audit log #${logId} cannot be checked - written before tamper checks existed`,
+          );
         } else {
           alert(
             `✗ Audit log #${logId} integrity check failed - ${result.reason}`,

@@ -5,6 +5,8 @@ import api from "@/services/api";
 import keyManager from "@/services/keyManager";
 import { createStore } from "vuex";
 
+const ELECTIONS_PAGE = 20;
+
 export default createStore({
   state: {
     user: (() => {
@@ -15,6 +17,8 @@ export default createStore({
       }
     })(),
     elections: [],
+    electionsLimit: ELECTIONS_PAGE,
+    electionsHasMore: false,
     currentElection: null,
     loading: false,
     error: null,
@@ -23,6 +27,7 @@ export default createStore({
     isAuthenticated: (state) => !!state.user,
     currentUser: (state) => state.user,
     getElections: (state) => state.elections,
+    hasMoreElections: (state) => state.electionsHasMore,
     getCurrentElection: (state) => state.currentElection,
     isLoading: (state) => state.loading,
     getError: (state) => state.error,
@@ -40,8 +45,10 @@ export default createStore({
       state.user = null;
       localStorage.removeItem("voter_user");
     },
-    SET_ELECTIONS(state, elections) {
+    SET_ELECTIONS(state, { elections, limit }) {
       state.elections = elections;
+      state.electionsLimit = limit;
+      state.electionsHasMore = elections.length === limit;
     },
     SET_CURRENT_ELECTION(state, election) {
       state.currentElection = election;
@@ -127,15 +134,17 @@ export default createStore({
     },
 
     // Election actions
-    async fetchElections({ commit }, options = {}) {
-      const { silent = false } = options;
+    // Keeps the number already loaded, so a background refresh does not
+    // shrink the list; loadMoreElections grows it by one page
+    async fetchElections({ commit, state }, options = {}) {
+      const { silent = false, limit = state.electionsLimit } = options;
       if (!silent) {
         commit("SET_LOADING", true);
       }
       commit("CLEAR_ERROR");
       try {
-        const response = await api.get("/elections");
-        commit("SET_ELECTIONS", response.data);
+        const response = await api.get("/elections", { params: { limit } });
+        commit("SET_ELECTIONS", { elections: response.data, limit });
         return response.data;
       } catch (error) {
         commit(
@@ -150,6 +159,13 @@ export default createStore({
           commit("SET_LOADING", false);
         }
       }
+    },
+
+    loadMoreElections({ dispatch, state }) {
+      return dispatch("fetchElections", {
+        silent: true,
+        limit: state.electionsLimit + ELECTIONS_PAGE,
+      });
     },
 
     async fetchElection({ commit }, electionId) {

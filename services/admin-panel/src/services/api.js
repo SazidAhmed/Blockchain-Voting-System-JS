@@ -4,7 +4,7 @@ import { API_BASE } from "../config";
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "x-client-app": "admin" },
 });
 
 api.interceptors.request.use((config) => {
