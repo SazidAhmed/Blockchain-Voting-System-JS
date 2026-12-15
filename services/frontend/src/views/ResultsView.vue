@@ -27,6 +27,14 @@
             {{ e.title }} ({{ formatStatus(e.status) }})
           </option>
         </select>
+        <button
+          v-if="hasMoreElections"
+          class="btn btn-secondary"
+          :disabled="loadingMore"
+          @click="loadMore"
+        >
+          {{ loadingMore ? "Loading..." : "Load older elections" }}
+        </button>
       </div>
 
       <div v-if="current" class="results-card card glass">
@@ -132,6 +140,7 @@
 </template>
 
 <script>
+import { mapGetters } from "vuex";
 import api from "@/services/api";
 import {
   formatDate,
@@ -154,7 +163,7 @@ export default {
   components: { PhChartBar, PhCheckSquare, PhUsers, PhCalendarCheck, PhLock },
   data() {
     return {
-      elections: [],
+      loadingMore: false,
       selectedId: null,
       current: null,
       loading: true,
@@ -164,6 +173,10 @@ export default {
     };
   },
   computed: {
+    ...mapGetters({
+      elections: "getElections",
+      hasMoreElections: "hasMoreElections",
+    }),
     totalVotes() {
       return electionTotalVotes(this.current);
     },
@@ -176,6 +189,16 @@ export default {
     formatStatus,
     displayCount,
     candidatePercent,
+    async loadMore() {
+      this.loadingMore = true;
+      try {
+        await this.$store.dispatch("loadMoreElections");
+      } catch (e) {
+        this.error = e.displayMessage || "Failed to load more elections.";
+      } finally {
+        this.loadingMore = false;
+      }
+    },
     async loadElection() {
       if (!this.selectedId) return;
       this.detailLoading = true;
@@ -198,8 +221,7 @@ export default {
   },
   async mounted() {
     try {
-      const res = await api.get("/elections");
-      this.elections = res.data;
+      await this.$store.dispatch("fetchElections", { silent: true });
 
       if (this.elections.length > 0) {
         const active = this.elections.find((e) => e.status === "active");

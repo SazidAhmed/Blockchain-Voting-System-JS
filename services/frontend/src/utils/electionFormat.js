@@ -46,3 +46,35 @@ export function candidatePercent(candidate, total) {
   if (!total || !isCount(candidate.votes_count)) return 0;
   return Math.round((candidate.votes_count / total) * 100);
 }
+
+// Ballot rule shared by the list, detail and vote pages: an active election
+// only takes votes between its start and end date. Returns "open", "upcoming"
+// or "closed" for an active election, null for any other status.
+export function votingWindow(election, now = Date.now()) {
+  if (!election || election.status !== "active") return null;
+  if (now < new Date(election.start_date).getTime()) return "upcoming";
+  if (now > new Date(election.end_date).getTime()) return "closed";
+  return "open";
+}
+
+export function votingWindowLabel(election, now = Date.now()) {
+  const window = votingWindow(election, now);
+  if (window === "upcoming") return `Opens ${formatDate(election.start_date)}`;
+  if (window === "closed") return "Voting closed";
+  return null;
+}
+
+// Mixin: re-evaluates `now` so an open page notices the start or end date
+export const nowTicker = {
+  data() {
+    return { now: Date.now() };
+  },
+  created() {
+    this.nowTimer = setInterval(() => {
+      this.now = Date.now();
+    }, 15000);
+  },
+  beforeUnmount() {
+    clearInterval(this.nowTimer);
+  },
+};

@@ -148,6 +148,9 @@
         <div v-else-if="alreadyVoted" class="btn btn-disabled">
           <PhCheckCircle :size="16" weight="fill" /> Already Voted
         </div>
+        <div v-else-if="windowLabel" class="btn btn-disabled">
+          <PhClock :size="16" /> {{ windowLabel }}
+        </div>
       </div>
     </div>
   </div>
@@ -161,6 +164,9 @@ import {
   formatStatus,
   electionTotalVotes,
   sortCandidates,
+  votingWindow,
+  votingWindowLabel,
+  nowTicker,
   displayCount,
   candidatePercent,
 } from "@/utils/electionFormat";
@@ -178,6 +184,7 @@ import {
 
 export default {
   name: "ElectionDetailView",
+  mixins: [nowTicker],
   components: {
     PhCheckCircle,
     PhClock,
@@ -219,7 +226,10 @@ export default {
     },
     canVote() {
       if (!this.election) return false;
-      return this.election.status === "active" && !this.alreadyVoted;
+      return votingWindow(this.election, this.now) === "open" && !this.alreadyVoted;
+    },
+    windowLabel() {
+      return votingWindowLabel(this.election, this.now);
     },
     totalVotes() {
       return electionTotalVotes(this.election);
