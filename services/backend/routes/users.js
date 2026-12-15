@@ -4,7 +4,11 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const axios = require("axios");
 const { pool } = require("../config/db");
-const { auth } = require("../middleware/auth");
+const {
+  auth,
+  isAdminRole,
+  sessionCookieName,
+} = require("../middleware/auth");
 const {
   registerLimiter,
   loginLimiter,
@@ -469,10 +473,7 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
 
     // Set httpOnly cookie with lax sameSite for better compatibility
     // Use different cookie names for admin vs voter to prevent session conflicts
-    const cookieName =
-      user.role === "admin" || user.role === "board_member"
-        ? "admin_token"
-        : "voter_token";
+    const cookieName = isAdminRole(user.role) ? "admin_token" : "voter_token";
 
     res.cookie(cookieName, token, {
       httpOnly: true,
@@ -693,10 +694,8 @@ const logoutHandler = async (req, res) => {
   if (req.user.jti) {
     await tokenBlacklist.add(req.user.jti, req.user.exp * 1000);
   }
-  // Clear both admin and voter cookies to ensure proper logout
-  res.clearCookie("admin_token");
-  res.clearCookie("voter_token");
-  res.clearCookie("token"); // Legacy support
+  // Only this app's cookie: logging out of one app must not end the other's session
+  res.clearCookie(sessionCookieName(req));
   res.json({ message: "Logged out" });
 };
 router.post("/logout", auth, logoutHandler);
