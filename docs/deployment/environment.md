@@ -106,8 +106,7 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
 | `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
 | `BLOCKCHAIN_NODE1_PRIVATE_KEY` | _(generated)_ | Node 1's block-signing key (64 hex), passed to node 1 as `NODE_PRIVATE_KEY`. Keep a copy outside the server: with it, a node 1 that lost its disk gets its ledger back from the other nodes. A key already stored in the node's data wins, so on an installation that existed before this setting the value in `.env` is **not** a backup of the real key; back up the node 1 volume instead |
-| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Not passed by the compose files; set it in the node's environment. |
-| `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
+| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Passed to all four nodes by the compose files. |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |
 | `PEERS`               | _(empty)_                     | Comma-separated peer URLs                    |

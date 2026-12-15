@@ -35,7 +35,8 @@ x-blockchain-node-env: &blockchain-node-env
   NODE_ENV: ${TEST_NODE_ENV:-development}
   BLOCKCHAIN_API_KEY: ${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}
   VOTE_AUTHORITY_PUBLIC_KEY: ${TEST_VOTE_AUTHORITY_PUBLIC_KEY:-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBKj1ZvWmBKxZVkth1mhSKGPsA43U3dz7vpDJSFLOpcBDOREDmGt6xGcfEN0rOhdvJ1tHB9jNPARctHX4HT0QiQ==}
-  CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
+  TRUSTED_VALIDATORS: ${TRUSTED_VALIDATORS:-}
+  NODE_VOTE_RATE_LIMIT: ${NODE_VOTE_RATE_LIMIT:-1200}
 
 x-blockchain-node-after-1: &blockchain-node-after-1
   blockchain-node:
