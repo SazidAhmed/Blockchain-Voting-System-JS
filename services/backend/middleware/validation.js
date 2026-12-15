@@ -105,8 +105,8 @@ const validatePasswordReset = [
     .withMessage("Institution ID is required"),
   body("code")
     .isString()
-    .matches(/^\d{6}$/)
-    .withMessage("The verification code has 6 digits"),
+    .matches(/^\d{8}$/)
+    .withMessage("The reset code has 8 digits"),
   newPasswordRules("newPassword"),
   validate,
 ];

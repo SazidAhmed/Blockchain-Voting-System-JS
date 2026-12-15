@@ -40,7 +40,7 @@
             />
           </div>
           <p class="hint">
-            We send a 6-digit code to the email address of your account.
+            We send an 8-digit code to the email address of your account.
           </p>
         </div>
 
@@ -66,8 +66,8 @@
             id="code"
             v-model="code"
             class="form-input"
-            placeholder="6-digit code"
-            maxlength="6"
+            placeholder="8-digit code"
+            maxlength="8"
             autocomplete="one-time-code"
             inputmode="numeric"
           />
@@ -189,7 +189,7 @@ export default {
     },
     formValid() {
       return (
-        /^\d{6}$/.test(this.code) &&
+        /^\d{8}$/.test(this.code) &&
         this.passwordValid &&
         this.newPassword === this.confirmPassword
       );

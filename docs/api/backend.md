@@ -302,7 +302,7 @@ Change the password of the logged-in user (voter or admin). Every session issued
 
 ### `POST /api/users/password-reset/code`
 
-Email a 6-digit reset code to the address stored on the voter's account. Voters only: admin and board_member accounts cannot be reset by email, because the mailbox alone would then give admin rights. The code is stored under the key `RESET:<ID>` in `otp_codes`, separate from registration and new-device codes. Unknown, admin and suspended accounts get the same answer as a real voter and nothing is sent.
+Email an 8-digit reset code to the address stored on the voter's account. Voters only: admin and board_member accounts cannot be reset by email, because the mailbox alone would then give admin rights. The code is stored under the key `RESET:<ID>` in `otp_codes`, separate from registration and new-device codes. Unknown, admin and suspended accounts get the same answer as a real voter and nothing is sent.
 
 **Auth:** none. **Rate limit:** `resetCodeLimiter`.
 
@@ -316,7 +316,7 @@ Set a new password with the emailed code. The code works once (3 guesses per cod
 
 **Auth:** none. **Rate limit:** `resetLimiter`.
 
-**Body:** `{ "institutionId": "STU00001", "code": "123456", "newPassword": "..." }`
+**Body:** `{ "institutionId": "STU00001", "code": "12345678", "newPassword": "..." }`
 
 **Response 200:** `{ "message": "Password changed. You can log in now." }`
 

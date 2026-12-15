@@ -794,6 +794,8 @@ router.post(
 // Reset codes live in otp_codes under their own key, so they can neither use
 // up nor replace a registration or new-device code. ":" cannot occur in an ID.
 const resetKey = (institutionId) => `RESET:${institutionId}`;
+// Longer than the 6 digits of the other codes: this route is public
+const RESET_CODE_LENGTH = 8;
 
 // @route   POST /api/users/password-reset/code
 // @desc    Email a password reset code to a VOTER. Admin and board accounts are
@@ -821,6 +823,7 @@ router.post("/password-reset/code", resetCodeLimiter, async (req, res) => {
         const otpData = await otpService.createOTP(
           resetKey(institutionId),
           user.email,
+          RESET_CODE_LENGTH,
         );
         // Not awaited: an unknown ID must not answer faster than a real one
         emailService

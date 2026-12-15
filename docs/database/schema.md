@@ -134,7 +134,7 @@ One-time password codes for voter registration.
 | ---------------- | --------------- | ------------------ | ---------------------------------------- |
 | `id`             | BIGINT UNSIGNED | PK, AUTO_INCREMENT | Surrogate key (avoids string clustering) |
 | `institution_id` | VARCHAR(64)     | UNIQUE, NOT NULL   | University ID, or `RESET:<ID>` for a password reset code |
-| `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP                              |
+| `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP (8 digits for `RESET:` keys) |
 | `email`          | VARCHAR(255)    | NOT NULL           | Email for OTP delivery                   |
 | `expires_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
 | `created_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
