@@ -108,8 +108,8 @@ Intended for freezing election configuration before or during voting.
 
 Backend runs a 60-second scheduler (`setInterval`) that automatically transitions ended elections:
 
-- Checks every 60s for elections with `status = 'active'` AND `end_date < NOW()` AND `results_released = FALSE`
-- Sets `results_released = TRUE` and `results_released_at = NOW()`
+- Checks every 60s for elections with `status = 'active'` and a past `end_date`
+- Sets `status = 'completed'` and `results_released = TRUE` (an earlier `results_released_at` is kept)
 - Allows public access to vote tallies without manual admin action
 
 ## Auto-Registration

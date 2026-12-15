@@ -4,7 +4,28 @@ All notable changes to this project are recorded here.
 
 ## Unreleased
 
+### Upgrade notes
+
+- **Run `npm run migrate` in the backend right after starting this version** on
+  an existing database (migrations 004 and 005). Until then MySQL refuses new
+  audit rows; requests still work. See `docs/deployment/setup.md`.
+- `NULLIFIER_SECRET` now also keys the audit log hashes. Do not change it.
+- Run `bash infra/scripts/generate-secrets.sh .env` to add
+  `BLOCKCHAIN_NODE1_PRIVATE_KEY`. A node that already has data keeps its stored
+  key, so for existing installations the volume backup stays the key backup.
+
 ### Added
+
+- `npm run admin:create` creates the first admin in production. It deletes
+  nothing and prints a random password once.
+- `BLOCKCHAIN_NODE1_PRIVATE_KEY`: a node 1 that lost its disk gets its ledger
+  back from the other nodes.
+- `GET /api/elections/my-votes`: the elections the caller has voted in.
+- Alertmanager sends alerts to `ALERT_WEBHOOK_URL`. New alerts: nodes with
+  different chain heights, unhealthy peers, votes waiting too long.
+- "Load more" for elections in the voter app; older ones were unreachable.
+- Unit tests for the vote connection pool, sessions per app, email codes,
+  audit tampering, rejected chains and nodes that catch up.
 
 - Unit test for the tally rules (`tests/unit/ballot-count.test.js`): duplicate
   nullifiers, votes changed after signing, ballots for another election or an
@@ -25,8 +46,27 @@ All notable changes to this project are recorded here.
 
 ### Changed
 
+- An active election becomes `completed` within a minute of its end date, and
+  its results are released. The voter app offers a ballot only between the
+  start and end date.
+- Candidates can be added or deleted only while an election is pending and not
+  locked. Deleting one after the end changed the result.
+- `GET /api/elections` lists active, then pending, then other elections;
+  `limit` is at most 200.
+- Both web apps send `x-client-app`, so an admin session no longer takes over
+  the voter app in the same browser. Logout ends only that app's session.
+- Audit log hashes are keyed (HMAC) and cover the whole row and chain. Older
+  rows are shown as "cannot be checked".
+- Passwords use native `bcrypt` instead of `bcryptjs` (same hashes), and
+  ballots are counted in steps, so logins and tallies no longer block other
+  requests. `nodemailer` is 10.x.
+- Blockchain node: `elliptic` is replaced by Node's own `crypto` with the same
+  key and signature formats. Checking 500 blocks takes about 20 ms, not 810 ms.
+- Security tests A4, A6 and S1 send a valid CSRF token and require 401; before,
+  they passed even without a login check.
+
 - Rate limits: the per-address defaults are sized for a campus that shares one
-  public address. `RATE_LIMIT_GENERAL_MAX` 1000 to 20000,
+  public address. `RATE_LIMIT_GENERAL_MAX` 1000 to 100000,
   `RATE_LIMIT_AUTH_IP_MAX` 300 to 6000 (per 15 minutes). Per-account limits
   are unchanged. The voter app refreshes the elections list every 60 s
   instead of every 15 s.
@@ -99,6 +139,12 @@ All notable changes to this project are recorded here.
 
 ### Removed
 
+- `generate-election-keys.js` (it replaced the public key of every election and
+  made later votes unreadable), `create-test-election.js`,
+  `create-receipt-test-election.js/.sql` and `second-user-reference.js`.
+- Node metrics that were never filled: `blockchain_peer_latency_ms` and
+  `blockchain_invalid_transactions_rejected_total`.
+
 - Blockchain node: coin-style transactions (`POST /transactions/new`, the
   `TRANSACTION` and `MINE` peer messages) and the unused
   `POST /nodes/register` and `POST /validators/register` routes. Votes are
@@ -131,6 +177,26 @@ All notable changes to this project are recorded here.
   debug globals.
 
 ### Fixed
+
+- Repeat votes could freeze the backend: the vote route held a database
+  connection while it waited for a second one for the audit log.
+- Other nodes silently stopped copying node 1's ledger when two blocks arrived
+  close together, or once the chain passed 1 MB.
+- Votes are forced to disk before they are confirmed, so a power cut cannot
+  lose them.
+- Names with an apostrophe, `&` or `/` were shown broken and got worse with
+  every edit. Migration 004 repairs saved text.
+- A vote that was recorded although the reply got lost now shows its receipt
+  instead of an error.
+- The admin election list multiplied candidates, registrations and votes in one
+  query; it now counts them separately.
+- The elections page sends one status request per refresh instead of one per
+  election.
+- Audit events could be lost when two were written at once, and "Verify"
+  failed with an error for failed actions.
+- Production nginx lacked the rights it needs to start. Not run yet: the
+  production stack is still untested.
+- The blockchain dashboard showed fixed numbers for nodes and votes.
 
 - A failed vote (503, 429, network error) no longer replaces the vote form
   with an error box; the voter can retry without reloading. A failed

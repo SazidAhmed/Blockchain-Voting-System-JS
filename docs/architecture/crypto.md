@@ -34,13 +34,13 @@ ECDSA uses P-256 (secp256r1) curve. RSA-OAEP uses SHA-256 as hash function with 
 
 ### Backend Verification
 
-`services/backend/utils/signing.js` — `verifyECDSASignature()` and `services/blockchain-node/src/core/signature.js`:
+`services/backend/utils/signing.js` — `verifyECDSASignature()`:
 
 1. **Canonical JSON serialization** — Sort object keys before signing/verifying to prevent key-order mismatches (H-03)
 2. Parse SPKI public key via native `crypto.createPublicKey()`
 3. Verify signature using `crypto.verify()` with SPKI format and SHA-256 digest
 
-**Canonical JSON** (`signature.js:canonicalJson`): Recursively sorts all object keys alphabetically before stringification. Ensures identical serialization across client and server.
+**Canonical JSON** (`signing.js`): sorts the object keys alphabetically before stringification. Ensures identical serialization across client and server.
 
 ## Blockchain Node Keys
 
@@ -52,7 +52,7 @@ Each blockchain node generates an ECDSA P-256 keypair on first boot and **persis
 - **Block signature continuity** — blocks signed by a node can always be attributed to the same validator
 - **Peer authentication** — nodes identify each other via their persistent public keys (H-29)
 
-Keypairs are never regenerated. If the LevelDB volume is destroyed, a new identity is created.
+Keypairs are never regenerated. If the LevelDB volume is destroyed, the node takes its key from `NODE_PRIVATE_KEY` when that is set (node 1: `BLOCKCHAIN_NODE1_PRIVATE_KEY` in `.env`); otherwise it creates a new identity and then rejects its own old blocks. Signing uses Node's built-in `crypto`.
 
 ## Nullifiers
 

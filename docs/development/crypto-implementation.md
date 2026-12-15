@@ -58,7 +58,7 @@ Uses Node native `crypto` module (no `elliptic` dependency).
 ### Backend Token/Hash Utilities
 
 - `generateToken()` — `crypto.randomBytes(32).toString('hex')`
-- `hashPassword()` / `comparePassword()` — bcryptjs (12 salt rounds)
+- `hashPassword()` / `comparePassword()` — native `bcrypt` (12 salt rounds, off the main thread)
 - `verifyECDSASignature()` — uses native crypto, canonical JSON
 
 ## Transaction Hash

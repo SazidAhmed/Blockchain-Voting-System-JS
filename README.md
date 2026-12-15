@@ -26,7 +26,7 @@ A secure, privacy-preserving blockchain-based voting system for university elect
 - **Transaction Hash System** — Deterministic SHA-256 hash generation [TESTED & VERIFIED]
 - **Auto-Registration** — Users automatically enrolled in active elections
 - **Integration Testing** — Shell-based test suite: smoke, integration, attack, detection, security, resilience
-- **Audit Logging** — Admin audit trails with hash-chain integrity verification
+- **Audit Logging** — Admin audit trails with keyed hashes and hash-chain verification
 - **Merkle Tree System** — Efficient vote verification with O(log n) proofs
 
 ### Remaining Tasks

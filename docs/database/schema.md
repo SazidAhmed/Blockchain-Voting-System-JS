@@ -173,9 +173,9 @@ Tamper-evident audit trail with hash chaining.
 | `target_id`      | VARCHAR(64) |                           |                                               |
 | `details`        | JSON        |                           | Event details                                 |
 | `severity`       | ENUM        | DEFAULT 'info'            | info, warning, error, critical                |
-| `previous_hash`  | VARCHAR(64) |                           | Hash of previous entry (tamper-evident chain) |
-| `log_hash`       | VARCHAR(64) |                           | Hash of this entry                            |
-| `timestamp`      | TIMESTAMP   | DEFAULT CURRENT_TIMESTAMP |                                               |
+| `previous_hash`  | VARCHAR(72) |                           | Hash of previous entry (tamper-evident chain) |
+| `log_hash`       | VARCHAR(72) |                           | `v2:` + HMAC-SHA256 of this entry             |
+| `timestamp`      | TIMESTAMP(3) | DEFAULT CURRENT_TIMESTAMP(3) | Milliseconds are part of the hash         |
 
 **Indexes:** `event_type`, `event_category`, `user_id`, `timestamp`, `severity`, `log_hash`, `(event_type, timestamp)`
 

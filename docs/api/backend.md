@@ -25,7 +25,11 @@ Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory 
 
 ### Logout
 
-`POST /api/users/auth/logout` — invalidates the current JWT and clears the auth cookie.
+`POST /api/users/logout` — invalidates the current JWT and clears the session cookie of the calling app only, so logging out of the admin panel does not end a voter session in the same browser.
+
+### Calling App
+
+Both web apps send `x-client-app: voter` or `x-client-app: admin`. The backend then reads only that app's cookie (`voter_token` or `admin_token`). Without the header, or with any other value, it uses the first cookie it finds, admin first (scripts and curl).
 
 ### Password Change
 
@@ -41,7 +45,7 @@ Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory 
 | `authIpLimiter`   | 15m    | 6000 | address           | all of the three above together                    |
 | `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
 | `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
-| `generalLimiter`  | 15m    | 20000 | address          | every request                                      |
+| `generalLimiter`  | 15m    | 100000 | address         | every request                                      |
 
 All return `429 Too Many Requests` with `RateLimit-*` headers. Voters on campus
 share one public address, so sign-in limits are counted per address + account;
@@ -58,6 +62,7 @@ Origins from `CORS_ALLOWED_ORIGINS` env var (comma-separated), or fallback to `l
 ```text
 Content-Type: application/json
 csrf-token cookie → x-csrf-token header (state-changing requests)
+x-client-app: voter | admin (sent by the two web apps)
 ```
 
 ## Error Response Shape
@@ -280,15 +285,25 @@ cannot be used to vote twice. The change is written to the audit log
 
 Election routes are split into four files under `routes/elections/`: `crud.js` (create/update/delete, status transitions), `candidates.js` (candidate management), `voting.js` (vote casting, registration, double-vote prevention), `results.js` (admin audit logs, security logs, result release). All routes are mounted under `/api/elections`.
 
-Election status follows a state machine: `pending → active → completed`. Status transitions are enforced — invalid transitions return 400.
+Election status follows a state machine: `pending → active → completed`. Status transitions are enforced — invalid transitions return 403. A scheduler completes an active election within a minute of its end date and releases its results.
 
 ### `GET /api/elections`
 
-List all elections, ordered by created_at descending.
+List elections: active ones first, then pending, then the rest, newest first inside each group.
 
 **Auth:** none
 
+**Query:** `?limit=20&offset=0` — `limit` defaults to 20 and is capped at 200; invalid or negative values fall back to the defaults. The answer is a plain array, so ask for more while it holds `limit` rows.
+
 **Response 200:** Array of `{ id, title, description, start_date, end_date, status, created_at }`
+
+### `GET /api/elections/my-votes`
+
+IDs of the elections the caller has voted in.
+
+**Auth:** required
+
+**Response 200:** `{ "electionIds": [1, 2] }`
 
 ### `GET /api/elections/:id`
 
@@ -370,7 +385,7 @@ A value without a zone is read in the backend's own zone (UTC in Docker).
 
 ### `PUT /api/elections/:id`
 
-Update a **pending, unlocked** election that has not started. The new start date must be in the future. Text fields are validated and HTML-escaped as on create. Candidates with an `id` must belong to this election (any other id returns 400); candidates without an `id` are added; omitted ones are removed. The change is recorded in the admin audit log.
+Update a **pending, unlocked** election that has not started. The new start date must be in the future. Text is validated as on create and stored as typed; the web apps escape it when they show it. Candidates with an `id` must belong to this election (any other id returns 400); candidates without an `id` are added; omitted ones are removed. The change is recorded in the admin audit log.
 
 **Auth:** adminAuth
 
@@ -408,7 +423,7 @@ Delete an election and its candidates and registrations. Refused (403) for an ac
 
 ### `POST /api/elections/:id/release`
 
-Release election results. Allowed only after voting has ended (`status = completed` or `end_date` passed); results are also auto-released once `end_date` passes. After release, `GET /api/elections/:id` returns per-candidate `votes_count` tallied from the blockchain ledger.
+Release election results. Allowed only after voting has ended (`status = completed` or `end_date` passed); once `end_date` passes the scheduler completes the election and releases the results by itself. After release, `GET /api/elections/:id` returns per-candidate `votes_count` tallied from the blockchain ledger.
 
 **Auth:** adminAuth
 
@@ -453,7 +468,7 @@ Check if current user is registered for an election.
 
 ### `POST /api/elections/:id/candidates`
 
-Add a candidate to an election. Fails if election is locked or active.
+Add a candidate. Allowed only while the election is pending and not locked; otherwise 403.
 
 **Auth:** adminAuth
 
@@ -461,7 +476,7 @@ Add a candidate to an election. Fails if election is locked or active.
 
 ### `DELETE /api/elections/:electionId/candidates/:candidateId`
 
-Remove a candidate. Fails if election is locked or active.
+Remove a candidate. Allowed only while the election is pending and not locked; otherwise 403, because removing one later would change the result.
 
 **Auth:** adminAuth
 
@@ -561,7 +576,9 @@ Get all elections with statistics (candidates count, registrations, votes, per-c
 
 **Auth:** adminAuth
 
-**Response:** `{ "valid": true, "logId": 1 }`
+Checks the row's keyed hash and the whole `audit_logs` chain.
+
+**Response 200:** `{ "valid": true, "reason": "..." }`. `legacy: true` marks a row written before keyed hashes existed, which cannot be checked.
 
 ---
 

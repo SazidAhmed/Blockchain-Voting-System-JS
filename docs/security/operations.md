@@ -28,6 +28,8 @@ sleep 5
 curl http://localhost:3000/status
 ```
 
+If node 1 lost its data: start it with the same `BLOCKCHAIN_NODE1_PRIVATE_KEY` as before and it copies the ledger back from the other nodes. Without that key, restore its volume from a backup.
+
 If restart fails: check logs (`docker compose logs blockchain-node-X --tail=50`), check disk/memory, restore from backup.
 
 ### Consensus Lost
@@ -46,14 +48,14 @@ done
 ### Quarantine Alert
 
 ```bash
-curl http://localhost:3000/security/quarantine-status
-curl http://localhost:3000/forensics/violation-history | jq '.[] | select(.peerId == "quarantined-node")'
+curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/status
+curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/report
 ```
 
-Review violations, analyze root cause (software bug, network issue, Byzantine behavior). Release only if benign:
+Review violations, analyze root cause (software bug, network issue, Byzantine behavior). Release only if benign. There is no release command: the list is in memory, so restart the node that holds it:
 
 ```bash
-curl -X POST http://localhost:3000/security/release-quarantine -d '{"nodeId":"X"}'
+docker compose restart blockchain-node-X
 ```
 
 ### Disaster Recovery
@@ -94,7 +96,7 @@ Update `DB_USER`/`DB_PASSWORD` in `.env`, update MySQL user, restart backend.
 | Registration    | 5 requests   | 15 minutes |
 | Login           | 10 requests  | 15 minutes |
 | Vote submission | 10 requests  | 1 hour     |
-| General API     | 20,000 requests per address (`RATE_LIMIT_GENERAL_MAX`) | 15 minutes |
+| General API     | 100,000 requests per address (`RATE_LIMIT_GENERAL_MAX`) | 15 minutes |
 
 Rate limiter uses in-memory store. For production, configure Redis backend.
 
@@ -140,8 +142,8 @@ docker compose logs --since 24h | grep -i "warning\|error\|critical"
 docker compose logs security-monitor | grep -i quarantine
 
 # Audit integrity failures
-curl http://localhost:3000/api/admin/audit-logs?filter=failed
-curl http://localhost:3000/api/admin/verify-audit-integrity/:logId
+# Admin panel → Audit Logs → Verify, or:
+# POST /api/elections/admin/verify-audit-integrity/:logId (admin session + CSRF token)
 ```
 
 ## Daily Operations

@@ -256,7 +256,7 @@ With N nodes, system tolerates up to f = floor((N-1)/3) Byzantine nodes. With 4 
 Specific BFT algorithm with O(N^2) message complexity. Documented as production target for this project but not yet implemented — PoW remains default.
 
 **Quarantine**
-Mechanism to isolate misbehaving nodes. `SecurityMonitor` tracks violations per peer. Auto-isolation at 5 violations. Manual review required for release. Quarantined nodes excluded from consensus.
+Mechanism to isolate misbehaving nodes. `SecurityMonitor` tracks violations per peer. Auto-isolation at 5 violations. Released by restarting the node after review. Quarantined nodes excluded from consensus.
 
 **Behavior Scoring**
 Nodes earn trust scores based on: valid block submissions, consistent chain state with peers, response time, absence of conflicting messages. Falling below threshold triggers quarantine.
@@ -353,7 +353,7 @@ Cap on requests per time window per IP. Prevents brute force, vote stuffing, API
 | Login        | 15 min | 10  |
 | OTP          | 15 min | 5   |
 | Vote         | 1 hour | 10  |
-| General      | 15 min | 20000 (per IP) |
+| General      | 15 min | 100000 (per IP) |
 
 **Input Validation**
 Checking user input at trust boundaries: type, length, pattern, range. Implemented via `express-validator` on all endpoints.
@@ -387,7 +387,7 @@ States: Draft → Pending → Active → Completed. Each transition enforced. Co
 Sets `is_locked=true` on election and candidates. Prevents candidate add/delete and election updates. Voting continues normally. Intended for freezing configuration before or during voting.
 
 **Auto-Release Results**
-Backend scheduler (60-second interval) automatically transitions ended elections: checks `status='active' AND end_date < NOW() AND results_released=FALSE`, sets `results_released=TRUE`. Allows public access to tallies without manual admin action.
+Backend scheduler (60-second interval) automatically transitions ended elections: checks `status='active'` with a past `end_date`, sets `status='completed'` and `results_released=TRUE`. Allows public access to tallies without manual admin action.
 
 ---
 

@@ -41,14 +41,14 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 
 ### Audit Trail
 
-- `admin_audit_logs` table: All admin actions logged with SHA-256 change hash, IP, user-agent, timestamp.
+- `admin_audit_logs` table: All admin actions logged with a keyed hash (HMAC-SHA256), IP, user-agent, timestamp.
 - `admin_security_logs` table: Security events classified LOW/MEDIUM/HIGH/CRITICAL.
-- Integrity verification endpoint recalculates hash to detect tampering.
+- Integrity verification endpoint recalculates the row's hash and checks the `audit_logs` chain ([details and limits](audit.md)).
 
 ### Blockchain Node Security
 
 - SecurityMonitor module: real-time peer behavior tracking, anomaly detection (replay, sybil, eclipse).
-- Quarantine mechanism: peer auto-isolated after 5 violations. Manual review required for release.
+- Quarantine mechanism: peer auto-isolated after 5 violations. After review, restart the node to release it.
 - Peer validation: nodes accept only fully validated blocks signed by known validators, with authority-signed votes and unique nullifiers; chain replacement may not drop recorded votes. This is not BFT consensus (see `docs/architecture/blockchain.md`).
 
 ## Trust Boundaries

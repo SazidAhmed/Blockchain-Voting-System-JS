@@ -48,7 +48,7 @@ Every port is configurable via `.env`. Defaults shown below:
 | Variable               | Default                                                | Description                                            |
 | ---------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key (placeholder rejected at startup)      |
-| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers (required, separate from JWT; placeholder rejected) |
+| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers and, through a separate derived key, the audit log hashes (required, separate from JWT; placeholder rejected). Never change it on a live system |
 | `FRONTEND_URL`         | `http://localhost:5173`                                | Frontend URL for blockchain-node CORS                  |
 | `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL for CORS                               |
 | `INSTITUTION_API_URL`  | `http://institution-api:4000`                          | Institution API host                                   |
@@ -58,7 +58,7 @@ Every port is configurable via `.env`. Defaults shown below:
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 | `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
 | `TRUST_PROXY`          | _(unset = off)_                                        | Set to `1` only when a reverse proxy (nginx) is in front and overwrites `X-Forwarded-For`. When off, client-supplied `X-Forwarded-For` is ignored |
-| `RATE_LIMIT_GENERAL_MAX` | `20000`                                              | Requests per IP per 15 min. Sized for a campus that shares one public address |
+| `RATE_LIMIT_GENERAL_MAX` | `100000`                                             | Requests per IP per 15 min. Sized for a campus that shares one public address |
 | `RATE_LIMIT_AUTH_IP_MAX` | `6000`                                               | Login, registration and email-code requests per IP per 15 min (per-account limits apply on top) |
 | `RATE_LIMIT_LOOKUP_MAX` | `100`                                                 | Directory lookups per IP per 15 min |
 | `RATE_LIMIT_VOTE_MAX`  | `10`                                                   | Vote attempts per **account** per hour |
@@ -105,6 +105,7 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | `BLOCKCHAIN_API_KEY`  | _(required)_                  | API key for node access (`x-api-key` header) |
 | `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
 | `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
+| `BLOCKCHAIN_NODE1_PRIVATE_KEY` | _(generated)_ | Node 1's block-signing key (64 hex), passed to node 1 as `NODE_PRIVATE_KEY`. Keep a copy outside the server: with it, a node 1 that lost its disk gets its ledger back from the other nodes. A key already stored in the node's data wins, so on an installation that existed before this setting the value in `.env` is **not** a backup of the real key; back up the node 1 volume instead |
 | `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Not passed by the compose files; set it in the node's environment. |
 | `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
@@ -117,6 +118,12 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
 | `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
+
+### Alerts (Optional)
+
+| Variable            | Default   | Description                                                                                   |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------- |
+| `ALERT_WEBHOOK_URL` | _(empty)_ | Alertmanager posts alerts here as JSON. Treat it as a secret. Empty: alerts reach nobody |
 
 ### SMTP (Optional)
 

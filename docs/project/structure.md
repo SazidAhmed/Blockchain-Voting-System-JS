@@ -176,9 +176,12 @@
                 ├── 001_initial_schema.sql
                 ├── 002_otp_registration_token.js
                 ├── 003_drop_unused_schema.js
+                ├── 004_decode_escaped_text.js
+                ├── 005_audit_hmac_columns.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js
+                    ├── clientIp.js
                     ├── crud.js
                     ├── results.js
                     ├── voting.js
@@ -188,19 +191,17 @@
                 └── 📁check
                     ├── check-elections.js
                     ├── check-users.js
-                ├── create-receipt-test-election.js
-                ├── create-receipt-test-election.sql
-                ├── create-test-election.js
-                ├── generate-election-keys.js
+                ├── create-admin.js
                 ├── migrate.js
-                ├── second-user-reference.js
                 ├── seed.js
             └── 📁services
                 ├── emailService.js
                 ├── otpService.js
             └── 📁utils
                 ├── adminAuditLogger.js
+                ├── auditHash.js
                 ├── auditLogger.js
+                ├── htmlEntities.js
                 ├── password.js
                 ├── signing.js
                 ├── tallyEncryption.js
@@ -223,7 +224,6 @@
                     ├── block.js
                     ├── blockchain.js
                     ├── merkleTree.js
-                    ├── signature.js
                 └── 📁monitoring
                     ├── nodeMonitor.js
                     ├── prometheusMetrics.js

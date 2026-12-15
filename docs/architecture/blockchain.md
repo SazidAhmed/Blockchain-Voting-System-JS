@@ -101,7 +101,7 @@ On receiving a longer chain (`CHAIN_RESPONSE` message), the node validates:
 
 Uses longest-chain rule for conflict resolution.
 
-**Canonical JSON (H-03):** All signature operations use `canonicalJson()` from `signature.js` — object keys sorted alphabetically before stringification. Ensures deterministic serialization across client and server, preventing signature verification failures from key-order differences.
+**Order of messages:** a node handles chain, vote, block and join messages strictly one after another, so two blocks that arrive together are both added. A node that sees a gap asks the sender for its chain on the same link (one open request per peer, repeated after 15 s). Peer messages may be up to 100 MB, because a full chain passes 1 MB at about 900 one-vote blocks.
 
 ## Merkle Tree Integration
 
@@ -122,7 +122,7 @@ LevelDB stores the full chain at `./data/{nodeId}`, one key per block (`block:<1
 
 **Genesis block guard (C-03):** `init()` checks `this.chain.length` before creating genesis block — prevents duplicate genesis blocks on restart when chain is loaded from DB.
 
-**Async persistence (C-04):** `addBlock()` awaits `saveBlocks()` to ensure blocks are persisted before returning; if the write fails the block is dropped from memory too. Chain is never lost on process exit.
+**Async persistence (C-04):** `addBlock()` awaits `saveBlocks()` to ensure blocks are persisted before returning; if the write fails the block is dropped from memory too. Chain is never lost on process exit. Blocks, the pending pool and the node key are written with `sync: true`, so a confirmed vote also survives a power cut.
 
 **Election vote index (M-12):** `rebuildVoteIndex()` builds an in-memory `electionId → [votes]` map on startup, avoiding O(n) chain scans per query.
 
@@ -134,13 +134,13 @@ Each node generates an ECDSA P-256 keypair on first boot and **persists it to Le
 - **Block signature continuity** — blocks signed by a node can always be attributed to the same validator
 - **Peer authentication** — nodes identify each other via persistent public keys (H-29)
 
-If the LevelDB volume is destroyed, a new identity is created. Keypairs are never regenerated during normal operation.
+If the LevelDB volume is destroyed, the node uses `NODE_PRIVATE_KEY` when it is set and gets its ledger back from the other nodes. Without it, the node creates a new identity and rejects the blocks it signed before. A stored key always wins over `NODE_PRIVATE_KEY`. Keypairs are never regenerated during normal operation.
 
 ## Network Recovery & Byzantine Tolerance
 
-`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations; manual review required for release. Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus); a node that receives a block ahead of its tip requests the sender's chain.
+`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations. The list is kept in memory: after review, restart the node to release a peer. Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus); a node that receives a block ahead of its tip requests the sender's chain.
 
-Quarantine excludes misbehaving peers until manually released. Full BFT consensus (PBFT) is a production target and is not implemented.
+Quarantine excludes misbehaving peers until the node restarts. Full BFT consensus (PBFT) is a production target and is not implemented.
 
 ## Further Reading
 
