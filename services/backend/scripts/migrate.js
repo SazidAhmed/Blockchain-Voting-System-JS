@@ -8,6 +8,11 @@ const path = require('path');
 const mysql = require('mysql2/promise');
 require('dotenv').config();
 
+// Key stored in schema_migrations: the file name without its .sql or .js extension
+function migrationNameOf(filename) {
+  return filename.replace(/\.(sql|js)$/, '');
+}
+
 class MigrationRunner {
   constructor() {
     this.migrationsDir = path.join(__dirname, '..', 'migrations');
@@ -114,7 +119,7 @@ class MigrationRunner {
    */
   async runMigration(filename) {
     const migrationPath = path.join(this.migrationsDir, filename);
-    const migrationName = filename.replace(/\.(sql|js)$/, '');
+    const migrationName = migrationNameOf(filename);
 
     console.log(`\n→ Running migration: ${migrationName}`);
 
@@ -223,7 +228,7 @@ class MigrationRunner {
       console.log('Available migrations:\n');
       
       for (const file of migrationFiles) {
-        const migrationName = file.replace('.sql', '');
+        const migrationName = migrationNameOf(file);
         const applied = await this.isMigrationApplied(migrationName);
         const status = applied ? '✓ Applied' : '○ Pending';
         console.log(`${status}  ${migrationName}`);
@@ -272,3 +277,4 @@ if (require.main === module) {
 }
 
 module.exports = MigrationRunner;
+module.exports.migrationNameOf = migrationNameOf;

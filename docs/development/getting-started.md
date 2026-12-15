@@ -2,9 +2,9 @@
 
 ## Prerequisites
 
-- **Node.js** 18+ (frontend requires ^20.19.0 or >=22.12.0)
+- **Node.js** 24 (the Docker images use Node 24; the frontend also accepts ^20.19.0 or >=22.12.0)
 - **Docker** & Docker Compose (for full stack)
-- **MySQL** 8.0 (optional — Docker provides one)
+- **MySQL** 8.4 (optional — Docker provides one)
 
 ## Quick Start — Docker
 

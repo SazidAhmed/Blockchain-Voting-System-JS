@@ -1,5 +1,5 @@
 # Blockchain Node Dockerfile
-FROM node:20-slim
+FROM node:24-slim
 
 # Set working directory
 WORKDIR /app

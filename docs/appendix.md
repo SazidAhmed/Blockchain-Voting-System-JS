@@ -393,7 +393,7 @@ Backend scheduler (60-second interval) automatically transitions ended elections
 
 ## Database
 
-**MySQL 8.0**
+**MySQL 8.4**
 Relational database management system. Stores off-chain metadata: users, elections, candidates, voter registrations, audit logs, vote metadata. Vote content encrypted on blockchain — DB holds supporting data.
 
 **Schema**

@@ -2,7 +2,7 @@
 
 ## Overview
 
-MySQL 8.0 database backing the voting system. Stores off-chain metadata, user profiles, and audit trails. Vote content stored encrypted on blockchain — database holds supporting data and cryptographic proofs.
+MySQL 8.4 database backing the voting system. Stores off-chain metadata, user profiles, and audit trails. Vote content stored encrypted on blockchain — database holds supporting data and cryptographic proofs.
 
 **Database name:** `voting_db` (configurable via `DB_NAME` env var)
 

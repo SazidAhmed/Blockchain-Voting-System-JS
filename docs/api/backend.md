@@ -1,6 +1,6 @@
 # Backend API
 
-Express 5 · Port 3000 · MySQL 8.0
+Express 5 · Port 3000 · MySQL 8.4
 
 ## Base URL
 

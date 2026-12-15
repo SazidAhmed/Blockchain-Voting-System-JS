@@ -41,7 +41,7 @@ Blockchain nodes discover each other via `PEERS` env var (comma-separated HTTP U
 
 ## CORS
 
-Backend reads `CORS_ALLOWED_ORIGINS` env var (comma-separated). Fallback dev defaults:
+Backend reads `CORS_ALLOWED_ORIGINS` env var (comma-separated). It is the only service that browsers call, so no other service reads it. Fallback dev defaults:
 
 - `http://localhost:5173` (frontend)
 - `http://127.0.0.1:5173`
@@ -86,12 +86,14 @@ All mounted under `/api/elections`. Election status follows a state machine: `pe
 
 ### Email Routing
 
-Emails are routed based on recipient domain:
+Outside production, emails are routed by recipient domain:
 
 | Domain                                                             | Transporter     | Use case                                          |
 | ------------------------------------------------------------------ | --------------- | ------------------------------------------------- |
 | `university.edu`, `faculty.university.edu`, `staff.university.edu` | Ethereal (test) | Institutional emails — viewable at ethereal.email |
 | All other domains                                                  | Real SMTP       | Personal emails — delivered to inbox              |
+
+In production every address, including the institutional domains, goes through SMTP, and no OTP is ever printed. Without SMTP, registration codes cannot be sent, so no voter can register.
 
 ## Election Locking
 

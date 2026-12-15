@@ -27,6 +27,16 @@ const directory = axios.create({
 const ROLES = new Set(["student", "teacher", "staff"]);
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$/;
 
+// Column sizes of institution_members (services/backend/migrations/000_institution_db.sh).
+// institution-api validates the same limits in src/routes/members.js.
+const LIMITS = {
+  institution_id: 20,
+  full_name: 100,
+  email: 120,
+  department: 100,
+  year_level: 20,
+};
+
 function cleanText(value, max) {
   if (typeof value !== "string") return null;
   const v = value.trim();
@@ -39,18 +49,21 @@ function parseMember(body, { requireId }) {
   if (requireId) {
     member.institution_id = normalizeInstitutionId(body.institution_id);
     if (!member.institution_id) return { error: "Invalid institution ID" };
+    if (member.institution_id.length > LIMITS.institution_id)
+      return { error: `Institution ID must be at most ${LIMITS.institution_id} characters` };
   }
-  member.full_name = cleanText(body.full_name, 255);
-  member.email = cleanText(body.email, 255);
+  member.full_name = cleanText(body.full_name, LIMITS.full_name);
+  member.email = cleanText(body.email, LIMITS.email);
   member.role = typeof body.role === "string" ? body.role : null;
-  member.department = cleanText(body.department, 255);
-  if (!member.full_name) return { error: "Full name is required (max 255 characters)" };
-  if (!member.email || !EMAIL_PATTERN.test(member.email)) return { error: "A valid email is required" };
+  member.department = cleanText(body.department, LIMITS.department);
+  if (!member.full_name) return { error: `Full name is required (max ${LIMITS.full_name} characters)` };
+  if (!member.email) return { error: `Email is required (max ${LIMITS.email} characters)` };
+  if (!EMAIL_PATTERN.test(member.email)) return { error: "A valid email is required" };
   if (!ROLES.has(member.role)) return { error: "Role must be student, teacher or staff" };
-  if (!member.department) return { error: "Department is required (max 255 characters)" };
+  if (!member.department) return { error: `Department is required (max ${LIMITS.department} characters)` };
   if (body.year_level !== undefined && body.year_level !== null && body.year_level !== "") {
-    const year = cleanText(String(body.year_level), 20);
-    if (!year) return { error: "Invalid year level" };
+    const year = cleanText(String(body.year_level), LIMITS.year_level);
+    if (!year) return { error: `Year level must be at most ${LIMITS.year_level} characters` };
     member.year_level = year;
   }
   return { member };
@@ -127,3 +140,5 @@ router.delete(
 );
 
 module.exports = router;
+module.exports.parseMember = parseMember;
+module.exports.LIMITS = LIMITS;

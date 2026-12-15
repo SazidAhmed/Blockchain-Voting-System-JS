@@ -68,7 +68,7 @@ Requires Docker stack running. Use `docker compose -f infra/docker/docker-compos
 
 ## Database
 
-- MySQL 8.0 with database name `voting_db` (default, set via `DB_NAME` env var)
+- MySQL 8.4 with database name `voting_db` (default, set via `DB_NAME` env var)
 - Schema in `services/backend/migrations/*.sql` (auto-run on Docker init + backend boot, also run by `npm run migrate`)
 - Seeding: `bash infra/scripts/docker-bootstrap.sh`
 - Access: phpMyAdmin at `localhost:8080`
