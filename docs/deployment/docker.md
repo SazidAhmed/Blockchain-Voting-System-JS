@@ -79,7 +79,7 @@ backend → frontend, admin-panel
 
 **admin-panel**: `VITE_API_BASE_URL` (build args: `VITE_FRONTEND_URL`, `VITE_BASE_PATH=/admin/` in the prod stack).
 
-**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_KEY`. It has no MySQL root access; its database is created by the mysql init script (see [database/setup.md](../database/setup.md)).
+**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `INSTITUTION_API_KEY`, `NODE_ENV` (in production an empty directory is not seeded; see [api/institution-api.md](../api/institution-api.md#database)). It has no MySQL root access; its database is created by the mysql init script (see [database/setup.md](../database/setup.md)).
 
 ---
 

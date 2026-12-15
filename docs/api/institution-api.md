@@ -187,7 +187,7 @@ Search members by institution ID or full name.
 
 ## Seed Data
 
-`config/seed.js` generates 500 members:
+Outside production, `config/database.js` seeds a sample directory of 500 members when `institution_members` is empty. Production never seeds: it logs that the directory is empty and waits for real members.
 
 | Role    | Count | ID Pattern          | Domain                  |
 | ------- | ----- | ------------------- | ----------------------- |
@@ -195,11 +195,17 @@ Search members by institution ID or full name.
 | Teacher | 100   | TEACH0001–TEACH0100 | @faculty.university.edu |
 | Staff   | 50    | STAFF0001–STAFF0050 | @staff.university.edu   |
 
-Seeded in batches of 50 rows per insert. Departments and names are randomly selected from predefined lists.
+Seeded in batches of 50 rows per insert. Departments and names are generated from predefined lists.
+
+### Adding real members in production
+
+Add each eligible member in the admin panel's directory tab. It calls the backend route `POST /api/admin/institution/members`, which forwards the record to `POST /api/members` here. Nobody can register to vote until their institution ID and email are in this directory. Voter registration checks the directory, then sends a code to the member's email, so SMTP must be configured too (see [docker.md](../deployment/docker.md)).
+
+For a bulk load, insert the rows as the application user in the `institution_db` database with the same columns as the table below. Keep `is_voter` at `0`.
 
 ## Database
 
-The database and the `institution_members` table are created by MySQL on the first start of an empty data volume (`services/backend/migrations/000_institution_db.sh`), not by this service, which connects as the application user and has no root access. An existing volume is not touched. On start, `config/database.js` seeds the sample directory if the table is empty (retry: up to 15 attempts, 3s apart, exits on failure). Table schema:
+The database and the `institution_members` table are created by MySQL on the first start of an empty data volume (`services/backend/migrations/000_institution_db.sh`), not by this service, which connects as the application user and has no root access. An existing volume is not touched. On start, `config/database.js` seeds the sample directory outside production if the table is empty (retry: up to 15 attempts, 3s apart, exits on failure). Table schema:
 
 | Column           | Type         | Notes                     |
 | ---------------- | ------------ | ------------------------- |
