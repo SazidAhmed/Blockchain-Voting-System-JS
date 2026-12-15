@@ -4,10 +4,11 @@ const {
   computeTransactionHash,
 } = require("./voteAuthority");
 
-const EC = require("elliptic").ec;
-const ec = new EC("p256");
 const level = require("levelup");
 const leveldown = require("leveldown");
+
+// Force writes to disk: a vote confirmed to the backend must survive power loss
+const SYNC = { sync: true };
 
 const blockKey = (index) => `block:${String(index).padStart(12, "0")}`;
 
@@ -91,7 +92,7 @@ class Blockchain {
       batch.put(blockKey(i), JSON.stringify(this.chain[i]));
     }
     batch.put("height", String(this.chain.length));
-    await batch.write();
+    await batch.write(SYNC);
   }
 
   async init() {
@@ -128,7 +129,7 @@ class Blockchain {
   }
 
   async savePending() {
-    await this.db.put("pending", JSON.stringify(this.pendingTransactions));
+    await this.db.put("pending", JSON.stringify(this.pendingTransactions), SYNC);
   }
 
   // Add one block's votes to the per-election index and the nullifier sets
@@ -402,23 +403,47 @@ class Blockchain {
     return this.usedNullifiers.has(nullifier);
   }
 
-  // Persist this node's ECDSA keypair to the database
+  // NODE_PRIVATE_KEY (64 hex, optional): the block-signing key to use when the
+  // database holds none, so a node that lost its data folder can keep
+  // validating its own old blocks. Returns lowercase hex or null; throws when set but invalid.
+  static nodePrivateKeyFromEnv() {
+    const raw = (process.env.NODE_PRIVATE_KEY || "").trim();
+    if (!raw) return null;
+    try {
+      if (!/^[0-9a-f]{64}$/i.test(raw)) throw new Error("not 64 hex characters");
+      Block.publicKeyFor(raw);
+    } catch (err) {
+      throw new Error(`NODE_PRIVATE_KEY is invalid (${err.message}); expected a P-256 private key as 64 hex characters`);
+    }
+    return raw.toLowerCase();
+  }
+
+  // This node's block-signing keypair. A key stored in the database always
+  // wins: it signed the blocks already on the chain.
   async getOrCreateNodeKey() {
     await this.ready;
+    const envKey = Blockchain.nodePrivateKeyFromEnv();
     try {
-      const saved = await this.db.get("nodeKeyPair");
-      return JSON.parse(saved);
+      const saved = JSON.parse(await this.db.get("nodeKeyPair"));
+      if (envKey && Block.publicKeyFor(envKey) !== String(saved.publicKey).toLowerCase()) {
+        console.warn(
+          "WARNING: NODE_PRIVATE_KEY differs from the key stored in this node's database; using the stored key",
+        );
+      }
+      return saved;
     } catch (err) {
       if (!err.notFound) throw err;
-      const key = ec.genKeyPair();
-      const keyPair = {
-        privateKey: key.getPrivate("hex"),
-        publicKey: key.getPublic("hex"),
-      };
-      await this.db.put("nodeKeyPair", JSON.stringify(keyPair));
-      console.log("Generated and persisted new node keypair");
-      return keyPair;
     }
+    const keyPair = envKey
+      ? { privateKey: envKey, publicKey: Block.publicKeyFor(envKey) }
+      : Block.generateKeyPair();
+    await this.db.put("nodeKeyPair", JSON.stringify(keyPair), SYNC);
+    console.log(
+      envKey
+        ? "Stored node keypair from NODE_PRIVATE_KEY"
+        : "Generated and persisted new node keypair",
+    );
+    return keyPair;
   }
 
   // Register a validator's block-signing key.
