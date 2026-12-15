@@ -1,5 +1,13 @@
 # Security Operations Playbook
 
+Run the commands from the project root. The stack is defined in `infra/docker/docker-compose.yml` (production: `infra/docker/docker-compose.prod.yml`); all commands below name that file. Four blockchain nodes run as the services `blockchain-node` (node 1, host port 3001), `blockchain-node-2` (3002), `blockchain-node-3` (3003) and `blockchain-node-4` (3004). Ports come from `.env`.
+
+Node endpoints other than `/health` need the shared key. Load it once per shell:
+
+```bash
+export BLOCKCHAIN_API_KEY=$(grep '^BLOCKCHAIN_API_KEY=' .env | cut -d= -f2-)
+```
+
 ## Incident Response
 
 ### Classification
@@ -7,14 +15,14 @@
 | Severity | Response Time | Examples                                                              |
 | -------- | ------------- | --------------------------------------------------------------------- |
 | CRITICAL | Immediate     | All nodes down, consensus lost, double-vote detected, data corruption |
-| HIGH     | 5 minutes     | Single node down, Byzantine node, backup failure, unusual violations  |
-| MEDIUM   | 30 minutes    | Minor violations, slow performance, low disk space                    |
+| HIGH     | 5 minutes     | Single node down, faulty node, backup failure                         |
+| MEDIUM   | 30 minutes    | Unhealthy peers, slow performance, low disk space                     |
 | LOW      | Track         | Info-level errors, performance degradation                            |
 
 ### Response Procedure
 
-1. **Alert Receipt**: Console, log files, health check, or monitoring system.
-2. **Classification**: Check severity via `/security/recent-violations`, `docker compose ps`.
+1. **Alert Receipt**: Alertmanager or Grafana (monitoring stack), container status, log files, or the health check.
+2. **Classification**: Check the stack with `docker compose -f infra/docker/docker-compose.yml --env-file .env ps` and the alert rules in the [Alert Conditions](#alert-conditions) table.
 3. **Investigation**: Gather logs, document details, escalate if needed.
 4. **Mitigation**: Apply fix, document actions, monitor resolution.
 5. **Root Cause Analysis**: Identify underlying cause, update procedures.
@@ -22,52 +30,72 @@
 ### Node Down
 
 ```bash
-docker compose ps | grep -i down
-docker compose restart blockchain-node-X
+docker compose -f infra/docker/docker-compose.yml --env-file .env ps
+docker compose -f infra/docker/docker-compose.yml --env-file .env restart blockchain-node-2
 sleep 5
-curl http://localhost:3000/status
+curl -s http://localhost:3002/health
+# Expected: {"status":"ok","nodeId":"blockchain-node-2","timestamp":...}
 ```
 
-If node 1 lost its data: start it with the same `BLOCKCHAIN_NODE1_PRIVATE_KEY` as before and it copies the ledger back from the other nodes. Without that key, restore its volume from a backup.
+Replace `blockchain-node-2` and port 3002 with the node that is down.
 
-If restart fails: check logs (`docker compose logs blockchain-node-X --tail=50`), check disk/memory, restore from backup.
+Node 1 with a lost data volume: set `BLOCKCHAIN_NODE1_PRIVATE_KEY` in `.env` (the same key as before), start the node again, and it copies the ledger back from the other nodes. Without that key, node 1 gets a new identity and its old blocks are refused.
+
+Nodes 2 to 4 have no key variable in the compose file. If their volume is lost they come back with a new identity that the other nodes refuse, so restore their data from a backup instead (see [Backup and Restore](#backup-and-restore)).
+
+If restart fails: check the logs (`docker compose -f infra/docker/docker-compose.yml --env-file .env logs --tail=50 blockchain-node-2`), check disk and memory, and restore from backup if the data is damaged.
 
 ### Consensus Lost
 
 ```bash
-for i in {1..5}; do
-  height=$(curl -s http://localhost:300$i/blockchain/height | jq '.height')
-  echo "Node $i: Block $height"
+for port in 3001 3002 3003 3004; do
+  height=$(curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$port/chain?last=1" | jq '.length')
+  echo "Node on port $port: height $height"
 done
+curl -s http://localhost:3000/api/blockchain/network-status | jq '{consensusStatus, healthyNodes, unhealthyNodes, chainHeight}'
 ```
 
-- Network partition: identify majority partition (3+ nodes), wait for minority reconnection.
-- All diverged: stop voting, identify node with most valid blocks, reset others from it.
-- Byzantine: quarantine detected node, wait for consensus recovery with 4 nodes.
+- Network partition: wait for the cut-off nodes to reconnect. Peers retry their links on their own, and a node adopts a peer's chain only if that chain is longer, fully valid and keeps every vote it already holds.
+- All diverged: stop voting, then find the node with the longest valid chain (the highest height above). The others catch up from it on their own. Do not delete a volume unless it is damaged beyond repair.
+- Voting depends on node 1: the backend sends votes to `BLOCKCHAIN_NODE_URL` (node 1). If node 1 is down, voting stops until it is back.
 
-### Quarantine Alert
+### Faulty or Malicious Node
+
+There is no quarantine. Every node checks every block and vote it receives and refuses the invalid ones, so a faulty node cannot add, change or drop votes. To find the node that sends bad data, look for rejections in the logs:
 
 ```bash
-curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/status
-curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/report
+docker compose -f infra/docker/docker-compose.yml --env-file .env logs --since 1h \
+  blockchain-node blockchain-node-2 blockchain-node-3 blockchain-node-4 \
+  | grep -i "Rejected\|SECURITY"
 ```
 
-Review violations, analyze root cause (software bug, network issue, Byzantine behavior). Release only if benign. There is no release command: the list is in memory, so restart the node that holds it:
+Once the node is identified, stop it while the cause is investigated:
 
 ```bash
-docker compose restart blockchain-node-X
+docker compose -f infra/docker/docker-compose.yml --env-file .env stop blockchain-node-3
 ```
 
-### Disaster Recovery
+Other nodes keep the chain they already validated. Start the node again after the cause is fixed; it catches up from its peers.
+
+### Unhealthy Peer Alert
+
+`BlockchainUnhealthyPeers` fires when a node has unhealthy peers for 5 minutes:
 
 ```bash
-docker compose down
-tar -xzf data/backups/latest.tar.gz
-docker compose up -d
-curl http://localhost:3000/status
+curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/peers \
+  | jq '.peers[] | {nodeId, status: .health.status, reason: .health.unhealthyReason}'
 ```
 
-Estimated RTO: 15-20 minutes.
+A peer marked unhealthy becomes healthy again on its own once it answers a heartbeat (checked every 30 seconds). If a peer stays unhealthy, check that its container is running and that its logs show no `Connection error`. A peer with a different `BLOCKCHAIN_API_KEY` is refused at the handshake.
+
+### Restore from Backup
+
+```bash
+bash infra/scripts/docker-restore.sh backups/voting_backup_YYYYMMDD_HHMMSS.tar.gz
+bash infra/scripts/docker-health-check.sh
+```
+
+Run the restore with the backup file you need; without an argument the script lists the archives in `./backups/`. It asks for confirmation, stops the backend and the nodes, restores the database and the node data, and starts the stack again.
 
 ## Key Rotation
 
@@ -79,67 +107,79 @@ Generate new secret and update `.env`:
 openssl rand -hex 64
 ```
 
-Update `JWT_SECRET` in `.env` at project root, restart backend. Existing tokens invalidated.
+Update `JWT_SECRET` in `.env` at project root, then restart the backend:
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --env-file .env up -d backend
+```
+
+Existing tokens are invalidated.
 
 ### Voter Signing Keys
 
-Keys generated client-side via Web Crypto API per session. No server-side key storage. Rotation handled by browser on re-authentication.
+The browser creates the voter's signing key pair at registration. The private key is encrypted with the account password and stored in the browser's IndexedDB. The server stores only the public key (`users.public_key`).
+
+On a new device, or after the browser's storage is cleared, the voter must replace the key. The backend emails a code (`POST /api/users/me/signing-key/code`), and the voter then sends `PUT /api/users/me/signing-key` with the password, the code and the new public key. The nullifier is derived from the user ID, so a replaced key cannot be used to vote twice.
 
 ### Database Credentials
 
-Update `DB_USER`/`DB_PASSWORD` in `.env`, update MySQL user, restart backend.
+Change the password for the MySQL user inside MySQL (`ALTER USER`), set the same value in `MYSQL_PASSWORD` in `.env`, then restart the backend:
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --env-file .env up -d backend
+```
+
+The compose file passes `MYSQL_USER` and `MYSQL_PASSWORD` to the backend as `DB_USER` and `DB_PASSWORD`.
 
 ## Rate Limiting Configuration
 
-| Endpoint        | Limit        | Window     |
-| --------------- | ------------ | ---------- |
-| Registration    | 5 requests   | 15 minutes |
-| Login           | 10 requests  | 15 minutes |
-| Vote submission | 10 requests  | 1 hour     |
-| General API     | 100,000 requests per address (`RATE_LIMIT_GENERAL_MAX`) | 15 minutes |
+Limits are enforced by the backend (`services/backend/middleware/rateLimiter.js`). They are counted in memory by the backend process, so they reset when it restarts.
 
-Rate limiter uses in-memory store. For production, configure Redis backend.
+| Limit                                                    | Max                                                         | Window     | Counted per                  |
+| -------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ---------------------------- |
+| Sign-in (failed attempts only)                           | 30                                                          | 15 minutes | account and address          |
+| Sign-in and registration from one address                | 6,000 (`RATE_LIMIT_AUTH_IP_MAX`)                            | 15 minutes | address                      |
+| Registration and email codes (`send-otp`, `verify-otp`)  | 5                                                           | 15 minutes | account and address          |
+| New-device signing key codes and replacement             | 5                                                           | 15 minutes | user                         |
+| Vote submission                                          | 10 (`RATE_LIMIT_VOTE_MAX`)                                  | 1 hour     | user                         |
+| Directory lookup                                         | 100 (`RATE_LIMIT_LOOKUP_MAX`)                               | 15 minutes | address                      |
+| All API requests                                         | 100,000 (`RATE_LIMIT_GENERAL_MAX`)                          | 15 minutes | address                      |
 
-```javascript
-// Configure in services/backend/index.js
-rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: { message: "Too many requests" },
-});
-```
+A campus shares one public address, so the per-address limits are high. The per-account limits do the real throttling. Tune the environment variables in `.env` (see `.env.example`) and restart the backend.
 
 ## Monitoring Alerts
 
 ### Health Checks
 
-Run `bash infra/scripts/docker-health-check.sh` or query manually:
-
 ```bash
-curl http://localhost:3000/status
-# Expected: { nodeStatus: "healthy", consensus: "active", peers: 4 }
+bash infra/scripts/docker-health-check.sh
+curl -s http://localhost:3000/api/blockchain/network-status | jq '{consensusStatus, unhealthyNodes}'
+# Expected: "consensusStatus": "active", "unhealthyNodes": 0
 ```
+
+The health check covers the containers, the backend API, the frontend, the admin panel, phpMyAdmin and MySQL. Each node reports its own health at `/health` (see the node commands above).
 
 ### Alert Conditions
 
-| Condition            | Action                                     |
-| -------------------- | ------------------------------------------ |
-| Node not responding  | Follow node down procedure                 |
-| Peers < 3            | Check network, check for quarantine        |
-| Violations/hour > 20 | Investigate source, review security logs   |
-| Block latency > 10s  | Check consensus, check for Byzantine node  |
-| Vote latency > 5s    | Check network, database load               |
-| Disk space > 80%     | Clean logs, archive backups                |
-| Quarantine active    | Review violations, decide release/escalate |
+These are the rules in `infra/alerts/voting-system-alerts.yml`:
+
+| Alert                     | Fires when                                  | Action                                          |
+| ------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| ServiceDown, MySQLDown    | target down for 1 minute                    | Check the container, see Node Down              |
+| BlockchainNodeDown        | a blockchain node is down for 1 minute      | Node Down procedure                             |
+| BlockchainHeightMismatch  | nodes differ by more than 2 blocks for 5 min | Consensus Lost procedure                       |
+| BlockchainUnhealthyPeers  | unhealthy peers for 5 minutes               | Unhealthy Peer Alert procedure                  |
+| VotesStuckInPool          | votes wait in a node's pool for 10 minutes  | Check backend and node logs for failed `/mine`  |
+| DiskSpaceLow              | less than 10% free on `/` for 5 minutes     | Clean logs, archive backups                     |
+| HighCPUUsage, HighMemoryUsage | CPU above 80% or memory above 85% for 5 minutes | Check the container, restart if it is stuck |
+| ContainerRestarting       | more than 2 restarts in 15 minutes          | Check the container logs                        |
+| MySQLConnectionsHigh, MySQLSlowQueries | connections above 100 or slow queries | Check database load                          |
 
 ### Log Analysis
 
 ```bash
-# Security events
-docker compose logs --since 24h | grep -i "warning\|error\|critical"
-
-# Quarantine events
-docker compose logs security-monitor | grep -i quarantine
+# Warnings and errors in the last 24 hours (all services)
+docker compose -f infra/docker/docker-compose.yml --env-file .env logs --since 24h | grep -i "warning\|error\|critical"
 
 # Audit integrity failures
 # Admin panel → Audit Logs → Verify, or:
@@ -150,10 +190,10 @@ docker compose logs security-monitor | grep -i quarantine
 
 ### Morning Checklist
 
-1. `docker compose ps` — all containers up
-2. `curl http://localhost:3000/status` — node healthy, consensus active
-3. `curl http://localhost:3000/security/status` — no active quarantines
-4. `ls -lah data/backups/` — daily backup present
+1. `docker compose -f infra/docker/docker-compose.yml --env-file .env ps` — all containers up
+2. `bash infra/scripts/docker-health-check.sh` — all checks pass
+3. `curl -s http://localhost:3000/api/blockchain/network-status | jq '{consensusStatus, unhealthyNodes}'` — consensus active, no unhealthy peers
+4. `ls -lah backups/` — daily backup present
 5. Review overnight logs for warnings/errors
 
 ### Weekly Maintenance
@@ -215,6 +255,8 @@ What the scripts do:
 
 ### Recovery Time
 
+Estimates, not measured:
+
 | Scenario                        | Estimated Time |
 | ------------------------------- | -------------- |
 | Single node restart + sync      | <2 minutes     |
@@ -224,8 +266,8 @@ What the scripts do:
 ## Credential Management
 
 - Secrets stored in `.env` files (gitignored).
-- `JWT_SECRET`, `DB_PASSWORD`, encryption keys never committed.
-- Production secrets managed via Docker secrets or environment variables.
+- `JWT_SECRET`, `MYSQL_PASSWORD`, encryption keys never committed.
+- Production secrets are passed to the containers as environment variables from `.env`; the compose files do not use Docker secrets.
 - Default credentials in `.env.example` for local dev only — rotate for production.
 
 ## Escalation
