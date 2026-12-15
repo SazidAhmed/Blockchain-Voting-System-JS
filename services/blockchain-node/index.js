@@ -8,13 +8,11 @@ const Blockchain = require("./src/core/blockchain");
 const { PeerManager, MessageTypes } = require("./src/network/peerManager");
 const NodeMonitor = require("./src/monitoring/nodeMonitor");
 const PrometheusMetrics = require("./src/monitoring/prometheusMetrics");
-const SecurityMonitor = require("./src/security/securityMonitor");
 const { apiKeyAuth } = require("./middleware/auth");
 
 const createChainRoutes = require("./src/routes/chain");
 const createVotesRoutes = require("./src/routes/votes");
 const createMerkleRoutes = require("./src/routes/merkle");
-const createSecurityRoutes = require("./src/routes/security");
 const createMetricsRoutes = require("./src/routes/metrics");
 
 // Get node ID from environment or use default
@@ -72,7 +70,6 @@ if (process.env.NODE_ENV !== "production") {
         merkle: "/merkle/stats",
         elections: "/elections/:electionId/results",
         nullifier: "/nullifier/:nullifier",
-        security: "/security/status",
       },
     });
   });
@@ -129,9 +126,6 @@ const nodeMonitor = new NodeMonitor(nodeId, nodeType);
 
 // Initialize Prometheus Metrics
 const metrics = new PrometheusMetrics(nodeId, nodeType, blockchain);
-
-// Initialize Security Modules
-const securityMonitor = new SecurityMonitor({ nodeId });
 
 // Load or create persistent node keypair (C-02 — never regenerate on restart)
 let nodeKeyPair;
@@ -258,11 +252,6 @@ async function handleMessage(senderId, message) {
     return;
   }
 
-  if (securityMonitor.isQuarantined(senderId)) {
-    console.warn(`Blocked message from quarantined peer: ${senderId}`);
-    return;
-  }
-
   switch (message.type) {
     case MessageTypes.NODE_JOIN: {
       const joinId = message.data && message.data.nodeId;
@@ -326,18 +315,6 @@ async function handleMessage(senderId, message) {
 
     case MessageTypes.VOTE_BROADCAST:
       console.log("[MSG] Received vote broadcast");
-      const voteAnomalies = securityMonitor.analyzeVote(message.data, senderId);
-      if (
-        voteAnomalies.some(
-          (a) => a.severity === "critical" || a.severity === "high",
-        )
-      ) {
-        console.warn(
-          `[SECURITY] Suspicious vote from ${senderId}, quarantining`,
-        );
-        securityMonitor.quarantinePeer(senderId, "SUSPICIOUS_VOTE");
-        break;
-      }
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
         await blockchain.savePending();
@@ -352,16 +329,6 @@ async function handleMessage(senderId, message) {
     case MessageTypes.BLOCK_BROADCAST:
       console.log("[MSG] Received block broadcast");
       const receivedBlock = message.data;
-      const blockAnomalies = securityMonitor.analyzeBlock(
-        receivedBlock,
-        senderId,
-      );
-      if (blockAnomalies.some((a) => a.severity === "critical")) {
-        console.warn(
-          `[SECURITY] Critical anomalies in block from ${senderId}, rejecting`,
-        );
-        break;
-      }
       if (
         receivedBlock &&
         Number.isSafeInteger(receivedBlock.index) &&
@@ -412,7 +379,6 @@ app.use(
   ),
 );
 app.use("/", createMerkleRoutes(blockchain));
-app.use("/", createSecurityRoutes(securityMonitor));
 app.use("/", createMetricsRoutes(nodeMonitor, metrics));
 
 // ==================== REMAINING ROUTES ====================
@@ -598,7 +564,6 @@ async function shutdown() {
     .savePending()
     .catch((err) => console.error("Error saving pending pool:", err.message));
   peerManager.shutdown();
-  securityMonitor.destroy();
   const forceExit = setTimeout(() => {
     console.error("Forced exit after timeout");
     process.exit(1);

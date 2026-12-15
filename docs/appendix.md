@@ -255,12 +255,6 @@ With N nodes, system tolerates up to f = floor((N-1)/3) Byzantine nodes. With 4 
 **PBFT (Practical Byzantine Fault Tolerance)**
 Specific BFT algorithm with O(N^2) message complexity. Documented as production target for this project but not yet implemented — PoW remains default.
 
-**Quarantine**
-Mechanism to isolate misbehaving nodes. `SecurityMonitor` tracks violations per peer. Auto-isolation at 5 violations. Released by restarting the node after review. Quarantined nodes excluded from consensus.
-
-**Behavior Scoring**
-Nodes earn trust scores based on: valid block submissions, consistent chain state with peers, response time, absence of conflicting messages. Falling below threshold triggers quarantine.
-
 ---
 
 ## Consensus Mechanisms

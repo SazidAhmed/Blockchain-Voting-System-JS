@@ -22,7 +22,6 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - All Merkle endpoints except health
 - `/elections/:electionId/results`, `/nullifier/:nullifier` — votes and nullifier lookups
 - `/peers`, `/peers/discovery-status` — peer addresses and health
-- `/security/status`, `/security/report` — security monitor state
 
 **Public endpoints (no auth):**
 
@@ -289,22 +288,6 @@ Block production metrics.
 ### `GET /metrics/transactions`
 
 Transaction processing metrics.
-
----
-
-## Security
-
-### `GET /security/status`
-
-Security monitor state: behavioral metrics, quarantined peers, BFT metrics, recovery status.
-
-**Auth:** API key required (`x-api-key` header)
-
-### `GET /security/report`
-
-Full security report.
-
-**Auth:** API key required (`x-api-key` header)
 
 ---
 

@@ -233,10 +233,7 @@
                     ├── chain.js
                     ├── merkle.js
                     ├── metrics.js
-                    ├── security.js
                     ├── votes.js
-                └── 📁security
-                    ├── securityMonitor.js
             ├── .dockerignore
             ├── .gitignore
             ├── Dockerfile

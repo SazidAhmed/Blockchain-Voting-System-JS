@@ -27,10 +27,7 @@
 
 | Feature                | Implementation                                                          | Status     |
 | ---------------------- | ----------------------------------------------------------------------- | ---------- |
-| Peer behavior tracking | SecurityMonitor tracks violations per peer                              | Integrated |
-| Anomaly detection      | Block/vote analysis (future timestamps, invalid hashes, oversized data) | Verified   |
-| Quarantine management  | Auto-isolation at 5 violations, released by restarting the node          | Verified   |
-| Evidence collection    | Violation history with full metadata                                    | Verified   |
+| Peer validation        | Every peer block and vote fully validated; the SecurityMonitor and quarantine were removed (they cut off honest nodes with clocks up to 2 minutes ahead) | Verified   |
 
 ## Vulnerabilities Found and Fixed
 

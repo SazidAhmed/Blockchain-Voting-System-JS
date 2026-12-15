@@ -203,3 +203,21 @@ test("metrics read the chain height and pool size from the chain", async () => {
   assert.strictEqual(value("blockchain_chain_height"), 2);
   assert.strictEqual(value("blockchain_transaction_pool_size"), 0);
 });
+
+// Peers' clocks may run up to 2 minutes ahead (the chain's own limit)
+test("a block 90 s ahead of our clock is accepted, one 3 min ahead refused", async () => {
+  const node = await makeNode("clock");
+  const previous = node.getLatestBlock();
+  const withTimestamp = async (timestamp) => {
+    const block = new Block(previous.index + 1, timestamp, { transactions: [] }, previous.hash);
+    await block.mineBlock(node.difficulty);
+    block.validator = node.nodeId;
+    block.signBlock(node.keyPair.privateKey);
+    return block;
+  };
+  assert.strictEqual(node.validateBlock(await withTimestamp(Date.now() + 90_000), previous, new Set()), null);
+  assert.match(
+    node.validateBlock(await withTimestamp(Date.now() + 180_000), previous, new Set()),
+    /invalid timestamp/,
+  );
+});
