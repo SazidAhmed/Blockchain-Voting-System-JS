@@ -193,7 +193,8 @@ Admin panel action tracking.
 | `resource_type`    | VARCHAR(50)     | NOT NULL                          |                                     |
 | `resource_id`      | INT             |                                   |                                     |
 | `changes`          | MEDIUMTEXT      |                                   | JSON diff                           |
-| `change_hash`      | VARCHAR(64)     |                                   | SHA-256 of changes                  |
+| `change_hash`      | VARCHAR(72)     |                                   | `v2:` + HMAC-SHA256 of the row and `previous_hash` |
+| `previous_hash`    | VARCHAR(72)     | NULL                              | `change_hash` of the row before (NULL on rows from before migration 007) |
 | `action_signature` | VARCHAR(64)     |                                   | ECDSA signature                     |
 | `reason`           | VARCHAR(500)    |                                   |                                     |
 | `ip_address`       | VARCHAR(45)     |                                   |                                     |

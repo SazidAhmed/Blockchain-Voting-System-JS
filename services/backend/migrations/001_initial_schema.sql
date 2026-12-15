@@ -236,6 +236,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     resource_id INT,
     changes MEDIUMTEXT,
     change_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of the whole row',
+    previous_hash VARCHAR(72) NULL COMMENT 'change_hash of the row before this one (NULL on rows written before the link)',
     action_signature VARCHAR(64),
     reason VARCHAR(500),
     ip_address VARCHAR(45),

@@ -239,3 +239,133 @@ test("admin audit: unknown id", async () => {
   const { admin } = await adminRows();
   assert.deepStrictEqual(await admin.verifyAuditIntegrity(999), { valid: false, reason: "Log not found" });
 });
+
+// ---- admin_audit_logs chain
+
+async function adminChain(n = 4) {
+  const pool = fakeAuditPool();
+  const admin = new AdminAuditLogger(pool);
+  const ids = [];
+  for (let i = 0; i < n; i++) {
+    ids.push(
+      i % 2
+        ? await admin.logFailedAction(1, "ACT" + i, "election", 5, "HTTP 403", { ipAddress: "10.0.0.1" })
+        : await admin.logAdminAction(1, "ACT" + i, "election", 5, { i }, { ipAddress: "10.0.0.1" }),
+    );
+  }
+  return { pool, admin, ids };
+}
+
+test("admin chain: success and failed rows are linked and verify", async () => {
+  const { pool, admin, ids } = await adminChain();
+  const rows = pool.tables.admin_audit_logs;
+  assert.strictEqual(rows[0].previous_hash, null);
+  rows.slice(1).forEach((r, i) => assert.strictEqual(r.previous_hash, rows[i].change_hash));
+  const result = await admin.verifyAuditIntegrity(ids[3]);
+  assert.strictEqual(result.valid, true, result.reason);
+});
+
+test("admin chain: a removed row in the middle is detected", async () => {
+  const { pool, admin, ids } = await adminChain();
+  pool.tables.admin_audit_logs.splice(1, 1);
+  const result = await admin.verifyAuditIntegrity(ids[3]);
+  assert.strictEqual(result.valid, false);
+  assert.match(result.reason, /admin_audit_logs chain is broken/);
+  assert.match(result.chain.reason, /removed or changed/);
+});
+
+test("admin chain: removed oldest rows are detected", async () => {
+  const { pool, admin, ids } = await adminChain();
+  pool.tables.admin_audit_logs.shift();
+  const result = await admin.verifyAuditIntegrity(ids[3]);
+  assert.strictEqual(result.valid, false);
+  assert.match(result.reason, /chain is broken/);
+});
+
+test("admin chain: a changed row is detected on that row and the chain stays tied to it", async () => {
+  const { pool, admin, ids } = await adminChain();
+  pool.tables.admin_audit_logs[1].reason = "HTTP 200: fine";
+  assert.strictEqual((await admin.verifyAuditIntegrity(ids[1])).valid, false);
+  // another row's check walks the whole chain and finds it too
+  const other = await admin.verifyAuditIntegrity(ids[3]);
+  assert.strictEqual(other.valid, false);
+  assert.strictEqual(other.chain.brokenAtId, 2);
+});
+
+// A row as the code before the link wrote it: unlinked, hash without the link.
+// The first row of a fresh table is exactly that.
+async function oldStyleRow(id, action) {
+  const scratch = fakeAuditPool();
+  await new AdminAuditLogger(scratch).logAdminAction(1, action, "election", 5, { id }, { ipAddress: "10.0.0.1" });
+  return { ...scratch.tables.admin_audit_logs[0], id };
+}
+
+test("admin chain: rows from before the link, then linked rows, verify", async () => {
+  const pool = fakeAuditPool();
+  pool.tables.admin_audit_logs.push(await oldStyleRow(1, "OLD1"), await oldStyleRow(2, "OLD2"));
+  const admin = new AdminAuditLogger(pool);
+  const newId = await admin.logAdminAction(1, "NEW", "election", 5, { a: 3 }, { ipAddress: "10.0.0.1" });
+  const rows = pool.tables.admin_audit_logs;
+  assert.strictEqual(rows[2].previous_hash, rows[1].change_hash);
+  for (const id of [1, 2, newId]) {
+    const result = await admin.verifyAuditIntegrity(id);
+    assert.strictEqual(result.valid, true, result.reason);
+  }
+});
+
+test("admin chain: an unlinked row after a linked row is tampering", async () => {
+  const { pool, admin, ids } = await adminChain(2);
+  const stray = await oldStyleRow(3, "STRAY");
+  pool.tables.admin_audit_logs.push(stray);
+  const result = await admin.verifyAuditIntegrity(ids[0]);
+  assert.strictEqual(result.valid, false);
+  assert.strictEqual(result.chain.brokenAtId, 3);
+  assert.match(result.chain.reason, /tampering/);
+});
+
+test("admin chain: removing the rows before the first linked row is detected", async () => {
+  const pool = fakeAuditPool();
+  pool.tables.admin_audit_logs.push(await oldStyleRow(1, "OLD1"));
+  const admin = new AdminAuditLogger(pool);
+  const newId = await admin.logAdminAction(1, "NEW", "election", 5, {}, { ipAddress: "10.0.0.1" });
+  pool.tables.admin_audit_logs.shift();
+  const result = await admin.verifyAuditIntegrity(newId);
+  assert.strictEqual(result.valid, false);
+  assert.match(result.chain.reason, /missing|removed/);
+});
+
+test("admin chain: parallel writers from several logger instances make one chain", async () => {
+  const pool = fakeAuditPool({ latencyTicks: 2 });
+  const loggers = [new AdminAuditLogger(pool), new AdminAuditLogger(pool), new AdminAuditLogger(pool)];
+  const audit = new AuditLogger(pool);
+  const ids = await Promise.all(
+    Array.from({ length: 30 }, (_, i) =>
+      i % 5 === 4
+        ? audit.log({ type: "E" + i, category: "auth" }).then(() => 0)
+        : i % 2
+          ? loggers[i % 3].logFailedAction(1, "A" + i, "election", 5, "no", { ipAddress: "10.0.0.1" })
+          : loggers[i % 3].logAdminAction(1, "A" + i, "election", 5, { i }, { ipAddress: "10.0.0.1" }),
+    ),
+  );
+  assert.strictEqual(ids.filter((id) => id === -1).length, 0);
+  assert.strictEqual(pool.state.overlaps, 0);
+  const rows = pool.tables.admin_audit_logs;
+  assert.strictEqual(rows.length, 24);
+  rows.slice(1).forEach((r, i) => assert.strictEqual(r.previous_hash, rows[i].change_hash));
+  assert.strictEqual((await loggers[0].verifyAuditIntegrity(rows[10].id)).valid, true);
+});
+
+test("admin chain: a write that fails answers -1 and never throws", async () => {
+  const pool = fakeAuditPool();
+  pool.getConnection = async () => {
+    throw new Error("pool down");
+  };
+  const log = console.error;
+  console.error = () => {};
+  try {
+    assert.strictEqual(await new AdminAuditLogger(pool).logAdminAction(1, "X", "election", 5, {}, {}), -1);
+    assert.strictEqual(await new AdminAuditLogger(pool).logFailedAction(1, "X", "election", 5, "r", {}), -1);
+  } finally {
+    console.error = log;
+  }
+});
