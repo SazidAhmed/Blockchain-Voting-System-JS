@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const { pool } = require("../config/db");
+const { maskEmail } = require("../utils/institutionId");
 
 // otp_codes table DDL lives in migrations/001_initial_schema.sql (M-08)
 
@@ -74,7 +75,7 @@ class OTPService {
     return {
       code,
       email,
-      maskedEmail: this.maskEmail(email),
+      maskedEmail: maskEmail(email),
       expiresInMinutes: this.OTP_EXPIRY_MINUTES,
     };
   }
@@ -211,14 +212,6 @@ class OTPService {
     return result.affectedRows === 1;
   }
 
-  maskEmail(email) {
-    const [local, domain] = email.split("@");
-    if (local.length <= 2) {
-      return `${local[0]}***@${domain}`;
-    }
-    return `${local[0]}${"*".repeat(Math.min(local.length - 2, 4))}${local.slice(-1)}@${domain}`;
-  }
-
   cleanup() {
     pool
       .query("DELETE FROM otp_codes WHERE expires_at < ?", [Date.now()])
@@ -228,10 +221,6 @@ class OTPService {
   startCleanup() {
     this._cleanupTimer = setInterval(() => this.cleanup(), 60 * 60 * 1000);
     this._cleanupTimer.unref?.();
-  }
-
-  shutdown() {
-    if (this._cleanupTimer) clearInterval(this._cleanupTimer);
   }
 }
 

@@ -42,11 +42,6 @@ function loadPrivateKey() {
   return key;
 }
 
-// Throws if the configured key is missing or unusable (used at startup)
-function assertConfigured() {
-  loadPrivateKey();
-}
-
 function signVoteTransaction(tx) {
   return crypto
     .sign("sha256", Buffer.from(canonicalVoteTx(tx), "utf8"), {
@@ -76,5 +71,4 @@ module.exports = {
   canonicalVoteTx,
   signVoteTransaction,
   computeTransactionHash,
-  assertConfigured,
 };

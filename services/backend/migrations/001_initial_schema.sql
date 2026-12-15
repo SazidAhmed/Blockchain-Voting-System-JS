@@ -208,10 +208,10 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     
     severity ENUM('info', 'warning', 'error', 'critical') DEFAULT 'info',
     
-    previous_hash VARCHAR(64) COMMENT 'Hash of previous log entry',
-    log_hash VARCHAR(64) COMMENT 'Hash of this log entry',
+    previous_hash VARCHAR(72) COMMENT 'Hash of previous log entry',
+    log_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of this entry and previous_hash',
     
-    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    timestamp TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
     
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_event_type (event_type),
@@ -235,13 +235,13 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     resource_type VARCHAR(50) NOT NULL,
     resource_id INT,
     changes MEDIUMTEXT,
-    change_hash VARCHAR(64),
+    change_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of the whole row',
     action_signature VARCHAR(64),
     reason VARCHAR(500),
     ip_address VARCHAR(45),
     user_agent TEXT,
     metadata JSON,
-    timestamp DATETIME NOT NULL,
+    timestamp DATETIME(3) NOT NULL,
     status ENUM('success', 'failed') DEFAULT 'success',
     verified BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

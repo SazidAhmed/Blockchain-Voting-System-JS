@@ -157,16 +157,14 @@ const validateCreateElection = [
     .notEmpty()
     .withMessage("Title is required")
     .isLength({ min: 5, max: 255 })
-    .withMessage("Title must be 5-255 characters")
-    .escape(),
+    .withMessage("Title must be 5-255 characters"),
 
   body("description")
     .trim()
     .notEmpty()
     .withMessage("Description is required")
     .isLength({ min: 10, max: 5000 })
-    .withMessage("Description must be 10-5000 characters")
-    .escape(),
+    .withMessage("Description must be 10-5000 characters"),
 
   body("startDate")
     .notEmpty()
@@ -203,22 +201,20 @@ const validateCreateElection = [
     .notEmpty()
     .withMessage("Candidate name is required")
     .isLength({ min: 2, max: 255 })
-    .withMessage("Candidate name must be 2-255 characters")
-    .escape(),
+    .withMessage("Candidate name must be 2-255 characters"),
 
   body("candidates.*.description")
     .optional()
     .trim()
     .isLength({ max: 1000 })
-    .withMessage("Candidate description too long")
-    .escape(),
+    .withMessage("Candidate description too long"),
 
   validate,
 ];
 
 /**
- * Validation rules for updating an election (same sanitising as create;
- * candidates optional). Without this, PUT stored unescaped text.
+ * Validation rules for updating an election (same rules as create;
+ * candidates optional). Text is stored as typed: the Vue apps escape on output.
  */
 const validateUpdateElection = [
   param("id").isInt({ min: 1 }).withMessage("Invalid election ID"),
@@ -228,15 +224,13 @@ const validateUpdateElection = [
     .notEmpty()
     .withMessage("Title is required")
     .isLength({ min: 5, max: 255 })
-    .withMessage("Title must be 5-255 characters")
-    .escape(),
+    .withMessage("Title must be 5-255 characters"),
 
   body("description")
     .optional()
     .trim()
     .isLength({ max: 5000 })
-    .withMessage("Description must be at most 5000 characters")
-    .escape(),
+    .withMessage("Description must be at most 5000 characters"),
 
   body("startDate")
     .notEmpty()
@@ -272,15 +266,13 @@ const validateUpdateElection = [
     .notEmpty()
     .withMessage("Candidate name is required")
     .isLength({ min: 2, max: 255 })
-    .withMessage("Candidate name must be 2-255 characters")
-    .escape(),
+    .withMessage("Candidate name must be 2-255 characters"),
 
   body("candidates.*.description")
     .optional({ values: "null" })
     .trim()
     .isLength({ max: 1000 })
-    .withMessage("Candidate description too long")
-    .escape(),
+    .withMessage("Candidate description too long"),
 
   validate,
 ];

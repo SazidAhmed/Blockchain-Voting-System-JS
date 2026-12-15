@@ -6,7 +6,7 @@
  */
 
 const mysql = require('mysql2/promise');
-const bcrypt = require('bcryptjs');
+const { hashPassword } = require('../utils/password');
 const crypto = require('crypto');
 require('dotenv').config();
 
@@ -58,7 +58,7 @@ class DatabaseSeeder {
       {
         institution_id: 'ADMIN001',
         username: 'Admin User',
-        password: await bcrypt.hash(this.adminPassword, 12),
+        password: await hashPassword(this.adminPassword),
         role: 'admin',
         email: 'admin@university.edu',
         registration_status: 'verified'
