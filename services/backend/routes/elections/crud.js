@@ -556,13 +556,19 @@ router.patch("/:id/lock", auth, adminAuth, async (req, res) => {
 // @access  Admin only
 const auditDelete = withAdminAudit("DELETE_ELECTION", "elections");
 
+const refuseLockedDelete = (res) =>
+  res.status(403).json({
+    message: "Cannot delete a locked election",
+    reason: "Locked elections are immutable",
+  });
+
 router.delete("/:id", auth, adminAuth, auditDelete, async (req, res) => {
   try {
     const electionId = req.params.id;
 
     // Check if election exists and get current details
     const [elections] = await pool.query(
-      "SELECT id, start_date, status, title FROM elections WHERE id = ?",
+      "SELECT id, start_date, status, title, is_locked FROM elections WHERE id = ?",
       [electionId],
     );
 
@@ -571,6 +577,7 @@ router.delete("/:id", auth, adminAuth, auditDelete, async (req, res) => {
     }
 
     const election = elections[0];
+    if (election.is_locked) return refuseLockedDelete(res);
     const now = new Date();
     const electionStartDate = new Date(election.start_date);
 
@@ -601,6 +608,19 @@ router.delete("/:id", auth, adminAuth, auditDelete, async (req, res) => {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      // A lock set since the check above must not be missed: hold the row
+      const [[current]] = await connection.query(
+        "SELECT is_locked FROM elections WHERE id = ? FOR UPDATE",
+        [electionId],
+      );
+      if (!current) {
+        await connection.rollback();
+        return res.status(404).json({ message: "Election not found" });
+      }
+      if (current.is_locked) {
+        await connection.rollback();
+        return refuseLockedDelete(res);
+      }
       await connection.query(
         "DELETE FROM voter_registrations WHERE election_id = ?",
         [electionId],

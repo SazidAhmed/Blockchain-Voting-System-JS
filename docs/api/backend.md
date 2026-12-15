@@ -417,7 +417,7 @@ Lock an election to prevent further mutations. Sets `is_locked=true` on election
 
 ### `DELETE /api/elections/:id`
 
-Delete an election and its candidates and registrations. Refused (403) for an active election that has started, and for any election with recorded votes.
+Delete an election and its candidates and registrations. Refused (403) for a locked election, for an active election that has started, and for any election with recorded votes. The lock is checked again inside the delete transaction with the row locked, so a lock set meanwhile is not missed.
 
 **Auth:** adminAuth
 
