@@ -52,5 +52,6 @@ fi
 echo ""
 echo -e "${GREEN}===========================================${NC}"
 echo -e "${GREEN}Bootstrap complete${NC}"
-echo -e "${GREEN}Login: ADMIN001 / admin123${NC}"
+echo -e "${GREEN}Login: ADMIN001 with the password printed above (or \$SEED_ADMIN_PASSWORD)${NC}"
+echo -e "${GREEN}Production: do not seed; create an admin with 'npm run admin:create' in services/backend${NC}"
 echo -e "${GREEN}===========================================${NC}"
