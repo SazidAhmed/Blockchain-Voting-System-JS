@@ -73,7 +73,7 @@ backend → frontend, admin-panel
 
 **blockchain-node**: `NODE_ID=node1`, `PORT=3001`, `PEERS` (URLs of other 3 nodes), `NODE_ENV`, `TRUSTED_VALIDATORS` and `NODE_VOTE_RATE_LIMIT` (shared by all four nodes; empty and `1200` are the defaults).
 
-**backend**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `NULLIFIER_SECRET`, `VOTE_AUTHORITY_PRIVATE_KEY`, `BLOCKCHAIN_NODE_URL`, `BLOCKCHAIN_API_KEY`, `INSTITUTION_API_KEY`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`, `CORS_ALLOWED_ORIGINS`.
+**backend**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `NULLIFIER_SECRET`, `VOTE_AUTHORITY_PRIVATE_KEY`, `BLOCKCHAIN_NODE_URL`, `BLOCKCHAIN_API_KEY`, `INSTITUTION_API_KEY`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`, `CORS_ALLOWED_ORIGINS` (read only by the backend), and the `SMTP_*` settings. Production needs SMTP: without it no voter can register.
 
 **frontend**: `VITE_API_BASE_URL`.
 
@@ -133,6 +133,7 @@ Hardened for production. Key differences from main:
 - **Frontend uses** `Dockerfile.prod` (static build, not dev server). The voter app and admin panel images are built on `nginxinc/nginx-unprivileged`: nginx runs as the `nginx` user, not root, and listens on **8080** inside the container. `VITE_API_BASE_URL` (and `VITE_FRONTEND_URL` for the admin panel) are passed as build args and baked into the bundle. The admin panel is built with `VITE_BASE_PATH=/admin/` and served under `/admin/`; nginx strips the prefix.
 - **Backend, institution-api and blockchain-node** production images install with `npm ci --omit=dev`.
 - **Not verified end to end:** the production stack has not been started since these changes. Start it on a staging host before real use.
+- **SMTP is required:** `SMTP_*` are passed to the backend but not `:?` required, so compose still starts without them. Without a working SMTP setup, registration codes cannot be sent and no voter can register. Check the backend log after start.
 - **Nginx reverse proxy** with SSL termination
 
 ```nginx

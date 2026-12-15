@@ -86,12 +86,14 @@ All mounted under `/api/elections`. Election status follows a state machine: `pe
 
 ### Email Routing
 
-Emails are routed based on recipient domain:
+Outside production, emails are routed by recipient domain:
 
 | Domain                                                             | Transporter     | Use case                                          |
 | ------------------------------------------------------------------ | --------------- | ------------------------------------------------- |
 | `university.edu`, `faculty.university.edu`, `staff.university.edu` | Ethereal (test) | Institutional emails — viewable at ethereal.email |
 | All other domains                                                  | Real SMTP       | Personal emails — delivered to inbox              |
+
+In production every address, including the institutional domains, goes through SMTP, and no OTP is ever printed. Without SMTP, registration codes cannot be sent, so no voter can register.
 
 ## Election Locking
 

@@ -43,6 +43,7 @@ These changes are not backward compatible with existing data. On an existing che
 3. **If you keep an existing database**, run `npm run migrate` in `services/backend` (adds `otp_codes.verification_token_hash`), then `node scripts/wrap-election-keys.js --apply` to encrypt stored election private keys.
 4. **Seed an admin** with `bash infra/scripts/docker-bootstrap.sh`. The admin password is now random and printed once, unless `SEED_ADMIN_PASSWORD` is set.
 5. **In production**, keep `TRUST_PROXY=1` only behind the provided nginx (it overwrites `X-Forwarded-For`), and pin node keys with `TRUSTED_VALIDATORS` (each node's key is returned by `GET /node`).
+6. **In production, set SMTP.** Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (and `SMTP_FROM_EMAIL`) in `.env`. Registration codes are sent by email; without SMTP no voter can register. Compose does not stop the stack without them.
 
 ### Upgrading to keyed audit hashes
 

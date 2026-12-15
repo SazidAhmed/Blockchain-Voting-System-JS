@@ -123,9 +123,9 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | ------------------- | --------- | --------------------------------------------------------------------------------------------- |
 | `ALERT_WEBHOOK_URL` | _(empty)_ | Alertmanager posts alerts here as JSON. Treat it as a secret. Empty: alerts reach nobody |
 
-### SMTP (Optional)
+### SMTP
 
-Configured SMTP is used for **real email addresses** (non-institutional). Institutional emails (`university.edu` family) always use Ethereal (test) regardless of SMTP config.
+**Required in production.** Registration codes are sent by email, so without a working SMTP setup no voter can register. In production every address, including `university.edu`, is sent through SMTP. Outside production, institutional addresses (`university.edu` family) go to Ethereal (a public test mailbox) and other addresses use SMTP when it is configured. The compose files pass these settings to the backend. They are not `:?` required, so the stack still starts without them, but registration will fail.
 
 | Variable          | Default                    | Description      |
 | ----------------- | -------------------------- | ---------------- |
@@ -153,6 +153,10 @@ Configured SMTP is used for **real email addresses** (non-institutional). Instit
 - `INSTITUTION_API_KEY`
 - `CORS_ALLOWED_ORIGINS`
 - `INSTITUTION_DB_NAME`
+
+Not enforced by compose, but required for voters to register:
+
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` (see [SMTP](#smtp-optional))
 
 ## Test Stack
 
