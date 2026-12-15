@@ -115,6 +115,7 @@ const corsOptions = {
     "Authorization",
     "x-auth-token",
     "x-csrf-token",
+    "x-client-app",
   ],
 };
 app.use(cors(corsOptions));
@@ -161,31 +162,32 @@ app.use((req, res) => {
   });
 });
 
-// Auto-release results scheduler — checks every 60s
+// Closes elections whose end date passed and releases their results — checks every 60s
 const autoReleaseInterval = setInterval(async () => {
   try {
     // Compare with this process's clock (not MySQL NOW()): election dates are
-    // written and checked from here, so one clock decides when voting ends
-    const [expired] = await pool.query(
-      `SELECT id FROM elections 
-       WHERE status = 'active' AND results_released = FALSE AND end_date < ?`,
+    // written and checked from here, so one clock decides when voting ends.
+    // Also completes elections that were released early but are still 'active'.
+    const [result] = await pool.query(
+      `UPDATE elections
+       SET status = 'completed', results_released = TRUE,
+           results_released_at = COALESCE(results_released_at, NOW())
+       WHERE status = 'active' AND end_date < ?`,
       [new Date()],
     );
-    for (const election of expired) {
-      await pool.query(
-        "UPDATE elections SET results_released = TRUE, results_released_at = NOW() WHERE id = ?",
-        [election.id],
+    if (result.affectedRows > 0) {
+      console.log(
+        `🔓 Completed ${result.affectedRows} ended election(s) and released their results`,
       );
-      console.log(`🔓 Auto-released results for election #${election.id}`);
     }
   } catch (err) {
-    console.error("Auto-release scheduler error:", err.message);
+    console.error("Election end scheduler error:", err.message);
   }
 }, 60000);
 
 function shutdown() {
   clearInterval(autoReleaseInterval);
-  console.log("Auto-release scheduler stopped");
+  console.log("Election end scheduler stopped");
   pool.end().catch((err) => console.error("Error closing pool:", err));
 }
 process.on("SIGINT", () => {

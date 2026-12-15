@@ -5,13 +5,9 @@ const { pool } = require("../../config/db");
 const { auth, adminAuth } = require("../../middleware/auth");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
 const { withAdminAudit } = require("../../middleware/auditMiddleware");
+const { getClientIp } = require("./clientIp");
 
 const adminLogger = new AdminAuditLogger(pool);
-
-// req.ip honours the trust-proxy setting; raw X-Forwarded-For is client-controlled
-function getClientIp(req) {
-  return req.ip || req.socket?.remoteAddress || "unknown";
-}
 
 // @route   GET /api/elections/admin
 // @desc    Get all elections with stats (admin only)
@@ -19,7 +15,11 @@ function getClientIp(req) {
 router.get("/admin/all", auth, adminAuth, async (req, res) => {
   try {
     const [elections] = await pool.query(
-      "SELECT e.*, COUNT(DISTINCT c.id) as candidates_count, COUNT(DISTINCT vr.id) as registrations_count, COUNT(DISTINCT vm.id) as votes_count FROM elections e LEFT JOIN candidates c ON e.id = c.election_id LEFT JOIN voter_registrations vr ON e.id = vr.election_id LEFT JOIN votes_meta vm ON e.id = vm.election_id GROUP BY e.id ORDER BY e.created_at DESC",
+      `SELECT e.*,
+        (SELECT COUNT(*) FROM candidates c WHERE c.election_id = e.id) AS candidates_count,
+        (SELECT COUNT(*) FROM voter_registrations vr WHERE vr.election_id = e.id) AS registrations_count,
+        (SELECT COUNT(*) FROM votes_meta vm WHERE vm.election_id = e.id) AS votes_count
+       FROM elections e ORDER BY e.created_at DESC`,
     );
 
     // Get candidates + tally votes per candidate by decoding encrypted ballots
