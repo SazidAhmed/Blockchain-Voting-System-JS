@@ -54,6 +54,7 @@ docker compose -f infra/docker/docker-compose.yml --env-file .env exec backend n
 
 - **004** repairs election and candidate text that was saved HTML-escaped (`O&#x27;Brien` becomes `O'Brien`).
 - **005** widens the audit hash columns and keeps milliseconds. Until it has run, MySQL refuses new `audit_logs` and `admin_audit_logs` rows: requests still work, but those events are only in the backend's console log.
+- **006** adds `users.password_changed_at` (password change and reset) and widens `otp_codes.institution_id` to 64 characters for the `RESET:<ID>` key. Until it has run, every authenticated request fails, because the auth middleware reads the new column. Run it before starting the new backend.
 
 Audit rows written before the upgrade show as "cannot be checked". `NULLIFIER_SECRET` now also keys the audit hashes, so changing it makes every existing row fail the check. Do not go back to an older version and then forward again: unkeyed rows after keyed ones count as tampering.
 

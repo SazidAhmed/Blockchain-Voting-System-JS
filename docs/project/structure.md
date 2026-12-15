@@ -178,6 +178,7 @@
                 ├── 003_drop_unused_schema.js
                 ├── 004_decode_escaped_text.js
                 ├── 005_audit_hmac_columns.js
+                ├── 006_password_changed_at.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js

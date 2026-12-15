@@ -189,7 +189,7 @@ Rate limiting prevents abuse by capping requests per time window:
 | Endpoint            | Window | Max Requests | Purpose                  |
 | ------------------- | ------ | ------------ | ------------------------ |
 | Registration        | 15 min | 5            | Prevent mass accounts    |
-| Login               | 15 min | 10           | Prevent brute force      |
+| Login               | 15 min | 30 (failed only) | Prevent brute force      |
 | OTP (send/verify)   | 15 min | 5            | Prevent OTP flooding     |
 | Vote submission     | 1 hour | 10           | Prevent vote stuffing    |
 | All other endpoints | 15 min | 20,000 per IP | General abuse prevention |

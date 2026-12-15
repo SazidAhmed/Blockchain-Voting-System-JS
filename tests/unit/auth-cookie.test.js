@@ -7,7 +7,13 @@ const { stubDb, loadBackend, backendRequire } = require("./accounts-helpers");
 const jwt = backendRequire("jsonwebtoken");
 
 process.env.JWT_SECRET = "test-jwt-secret-0123456789abcdef0123456789";
-stubDb({ query: async () => [[]] }); // token blacklist: nothing revoked
+// Users 1 and 2 are active accounts; nothing is revoked
+stubDb({
+  query: async (sql, params) =>
+    /FROM users WHERE id/.test(sql) && [1, 2].includes(params[0])
+      ? [[{ registration_status: "active", password_changed_at: null }]]
+      : [[]],
+});
 const { auth, sessionCookieName } = loadBackend("middleware/auth");
 
 const sign = (role, id) => jwt.sign({ id, role }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: "1h" });

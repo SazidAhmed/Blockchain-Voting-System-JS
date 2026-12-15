@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { pool } = require("../config/db");
 const tokenBlacklist = require("../utils/tokenBlacklist");
 require("dotenv").config();
 
@@ -24,7 +25,12 @@ function sessionCookieName(req) {
   return isAdminRole(req.user?.role) ? "admin_token" : "voter_token";
 }
 
-// Middleware to verify JWT token
+const SUSPENDED_MESSAGE =
+  "This account is suspended. Please contact the administration.";
+
+// Middleware to verify JWT token. Besides the token itself it checks the
+// account row, so a suspended or deleted user, or a token issued before the
+// last password change, is refused on every route that uses auth.
 async function auth(req, res, next) {
   let token = req.header("x-auth-token");
 
@@ -55,6 +61,38 @@ async function auth(req, res, next) {
 
     if (decoded.jti && (await tokenBlacklist.has(decoded.jti))) {
       return res.status(401).json({ message: "Token revoked" });
+    }
+
+    let account;
+    try {
+      [[account]] = await pool.query(
+        "SELECT registration_status, password_changed_at FROM users WHERE id = ?",
+        [decoded.id],
+      );
+    } catch (dbErr) {
+      console.error("Auth account check failed:", dbErr.message);
+      return res.status(500).json({ message: "Server error" });
+    }
+    if (!account) {
+      return res.status(401).json({
+        message: "Invalid authentication token. Please log in again.",
+        code: "TOKEN_INVALID",
+      });
+    }
+    if (account.registration_status === "suspended") {
+      return res
+        .status(403)
+        .json({ message: SUSPENDED_MESSAGE, code: "ACCOUNT_SUSPENDED" });
+    }
+    // iat counts whole seconds, password_changed_at milliseconds
+    if (
+      account.password_changed_at != null &&
+      !(decoded.iat >= Math.floor(Number(account.password_changed_at) / 1000))
+    ) {
+      return res.status(401).json({
+        message: "Your password was changed. Please log in again.",
+        code: "PASSWORD_CHANGED",
+      });
     }
 
     req.user = decoded;
@@ -94,4 +132,10 @@ function adminAuth(req, res, next) {
   }
 }
 
-module.exports = { auth, adminAuth, isAdminRole, sessionCookieName };
+module.exports = {
+  auth,
+  adminAuth,
+  isAdminRole,
+  sessionCookieName,
+  SUSPENDED_MESSAGE,
+};

@@ -345,12 +345,12 @@ Express middleware setting security HTTP headers: CSP, HSTS, X-Frame-Options, X-
 Header telling browsers to only use HTTPS. Configured with 1-year max-age and preload. Prevents protocol downgrade attacks.
 
 **Rate Limiting**
-Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. 6 tiers: register (5/15min), login (10/15min), vote (10/hr), admin (30/15min), OTP (5/15min), general (20,000/15min per IP). Returns `429 Too Many Requests` with headers showing limit state.
+Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. 6 tiers: register (5/15min), login (30 failed/15min), vote (10/hr), admin (30/15min), OTP (5/15min), general (20,000/15min per IP). Returns `429 Too Many Requests` with headers showing limit state.
 
 | Endpoint     | Window | Max |
 | ------------ | ------ | --- |
 | Registration | 15 min | 5   |
-| Login        | 15 min | 10  |
+| Login        | 15 min | 30 (failed only) |
 | OTP          | 15 min | 5   |
 | Vote         | 1 hour | 10  |
 | General      | 15 min | 100000 (per IP) |

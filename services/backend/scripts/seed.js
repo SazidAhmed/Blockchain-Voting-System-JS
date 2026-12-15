@@ -114,7 +114,7 @@ class DatabaseSeeder {
       console.log('\n✓ Database seeding completed successfully!');
       console.log('\n📝 Login Credentials (Development Only):');
       console.log(`  Admin:    ADMIN001 / ${process.env.SEED_ADMIN_PASSWORD ? '(SEED_ADMIN_PASSWORD)' : this.adminPassword}`);
-      if (!process.env.SEED_ADMIN_PASSWORD) console.log('  This password is shown only once. Change it after first login.\n');
+      if (!process.env.SEED_ADMIN_PASSWORD) console.log('  This password is shown only once. Change it after first login (admin panel: Change password).\n');
 
     } catch (error) {
       console.error('\n✗ Seeding failed:', error.message);

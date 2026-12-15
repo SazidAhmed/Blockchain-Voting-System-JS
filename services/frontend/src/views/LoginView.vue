@@ -38,6 +38,10 @@
           </div>
         </div>
 
+        <div class="forgot-link">
+          <router-link to="/reset-password">Forgot password?</router-link>
+        </div>
+
         <button
           type="submit"
           class="btn btn-primary btn-block"
@@ -162,6 +166,12 @@ export default {
 
 .input-with-icon .form-input {
   padding-left: 40px;
+}
+
+.forgot-link {
+  text-align: right;
+  font-size: 0.85rem;
+  margin-top: -8px;
 }
 
 .btn-block {
