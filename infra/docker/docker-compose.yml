@@ -147,6 +147,7 @@ services:
     environment:
       <<: *blockchain-node-env
       NODE_ID: node1
+      NODE_PRIVATE_KEY: ${BLOCKCHAIN_NODE1_PRIVATE_KEY:-}
       PORT: ${BLOCKCHAIN_NODE1_PORT:?BLOCKCHAIN_NODE1_PORT is required}
       PEERS: http://blockchain-node-2:${BLOCKCHAIN_NODE2_PORT},http://blockchain-node-3:${BLOCKCHAIN_NODE3_PORT},http://blockchain-node-4:${BLOCKCHAIN_NODE4_PORT}
     volumes:

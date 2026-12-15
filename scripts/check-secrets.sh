@@ -52,7 +52,6 @@ for file in $STAGED; do
     */node_modules/*|node_modules/*) continue ;;
     scripts/*|.githooks/*|*.md) continue ;;
     tests/*|*/tests/*|*.test.*|*.spec.*) continue ;;
-    services/backend/scripts/second-user-reference.js) continue ;; # demo-only dummy password, delete with the file
     docs/archive/*|tests/archive/*|tests/deprecated/*) continue ;;
     *package-lock.json|*yarn.lock|*pnpm-lock.yaml|*.lock) continue ;;
   esac

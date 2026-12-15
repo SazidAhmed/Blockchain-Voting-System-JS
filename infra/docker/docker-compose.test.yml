@@ -148,6 +148,7 @@ services:
     environment:
       <<: *blockchain-node-env
       NODE_ID: node1
+      NODE_PRIVATE_KEY: ${BLOCKCHAIN_NODE1_PRIVATE_KEY:-}
       PORT: ${TEST_BLOCKCHAIN_NODE1_PORT:-3010}
       PEERS: http://voting-test-blockchain-2:${TEST_BLOCKCHAIN_NODE2_PORT:-3011},http://voting-test-blockchain-3:${TEST_BLOCKCHAIN_NODE3_PORT:-3012},http://voting-test-blockchain-4:${TEST_BLOCKCHAIN_NODE4_PORT:-3013}
     volumes:

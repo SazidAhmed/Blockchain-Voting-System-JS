@@ -148,6 +148,7 @@ ensure_secret "TALLY_KEY_ENCRYPTION_KEY" "encrypts election private keys at rest
 ensure_secret "BLOCKCHAIN_API_KEY" "blockchain node API key (server-only)" 32 || true
 ensure_secret "INSTITUTION_API_KEY" "institution API key (server-only)" 32 || true
 ensure_secret "GRAFANA_ADMIN_PASSWORD" "Grafana admin password" 16 || true
+ensure_secret "BLOCKCHAIN_NODE1_PRIVATE_KEY" "node 1 ledger signing key (P-256, 64 hex)" 32 || true
 ensure_authority_keypair
 
 if ensure_secret "MYSQL_PASSWORD" "MySQL application user password" 24; then db_changed=1; fi

@@ -42,7 +42,7 @@
         "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0},
         "targets": [
           {
-            "expr": "vector(2)",
+            "expr": "count(blockchain_node_info{node_type=\"observer\"}) or vector(0)",
             "refId": "A"
           }
         ],
@@ -68,7 +68,7 @@
         "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
         "targets": [
           {
-            "expr": "vector(3)",
+            "expr": "count(blockchain_node_info{node_type=\"validator\"}) or vector(0)",
             "refId": "A"
           }
         ],
@@ -94,7 +94,7 @@
         "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0},
         "targets": [
           {
-            "expr": "vector(3)",
+            "expr": "max(blockchain_votes_processed_total) or vector(0)",
             "refId": "A"
           }
         ],

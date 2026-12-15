@@ -1,0 +1,15 @@
+# Alertmanager: every alert goes to one webhook.
+# The URL is read from a file that the container writes at start from
+# ALERT_WEBHOOK_URL, because Alertmanager does not expand env variables.
+route:
+  receiver: webhook
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url_file: /tmp/webhook_url
+        send_resolved: true

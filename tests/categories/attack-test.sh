@@ -51,18 +51,22 @@ check "a3" "SQLi login refused: HTTP $A3" [ "$A3" = "400" ]
 
 # A4: No-auth access to admin endpoints
 echo -e "\n${BLUE}[A4] No-auth admin${NC}"
+# A valid CSRF pair (cookie + header) gets past the CSRF check, so only authentication can answer
+CSRF_PAIR="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 A4=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/elections" \
+  -b "csrf-token=$CSRF_PAIR" -H "x-csrf-token: $CSRF_PAIR" \
   -H "Content-Type: application/json" \
   -d '{"title":"hack","description":"x","startDate":"2025-01-01 00:00:00","endDate":"2025-12-31 23:59:59","candidates":[{"name":"x","description":"x"}]}')
-check "a4" "No-auth create election: HTTP $A4" [ "$A4" = "401" -o "$A4" = "403" ]
+check "a4" "No-auth create election: HTTP $A4" [ "$A4" = "401" ]
 
 # A6: JWT tampering (protected endpoint)
 echo -e "\n${BLUE}[A6] JWT tampering${NC}"
 A6=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/elections" \
+  -b "csrf-token=$CSRF_PAIR; admin_token=eyJhbGciOiJIUzI1NiJ9.fake.tampered" -H "x-csrf-token: $CSRF_PAIR" \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.fake.tampered" \
   -H "Content-Type: application/json" \
   -d '{"title":"x","description":"x","startDate":"2025-01-01 00:00:00","endDate":"2025-12-31 23:59:59","candidates":[]}')
-check "a6" "Bad JWT: HTTP $A6" [ "$A6" = "401" -o "$A6" = "403" ]
+check "a6" "Bad JWT: HTTP $A6" [ "$A6" = "401" ]
 
 # A7: Large payload
 echo -e "\n${BLUE}[A7] Large payload${NC}"

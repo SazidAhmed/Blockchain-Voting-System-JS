@@ -36,10 +36,15 @@ echo -e "\n${BLUE}→ Creating elections...${NC}"
 
 mkdir -p /tmp/voting-test-seed
 
+# Dates relative to now ("UTC datetime N days from today") so the suite does not expire
+days_from_now() {
+  node -e "console.log(new Date(Date.now() + $1 * 864e5).toISOString().slice(0, 19).replace('T', ' '))"
+}
+
 for election_info in \
-  "Past Election 2024|Historical election|2023-01-01 00:00:00|2024-06-30 23:59:59|past" \
-  "Active Election 2025|Currently open election|2025-01-01 00:00:00|2027-12-31 23:59:59|active" \
-  "Future Election 2028|Upcoming election|2028-01-01 00:00:00|2028-06-30 23:59:59|future"; do
+  "Past Election|Historical election|$(days_from_now -730)|$(days_from_now -365)|past" \
+  "Active Election|Currently open election|$(days_from_now -30)|$(days_from_now 3650)|active" \
+  "Future Election|Upcoming election|$(days_from_now 365)|$(days_from_now 545)|future"; do
 
   IFS='|' read -r title desc start end status <<< "$election_info"
   CANDIDATES_JSON="["
@@ -77,7 +82,7 @@ ACTIVE_EID=$(cat /tmp/voting-test-seed/active_election_id 2>/dev/null || echo ""
 # 3. Create test voter users directly in MySQL (bypass OTP)
 echo -e "\n${BLUE}→ Creating test voter users...${NC}"
 
-VOTER_HASH=$(docker exec "$BACKEND_CONTAINER" node -e "console.log(require('bcryptjs').hashSync('$SEED_VOTER_PASS', 10))" 2>/dev/null || echo "")
+VOTER_HASH=$(docker exec "$BACKEND_CONTAINER" node -e "console.log(require('bcrypt').hashSync('$SEED_VOTER_PASS', 10))" 2>/dev/null || echo "")
 
 # TEST-ONLY deterministic signing keys (tests/helpers/test-voter-keys.js).
 # Votes must be signed with the registered key, so the seeded public key has

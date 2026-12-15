@@ -25,15 +25,65 @@ services:
         condition: service_healthy
       node-exporter:
         condition: service_healthy
+      alertmanager:
+        condition: service_started
     networks:
       - backend-net
       - monitoring
+    healthcheck:
+      test:
+        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+      interval: 15s
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:?PROMETHEUS_PORT is required}:9090"
     volumes:
       - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../alerts:/etc/prometheus/alerts:ro
       - prometheus_data:/prometheus
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: voting-alertmanager
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    # Write the webhook URL to a file (url_file); with no URL set, point at a
+    # closed local port so the config still loads and delivery just fails
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'printf "%s" "$${ALERT_WEBHOOK_URL:-http://127.0.0.1:9/unset}" > /tmp/webhook_url && exec /bin/alertmanager "$$@"'
+      - alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    networks:
+      - monitoring
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ../monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    healthcheck:
+      test:
+        ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9093/-/healthy"]
+      timeout: 10s
+      retries: 3
+      interval: 30s
     logging:
       driver: json-file
       options:
@@ -255,7 +305,6 @@ services:
 networks:
   backend-net:
     driver: bridge
-    external: true
   monitoring:
     driver: bridge
     name: voting-monitoring
@@ -267,3 +316,5 @@ volumes:
     name: voting_grafana_data
   loki_data:
     name: voting_loki_data
+  alertmanager_data:
+    name: voting_alertmanager_data

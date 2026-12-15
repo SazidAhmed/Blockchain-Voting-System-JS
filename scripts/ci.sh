@@ -40,8 +40,9 @@ run_step "Branch name"        bash "$SCRIPT_DIR/check-branch-name.sh"
 run_step ".env.example"       bash "$SCRIPT_DIR/check-env-example.sh"
 
 unit_tests() {
-  # The node tests need LevelDB; nothing here needs Docker
+  # The node tests need LevelDB and the backend tests its packages; nothing here needs Docker
   (cd services/blockchain-node && npm ci --no-audit --no-fund >/dev/null) &&
+    (cd services/backend && npm ci --no-audit --no-fund >/dev/null) &&
     node --test tests/unit/
 }
 run_step "Unit tests"         unit_tests
@@ -60,6 +61,10 @@ TEST_COMPOSE_FILE="infra/docker/docker-compose.test.yml"
 PROD_COMPOSE_FILE="infra/docker/docker-compose.prod.yml"
 cleanup() {
   rm -f "$CI_ENV"
+  # Logs first: down -v removes the containers
+  if [ "$ERRORS" -gt 0 ]; then
+    docker compose -f "$TEST_COMPOSE_FILE" logs --tail=200 2>&1 || true
+  fi
   # Test stack only: its volumes are separate from the development stack
   docker compose -f "$TEST_COMPOSE_FILE" down -v >/dev/null 2>&1 || true
 }

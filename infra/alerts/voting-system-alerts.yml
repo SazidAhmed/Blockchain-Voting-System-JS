@@ -90,3 +90,31 @@ groups:
         annotations:
           summary: "MySQL slow queries detected"
           description: "MySQL is experiencing slow queries."
+
+      # Blockchain consensus alerts
+      - alert: BlockchainHeightMismatch
+        expr: max(blockchain_chain_height) - min(blockchain_chain_height) > 2
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Blockchain nodes disagree on the chain height"
+          description: "The highest and lowest chain height differ by more than 2 blocks for 5 minutes."
+
+      - alert: BlockchainUnhealthyPeers
+        expr: blockchain_unhealthy_peers > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Node {{ $labels.node_id }} has unhealthy peers"
+          description: "{{ $labels.node_id }} reports unhealthy peers for 5 minutes."
+
+      - alert: VotesStuckInPool
+        expr: blockchain_transaction_pool_size > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Votes are waiting in the pool of {{ $labels.node_id }}"
+          description: "The transaction pool of {{ $labels.node_id }} has not been empty for 10 minutes."
