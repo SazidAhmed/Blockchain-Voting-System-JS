@@ -41,7 +41,7 @@ Blockchain nodes discover each other via `PEERS` env var (comma-separated HTTP U
 
 ## CORS
 
-Backend reads `CORS_ALLOWED_ORIGINS` env var (comma-separated). Fallback dev defaults:
+Backend reads `CORS_ALLOWED_ORIGINS` env var (comma-separated). It is the only service that browsers call, so no other service reads it. Fallback dev defaults:
 
 - `http://localhost:5173` (frontend)
 - `http://127.0.0.1:5173`

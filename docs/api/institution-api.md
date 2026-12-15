@@ -18,7 +18,7 @@ http://localhost:4000
 
 ## CORS
 
-Restricted to the backend service URL only (set via `BACKEND_URL` env var). No browser origins permitted.
+None. Browsers never call this service; only the backend does, with the API key. `CORS_ALLOWED_ORIGINS` is read by the backend alone.
 
 ## Rate Limiting
 

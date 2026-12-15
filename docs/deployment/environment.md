@@ -49,11 +49,11 @@ Every port is configurable via `.env`. Defaults shown below:
 | ---------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key (placeholder rejected at startup)      |
 | `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers and, through a separate derived key, the audit log hashes (required, separate from JWT; placeholder rejected). Never change it on a live system |
-| `FRONTEND_URL`         | `http://localhost:5173`                                | Frontend URL for blockchain-node CORS                  |
-| `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL for CORS                               |
+| `FRONTEND_URL`         | `http://localhost:5173`                                | Voter app URL (the admin panel build links to it)      |
+| `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL                                        |
 | `INSTITUTION_API_URL`  | `http://institution-api:4000`                          | Institution API host                                   |
 | `BACKEND_URL`          | `http://backend:3000`                                  | Internal backend URL                                   |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated CORS origins for backend               |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated browser origins the backend accepts. Only the backend uses it: the other services are never called from a browser |
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 | `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
@@ -117,7 +117,6 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | Variable              | Default               | Description                                             |
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
-| `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
 
 ### Alerts (Optional)
 
