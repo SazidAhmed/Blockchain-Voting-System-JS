@@ -28,9 +28,11 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # S1: Unauthenticated vote
 echo -e "\n${BLUE}[S1] Unauthenticated vote${NC}"
+S1_CSRF="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 S1=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/elections/$EID/vote" \
+  -b "csrf-token=$S1_CSRF" -H "x-csrf-token: $S1_CSRF" \
   -H "Content-Type: application/json" -d "{\"encryptedBallot\":\"AAAAAAAAAAAAAAAAAA\",\"nullifier\":\"$(printf '0%.0s' $(seq 1 64))\",\"signature\":\"AA\",\"publicKey\":\"AA\"}")
-check "s1" "No-auth vote: HTTP $S1" [ "$S1" = "401" -o "$S1" = "403" ]
+check "s1" "No-auth vote: HTTP $S1" [ "$S1" = "401" ]
 
 # S2: Wrong role vote (admin tries to vote)
 echo -e "\n${BLUE}[S2] Admin vote attempt${NC}"
@@ -45,6 +47,13 @@ S3=$(curl -s -w '\n%{http_code}' -X POST "$BACKEND_URL/users/login" -H "Content-
 check "s3a" "Script tag login refused: HTTP ${S3##*$'\n'}" [ "${S3##*$'\n'}" = "400" ]
 case "$S3" in *"<script"*) S3_ECHO=1;; *) S3_ECHO=0;; esac
 check "s3b" "Script tag not echoed back" [ "$S3_ECHO" = "0" ]
+# Election text is stored as typed; the browser app escapes it on output. The API must
+# therefore answer JSON that browsers never sniff as HTML.
+S3_HEAD=$(curl -s -D - -o /dev/null -b "$ADMIN_COOKIE" "$BACKEND_URL/elections/$EID" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+case "$S3_HEAD" in *"content-type: application/json"*) S3_JSON=1;; *) S3_JSON=0;; esac
+check "s3c" "Election API answers application/json" [ "$S3_JSON" = "1" ]
+case "$S3_HEAD" in *"x-content-type-options: nosniff"*) S3_NOSNIFF=1;; *) S3_NOSNIFF=0;; esac
+check "s3d" "Election API sends nosniff" [ "$S3_NOSNIFF" = "1" ]
 
 # S5: Nullifier uniqueness (BEFORE rate limit test)
 echo -e "\n${BLUE}[S5] Nullifier uniqueness${NC}"
