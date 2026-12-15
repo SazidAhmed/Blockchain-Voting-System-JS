@@ -140,7 +140,10 @@ Limits are enforced by the backend (`services/backend/middleware/rateLimiter.js`
 | Sign-in (failed attempts only)                           | 30                                                          | 15 minutes | account and address          |
 | Sign-in and registration from one address                | 6,000 (`RATE_LIMIT_AUTH_IP_MAX`)                            | 15 minutes | address                      |
 | Registration and email codes (`send-otp`, `verify-otp`)  | 5                                                           | 15 minutes | account and address          |
-| New-device signing key codes and replacement             | 5                                                           | 15 minutes | user                         |
+| New-device signing key codes and replacement             | 10                                                          | 15 minutes | user                         |
+| Password change (failed attempts only)                   | 10                                                          | 15 minutes | user                         |
+| Password reset codes                                     | 5                                                           | 15 minutes | account, from any address    |
+| Password reset attempts                                  | 10                                                          | 15 minutes | account, from any address    |
 | Vote submission                                          | 10 (`RATE_LIMIT_VOTE_MAX`)                                  | 1 hour     | user                         |
 | Directory lookup                                         | 100 (`RATE_LIMIT_LOOKUP_MAX`)                               | 15 minutes | address                      |
 | All API requests                                         | 100,000 (`RATE_LIMIT_GENERAL_MAX`)                          | 15 minutes | address                      |

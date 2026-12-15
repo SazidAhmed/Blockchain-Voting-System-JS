@@ -89,7 +89,7 @@ Migration files live in `services/backend/migrations/` with sequential numbering
 003_drop_unused_schema.js
 ```
 
-The `.sql` files run automatically when MySQL initializes a fresh volume. The `.js` migrations upgrade existing databases and run only with `npm run migrate`. The backend does not migrate on boot. The `schema_migrations` table tracks which have been applied with checksums for integrity.
+The `.sql` files run automatically when MySQL initializes a fresh volume. The `.js` migrations upgrade existing databases and run with `npm run migrate`, which the compose files call before the backend starts. The `schema_migrations` table tracks which have been applied with checksums for integrity.
 
 Migration 003 deletes data in the tables and columns it removes, so back up the database before you run it.
 
