@@ -86,7 +86,7 @@ check "a8" "Unknown election: HTTP $A8" [ "$A8" = "404" ]
 # A5: Rate limiting (LAST — poisons the IP for subsequent requests)
 echo -e "\n${BLUE}[A5] Rate limiting${NC}"
 R429=0
-for i in $(seq 1 30); do
+for i in $(seq 1 40); do
   RC=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/users/login" \
     -H "Content-Type: application/json" -d '{"institutionId":"FAKE","password":"x"}')
   [ "$RC" = "429" ] && { R429=1; break; }

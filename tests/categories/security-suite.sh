@@ -69,7 +69,7 @@ check "s5b" "Nullifier reuse blocked: ${DV_MSG:0:40}" [ "$DV_PASS" = "1" ]
 # S4: Repeated logins on one account (login limit is per address + account)
 echo -e "\n${BLUE}[S4] Rate limiting${NC}"
 R429=0
-for i in $(seq 1 20); do
+for i in $(seq 1 40); do
   RC=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/users/login" \
     -H "Content-Type: application/json" -d '{"institutionId":"FAKE","password":"x"}')
   [ "$RC" = "429" ] && { R429=1; break; }

@@ -16,6 +16,9 @@ const pool = {
   async query(sql, params) {
     queries.push({ sql, params });
     if (/token_blacklist/.test(sql)) return [[]];
+    if (/FROM users WHERE id/.test(sql)) {
+      return [[{ registration_status: "active", password_changed_at: null }]];
+    }
     if (/FROM voter_registrations WHERE user_id = \? AND status = 'voted'/.test(sql)) {
       return [[{ election_id: 3 }, { election_id: 8 }]];
     }

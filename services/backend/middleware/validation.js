@@ -22,6 +22,16 @@ const validate = (req, res, next) => {
   next();
 };
 
+// Same password rules for registration, password change and password reset
+const newPasswordRules = (field) =>
+  body(field)
+    .isString()
+    .withMessage("Password is required")
+    .isLength({ min: 8 })
+    .withMessage("Password must be at least 8 characters")
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
+    .withMessage("Password must contain uppercase, lowercase, and number");
+
 /**
  * Validation rules for user registration
  * Note: username, email, and role are sourced from the institutional directory
@@ -39,13 +49,7 @@ const validateRegistration = [
       "Institution ID can only contain letters, numbers, hyphens, and underscores",
     ),
 
-  body("password")
-    .notEmpty()
-    .withMessage("Password is required")
-    .isLength({ min: 8 })
-    .withMessage("Password must be at least 8 characters")
-    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .withMessage("Password must contain uppercase, lowercase, and number"),
+  newPasswordRules("password"),
 
   body("publicKey")
     .optional()
@@ -81,6 +85,29 @@ const validateLogin = [
     .isIn(["voter", "admin"])
     .withMessage("Invalid login type"),
 
+  validate,
+];
+
+const validateChangePassword = [
+  body("currentPassword")
+    .isString()
+    .notEmpty()
+    .withMessage("Current password is required")
+    .isLength({ max: 255 })
+    .withMessage("Password too long"),
+  newPasswordRules("newPassword"),
+  validate,
+];
+
+const validatePasswordReset = [
+  body("institutionId")
+    .isString()
+    .withMessage("Institution ID is required"),
+  body("code")
+    .isString()
+    .matches(/^\d{8}$/)
+    .withMessage("The reset code has 8 digits"),
+  newPasswordRules("newPassword"),
   validate,
 ];
 
@@ -282,6 +309,8 @@ module.exports = {
   validateUpdateElection,
   validateRegistration,
   validateLogin,
+  validateChangePassword,
+  validatePasswordReset,
   validateVote,
   validateElectionId,
   validateCreateElection,

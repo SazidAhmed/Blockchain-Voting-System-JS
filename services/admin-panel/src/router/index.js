@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import AdminDashboard from "../views/AdminDashboard.vue";
 import LoginView from "../views/LoginView.vue";
+import ChangePasswordView from "../views/ChangePasswordView.vue";
 import { ADMIN_ROLES } from "../store/auth";
 
 const router = createRouter({
@@ -16,6 +17,12 @@ const router = createRouter({
       path: "/dashboard",
       name: "dashboard",
       component: AdminDashboard,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: "/change-password",
+      name: "change-password",
+      component: ChangePasswordView,
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {

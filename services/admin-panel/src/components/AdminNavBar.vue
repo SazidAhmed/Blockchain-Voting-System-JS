@@ -14,6 +14,10 @@
         <PhMoon v-else :size="18" />
       </button>
       <span class="admin-nav__user">{{ user?.username }}</span>
+      <router-link class="admin-nav__link" to="/change-password">
+        <PhKey :size="18" />
+        Change password
+      </router-link>
       <button class="admin-nav__logout" @click="handleLogout">
         <PhSignOut :size="18" />
         Logout
@@ -26,7 +30,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../store/auth";
-import { PhShield, PhSun, PhMoon, PhSignOut } from "@phosphor-icons/vue";
+import { PhShield, PhSun, PhMoon, PhSignOut, PhKey } from "@phosphor-icons/vue";
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -103,6 +107,25 @@ async function handleLogout() {
 .admin-nav__user {
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+.admin-nav__link {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.admin-nav__link:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .admin-nav__logout {

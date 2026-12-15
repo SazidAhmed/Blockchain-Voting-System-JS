@@ -106,7 +106,7 @@ async function main() {
     console.log(`Created admin ${admin.institutionId} (${admin.email}), user #${admin.id}`);
     if (admin.generated) {
       console.log(`Password: ${admin.password}`);
-      console.log("This password is shown only once. Change it after the first login.");
+      console.log("This password is shown only once. Change it after the first login (admin panel: Change password).");
     }
   } finally {
     await connection.end();

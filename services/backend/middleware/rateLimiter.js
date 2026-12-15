@@ -8,10 +8,11 @@ const envInt = (name, fallback) => {
   return Number.isSafeInteger(n) && n > 0 ? n : fallback;
 };
 
-function createLimiter({ windowMs, max, message, keyGenerator }) {
+function createLimiter({ windowMs, max, message, keyGenerator, failedOnly }) {
   return rateLimit({
     windowMs,
     max,
+    ...(failedOnly ? { skipSuccessfulRequests: true } : {}),
     ...(keyGenerator ? { keyGenerator } : {}),
     message: { message },
     standardHeaders: true,
@@ -57,7 +58,8 @@ const loginLimiter = [
   authIpLimiter,
   createLimiter({
     windowMs: 15 * 60 * 1000,
-    max: 10,
+    max: 30,
+    failedOnly: true,
     keyGenerator: accountKey,
     message: "Too many login attempts, please try again after 15 minutes",
   }),
@@ -87,6 +89,48 @@ const otpLimiter = [
   }),
 ];
 
+// Code routes for a logged-in user, counted per user (must run after auth).
+// otpLimiter takes the ID from the body, so junk sent to the public routes
+// would otherwise also block the real user's new-device code.
+const userCodeLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: "Too many verification attempts. Please try again after 15 minutes.",
+  keyGenerator: (req) => `user:${req.user.id}`,
+});
+const changePasswordLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  failedOnly: true,
+  message: "Too many password change attempts. Please try again after 15 minutes.",
+  keyGenerator: (req) => `user:${req.user.id}`,
+});
+
+// Public password reset. Besides the address ceiling, each ID has its own
+// budget whatever the address: the code is only 6 digits, so guesses from many
+// addresses must not add up. The price is that a stranger can use up the
+// budget of an ID and delay that one reset by 15 minutes; nothing else.
+const idKey = (req) =>
+  `reset:${String(req.body?.institutionId || "").trim().toUpperCase().slice(0, 50)}`;
+const resetCodeLimiter = [
+  authIpLimiter,
+  createLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    keyGenerator: idKey,
+    message: "Too many password reset requests. Please try again after 15 minutes.",
+  }),
+];
+const resetLimiter = [
+  authIpLimiter,
+  createLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyGenerator: idKey,
+    message: "Too many password reset attempts. Please try again after 15 minutes.",
+  }),
+];
+
 // Public directory lookup proxy: limited to slow directory enumeration
 const lookupLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
@@ -100,5 +144,9 @@ module.exports = {
   loginLimiter,
   voteLimiter,
   otpLimiter,
+  userCodeLimiter,
+  changePasswordLimiter,
+  resetCodeLimiter,
+  resetLimiter,
   generalLimiter,
 };

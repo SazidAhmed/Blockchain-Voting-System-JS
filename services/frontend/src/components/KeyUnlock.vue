@@ -134,7 +134,8 @@ export default {
         this.password = "";
         this.$emit("unlocked");
       } catch {
-        this.error = "Could not unlock your keys. Check your password.";
+        this.error =
+          "Could not unlock your keys. Check your password. If you reset your password, set up this device again.";
       } finally {
         this.busy = false;
       }
