@@ -82,11 +82,11 @@ Genesis block is created at index 0 with message "Genesis Block" and empty trans
 
 ## Mining Flow
 
-1. `POST /mine` or `MINE` message: create block from pending transactions
+1. `POST /mine`: create block from pending transactions
 2. `mineBlock(difficulty)`: increment nonce until hash starts with `difficulty` zeros
 3. `signBlock(privateKey)`: ECDSA P-256 signature using node's persistent keypair (from LevelDB)
 4. `addBlock()`: validate index, previousHash, hash, validator, and verify block signature against registered validator key (H-18)
-5. `await saveChain()`: persist chain to LevelDB before returning (C-04)
+5. `await saveBlocks(tip)`: persist the new block to LevelDB before returning (C-04)
 6. `commitBlock()`: remove mined transactions from pending, rebuild vote index
 7. Broadcast to peers via Socket.IO `BLOCK_BROADCAST`
 
@@ -116,11 +116,13 @@ API endpoints serve Merkle roots per block/election, generate proofs per vote, a
 
 ## Persistence
 
-LevelDB stores the full chain at `./data/{nodeId}`. `Blockchain.saveChain()` serializes all blocks, `loadChain()` reconstructs them with `Block` constructors on startup. No chain history is pruned — the full ledger persists.
+LevelDB stores the full chain at `./data/{nodeId}`, one key per block (`block:<12-digit index>`) plus `height`. `Blockchain.saveBlocks(fromIndex)` writes only the blocks from that index on, so adding a block writes one block. `loadChain()` reconstructs blocks with `Block` constructors on startup; a ledger written by an older version (whole chain under the key `chain`) is converted on first start. A read error stops the node instead of starting from genesis. No chain history is pruned — the full ledger persists.
+
+**Pending pool:** votes waiting for a block are stored under the LevelDB key `pending` (`savePending()`), written before `POST /vote` answers and after every block. `loadPending()` restores them at start and re-checks each one. The backend records a voter as "voted" on that answer, so a pool kept only in memory would lose votes on a restart. The node handles `SIGTERM` (Docker stop) the same as `SIGINT`.
 
 **Genesis block guard (C-03):** `init()` checks `this.chain.length` before creating genesis block — prevents duplicate genesis blocks on restart when chain is loaded from DB.
 
-**Async persistence (C-04):** `addBlock()` awaits `saveChain()` to ensure blocks are persisted before returning. Chain is never lost on process exit.
+**Async persistence (C-04):** `addBlock()` awaits `saveBlocks()` to ensure blocks are persisted before returning; if the write fails the block is dropped from memory too. Chain is never lost on process exit.
 
 **Election vote index (M-12):** `rebuildVoteIndex()` builds an in-memory `electionId → [votes]` map on startup, avoiding O(n) chain scans per query.
 

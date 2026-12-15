@@ -127,10 +127,9 @@ Single source of truth. Runs locally and in GitHub Actions.
 
 | Script                  | What it does                                |
 | ----------------------- | ------------------------------------------- |
-| `check-secrets.sh`      | Scans for API keys, passwords, private keys |
+| `check-secrets.sh`      | Scans all tracked files for API keys, passwords, private keys and database URLs with passwords |
 | `check-syntax.sh`       | Validates JavaScript syntax                 |
 | `check-console-logs.sh` | Warns about console.log in backend          |
-| `check-docker.sh`       | Verifies Docker build                       |
 | `check-env-example.sh`  | Checks .env.example covers all env vars     |
 | `check-branch-name.sh`  | Validates branch name                       |
 | `check-commit-msg.sh`   | Validates commit message format             |
@@ -360,7 +359,6 @@ scripts/
   check-secrets.sh          # Scan for secrets
   check-syntax.sh           # Validate JS syntax
   check-console-logs.sh     # Warn on console.log
-  check-docker.sh           # Verify Docker build
   check-env-example.sh      # Check env var coverage
   check-branch-name.sh      # Validate branch name
   check-commit-msg.sh       # Validate commit message
@@ -471,7 +469,7 @@ cd services/frontend && npm install && npm run dev
 
 ## Testing Workflow
 
-Tests are integration-only (no unit test framework). Run via the interactive runner:
+Unit tests run with `node --test tests/unit/`. Integration tests are run via the interactive runner:
 
 ```bash
 # Interactive menu

@@ -61,6 +61,38 @@ async function mineWithRetry(maxRetries = 3, delay = 1000) {
   }
 }
 
+// The vote the ledger holds for this nullifier, or null. Pending votes are
+// not listed until mined, so mine first.
+async function findLedgerVote(electionId, nullifier) {
+  try {
+    await mineWithRetry();
+    const { data } = await blockchainApi.get(
+      `/elections/${encodeURIComponent(electionId)}/results`,
+    );
+    return (data.votes || []).find((v) => v.nullifier === nullifier) || null;
+  } catch (err) {
+    console.error("Could not read the vote back from the ledger:", err.message);
+    return null;
+  }
+}
+
+async function insertIfNew(connection, sql, params) {
+  try {
+    await connection.query(sql, params);
+  } catch (err) {
+    if (err.code !== "ER_DUP_ENTRY") throw err;
+  }
+}
+
+// Opaque receipt ID — never expose the nullifier (H-02)
+function receiptIdFor(transactionHash) {
+  return crypto
+    .createHash("sha256")
+    .update(transactionHash)
+    .digest("hex")
+    .substring(0, 16);
+}
+
 // @route   POST /api/elections/:id/register
 // @desc    Register to vote in an election
 // @access  Private
@@ -259,7 +291,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     if (users[0].public_key !== publicKey) {
       return res.status(400).json({
         message:
-          "Vote was not signed with your registered key. Please log in again on the device you registered with.",
+          "Vote was not signed with your registered key. Set up this device again from the vote page.",
       });
     }
 
@@ -372,16 +404,43 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
       const status = blockchainError.response?.status;
       const message = String(blockchainError.response?.data?.message || "");
       if (status === 400 && /nullifier has already been used/i.test(message)) {
-        // The ledger already holds this voter's vote (e.g. an earlier request
-        // committed on-chain but not in the DB). Record the voter as voted.
+        // The ledger already holds this voter's vote: an earlier request
+        // reached the node but its DB commit failed. Copy the ledger's
+        // version into the DB — this request's package is a different one
+        // (new timestamp and ciphertext) and is not the vote that counts.
+        const onChain = await findLedgerVote(electionId, expectedNullifier);
+        if (onChain) {
+          await insertIfNew(
+            connection,
+            "INSERT INTO votes_meta (tx_hash, block_index, election_id, nullifier_hash, encrypted_ballot) VALUES (?, ?, ?, ?, ?)",
+            [
+              onChain.transactionHash,
+              0, // the node does not report which block holds the vote
+              electionId,
+              expectedNullifier,
+              onChain.encryptedBallot,
+            ],
+          );
+        } else {
+          console.error(
+            `Election ${electionId}: a vote is on the ledger but could not be copied to votes_meta`,
+          );
+        }
         await connection.query(
           "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
           [registration.id],
         );
         await connection.commit();
-        return res
-          .status(409)
-          .json({ message: "Your vote has already been recorded" });
+        return res.status(409).json({
+          message: "Your vote has already been recorded",
+          ...(onChain && {
+            receipt: {
+              receiptId: receiptIdFor(onChain.transactionHash),
+              transactionHash: onChain.transactionHash,
+              timestamp: onChain.timestamp,
+            },
+          }),
+        });
       }
       await connection.rollback();
       console.error(
@@ -438,10 +497,6 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
       "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
       [registration.id],
     );
-    await connection.query(
-      "INSERT INTO vote_receipts (election_id, nullifier_hash, transaction_hash) VALUES (?, ?, ?)",
-      [electionId, expectedNullifier, finalTransactionHash],
-    );
 
     await connection.commit();
     connection.release();
@@ -459,17 +514,10 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
       req,
     );
 
-    // Opaque receipt ID — never expose the nullifier (H-02)
-    const receiptId = crypto
-      .createHash("sha256")
-      .update(finalTransactionHash)
-      .digest("hex")
-      .substring(0, 16);
-
     res.json({
       message: "Vote cast successfully",
       receipt: {
-        receiptId,
+        receiptId: receiptIdFor(finalTransactionHash),
         transactionHash: finalTransactionHash,
         blockIndex,
         timestamp: receipt.timestamp || timestamp,

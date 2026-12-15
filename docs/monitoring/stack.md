@@ -26,12 +26,15 @@ Config: `infra/monitoring/prometheus/prometheus.yml`
 - Scrape interval: 15s
 - Retention: 30d
 - Alert rules: `infra/alerts/*.yml` (loaded via `rule_files`)
-- Scrapes: prometheus itself, node-exporter, cAdvisor, MySQL exporter, backend API, blockchain nodes (5), Docker daemon
+- Scrapes: prometheus itself, node-exporter, cAdvisor, MySQL exporter, blockchain nodes (4)
+- Not scraped: the backend (it has no `/metrics` endpoint) and the Docker daemon (its metrics endpoint is off by default). A target that can never answer keeps the `ServiceDown` alert firing.
+- Container metrics and alerts select containers by name (`name=~"voting-.*"`). The compose project label is not used: it is taken from the folder the stack is started from (`docker`), not `voting`.
 
 Blockchain node targets (container names):
 
 ```text
-voting-blockchain-node-{1..5}:300{1..5}
+voting-blockchain:3001
+voting-blockchain-node-{2..4}:300{2..4}
 ```
 
 Custom app metrics at `/metrics` endpoint on each node (requires `prometheusMetrics.js` integration).
@@ -64,7 +67,7 @@ Config: `infra/monitoring/promtail/promtail-config.yml`
 - Discovers containers via Docker socket
 - Relabels: `container` (container name), `service` (compose service), `project` (compose project)
 - Pushes to Loki at `http://loki:3100/loki/api/v1/push`
-- All Docker containers labeled with `com.docker.compose.project=voting` auto-discovered
+- Every container on the Docker host is discovered. Select this system's logs by container name, e.g. `{container=~"/?voting-.*"}`
 
 ## Service Logging Label Convention
 

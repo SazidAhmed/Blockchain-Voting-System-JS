@@ -19,13 +19,16 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - `/chain`, `/node`, `/node/status`, `/network/status` — chain/node data (C-07)
 - `/merkle/verify` — Merkle proof verification (C-06)
 - `/vote` — vote submission
-- `/transactions/new` — transaction submission
 - All Merkle endpoints except health
+- `/elections/:electionId/results`, `/nullifier/:nullifier` — votes and nullifier lookups
+- `/peers`, `/peers/discovery-status` — peer addresses and health
+- `/security/status`, `/security/report` — security monitor state
 
 **Public endpoints (no auth):**
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
+- `/metrics`, `/metrics/json`, `/metrics/blocks`, `/metrics/transactions` — counters scraped by Prometheus
 
 ## CORS
 
@@ -58,7 +61,13 @@ Peer discovery reads `PEERS` env var. Each peer connection is staggered by 2 sec
 
 ### `GET /chain`
 
-Full blockchain data.
+Blockchain data. Returns the full chain by default; pass a query to get a page:
+
+- `?last=N` — the newest N blocks
+- `?from=I&limit=N` — N blocks starting at index I
+
+`length` is always the total number of blocks. The response also carries
+`from` (index of the first block returned) and `totalVotes` (votes on the chain).
 
 **Auth:** API key required (`x-api-key` header)
 
@@ -104,22 +113,7 @@ Mine a new block from pending transactions. Signs the block with the node's pers
 
 ## Transactions
 
-### `POST /transactions/new`
-
-Add a general transaction to the mempool. Validates fromAddress, toAddress (strings), and amount (positive number). Broadcasts to connected peers.
-
-**Auth:** API key required (`x-api-key` header)
-
-**Body:**
-
-```json
-{
-  "type": "vote",
-  "data": { "electionId": 1, "nullifier": "...", "encryptedBallot": "..." }
-}
-```
-
-**Response 200:** `{ "message": "Transaction will be added to Block 3" }`
+The ledger accepts only vote transactions. A block containing any other transaction type is rejected.
 
 ### `POST /vote`
 
@@ -209,6 +203,8 @@ Batch verify multiple Merkle proofs.
 
 Get all encrypted votes for an election.
 
+**Auth:** API key required (`x-api-key` header)
+
 **Response 200:**
 
 ```json
@@ -230,6 +226,8 @@ Get all encrypted votes for an election.
 ### `GET /nullifier/:nullifier`
 
 Check if a nullifier has been used (double-vote prevention).
+
+**Auth:** API key required (`x-api-key` header)
 
 **Response 200:** `{ "nullifier": "...", "isUsed": true }`
 
@@ -264,21 +262,13 @@ Network status: peer health, chain height comparison, consensus state.
 
 Peer manager statistics.
 
+**Auth:** API key required (`x-api-key` header)
+
 ### `GET /peers/discovery-status`
 
 Detailed peer discovery info including configured URLs, connected/healthy/unhealthy counts.
 
-### `POST /nodes/register`
-
-Register one or more peer nodes.
-
-**Body:** `{ "nodes": ["http://localhost:3002", "http://localhost:3003"] }`
-
-### `POST /validators/register`
-
-Register a new validator.
-
-**Body:** `{ "validatorId": "node2", "publicKey": "..." }`
+**Auth:** API key required (`x-api-key` header)
 
 ---
 
@@ -308,9 +298,13 @@ Transaction processing metrics.
 
 Security monitor state: behavioral metrics, quarantined peers, BFT metrics, recovery status.
 
+**Auth:** API key required (`x-api-key` header)
+
 ### `GET /security/report`
 
 Full security report.
+
+**Auth:** API key required (`x-api-key` header)
 
 ---
 
@@ -327,8 +321,6 @@ WebSocket-based peer communication on the same port. Message types:
 | `HEARTBEAT_RESPONSE` | bidirectional | Acknowledge liveness           |
 | `VOTE_BROADCAST`     | incoming      | Relay vote to all peers        |
 | `BLOCK_BROADCAST`    | incoming      | Relay new block to all peers   |
-| `TRANSACTION`        | incoming      | Relay transaction to all peers |
-| `MINE`               | incoming      | Remote mining request          |
 
 ### Chain Sync Logic
 

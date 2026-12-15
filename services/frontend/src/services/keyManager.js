@@ -1,11 +1,10 @@
 /**
  * Key Management Service
  *
- * Handles user key lifecycle:
- * - Key generation during registration
- * - Key storage and retrieval
- * - Key export for backup
- * - Key validation
+ * Handles the voter's signing key:
+ * - storing freshly generated keys after registration or device setup
+ * - password-encrypted storage in this browser and loading after login
+ * - building the signed vote package
  */
 
 import cryptoService from "./crypto.js";
@@ -13,50 +12,6 @@ import cryptoService from "./crypto.js";
 class KeyManager {
   constructor() {
     this.currentKeys = null;
-  }
-
-  /**
-   * Initialize keys for a new user during registration
-   *
-   * @param {string} userId - User identifier
-   * @param {string} password - User password (for key encryption)
-   * @returns {Promise<Object>} Generated keypairs with exported public keys
-   */
-  async initializeUserKeys(userId, password) {
-    try {
-      console.log("Generating cryptographic keypairs...");
-
-      // Generate both signing and encryption keypairs
-      const keypairs = await cryptoService.generateUserKeypairs();
-
-      console.log("Keypairs generated successfully");
-
-      // Export public keys for server registration
-      const publicKeys = {
-        signingPublicKey: await cryptoService.exportPublicKey(
-          keypairs.signing.publicKey,
-        ),
-        encryptionPublicKey: await cryptoService.exportPublicKey(
-          keypairs.encryption.publicKey,
-        ),
-      };
-
-      // Store keys locally (encrypted with password)
-      await cryptoService.storeKeypairs(keypairs, password, userId);
-
-      console.log("Keys stored securely");
-
-      // Keep keys in memory for this session
-      this.currentKeys = keypairs;
-
-      return {
-        keypairs,
-        publicKeys,
-      };
-    } catch (error) {
-      console.error("Failed to initialize user keys:", error);
-      throw new Error("Key initialization failed: " + error.message);
-    }
   }
 
   /**
@@ -88,6 +43,19 @@ class KeyManager {
   }
 
   /**
+   * Store freshly generated keypairs on this device and make them current.
+   * Called only after the server has accepted the new signing key.
+   */
+  async adoptKeys(keypairs, userId, password) {
+    await cryptoService.storeKeypairs(
+      keypairs,
+      password,
+      (userId || "").toUpperCase(),
+    );
+    this.currentKeys = keypairs;
+  }
+
+  /**
    * Get current session keys
    *
    * @returns {Object|null} Current keypairs or null if not loaded
@@ -105,102 +73,6 @@ class KeyManager {
   }
 
   /**
-   * Export private key for backup (DANGEROUS - handle with care)
-   *
-   * @param {string} password - User password for verification
-   * @returns {Promise<Object>} Exported private keys
-   */
-  async exportPrivateKeysForBackup(password) {
-    try {
-      if (!this.currentKeys) {
-        throw new Error("No keys loaded");
-      }
-
-      const exported = {
-        signing: {
-          publicKey: await cryptoService.exportPublicKey(
-            this.currentKeys.signing.publicKey,
-          ),
-          privateKey: await cryptoService.exportPrivateKey(
-            this.currentKeys.signing.privateKey,
-          ),
-        },
-        encryption: {
-          publicKey: await cryptoService.exportPublicKey(
-            this.currentKeys.encryption.publicKey,
-          ),
-          privateKey: await cryptoService.exportPrivateKey(
-            this.currentKeys.encryption.privateKey,
-          ),
-        },
-        warning:
-          "KEEP THIS BACKUP SECURE! Anyone with these keys can impersonate you.",
-        exportedAt: new Date().toISOString(),
-      };
-
-      return exported;
-    } catch (error) {
-      console.error("Failed to export keys:", error);
-      throw new Error("Key export failed: " + error.message);
-    }
-  }
-
-  /**
-   * Import keys from backup
-   *
-   * @param {Object} exportedKeys - Previously exported keys
-   * @param {string} userId - User identifier
-   * @param {string} password - User password
-   * @returns {Promise<boolean>} Success status
-   */
-  async importKeysFromBackup(exportedKeys, userId, password) {
-    try {
-      console.log("Importing keys from backup...");
-
-      // Re-import keys
-      const keypairs = {
-        signing: {
-          publicKey: await cryptoService.importPublicKey(
-            exportedKeys.signing.publicKey,
-            "ECDSA",
-            ["verify"],
-          ),
-          privateKey: await cryptoService.importPrivateKey(
-            exportedKeys.signing.privateKey,
-            "ECDSA",
-            ["sign"],
-          ),
-        },
-        encryption: {
-          publicKey: await cryptoService.importPublicKey(
-            exportedKeys.encryption.publicKey,
-            "RSA-OAEP",
-            ["encrypt"],
-          ),
-          privateKey: await cryptoService.importPrivateKey(
-            exportedKeys.encryption.privateKey,
-            "RSA-OAEP",
-            ["decrypt"],
-          ),
-        },
-      };
-
-      // Store keys
-      await cryptoService.storeKeypairs(keypairs, password, userId);
-
-      // Load into memory
-      this.currentKeys = keypairs;
-
-      console.log("Keys imported successfully");
-
-      return true;
-    } catch (error) {
-      console.error("Failed to import keys:", error);
-      throw new Error("Key import failed: " + error.message);
-    }
-  }
-
-  /**
    * Check if keys exist for a user (IndexedDB, async)
    *
    * @param {string} userId - User identifier
@@ -211,37 +83,6 @@ class KeyManager {
       `voting_keys_${(userId || "").toUpperCase()}`,
     );
     return keyData !== undefined && keyData !== null;
-  }
-
-  /**
-   * Validate that keys are properly formatted and functional
-   *
-   * @returns {Promise<boolean>} True if keys are valid
-   */
-  async validateKeys() {
-    try {
-      if (!this.currentKeys) {
-        return false;
-      }
-
-      // Test signing
-      const testData = "test_data_" + Date.now();
-      const signature = await cryptoService.signData(
-        testData,
-        this.currentKeys.signing.privateKey,
-      );
-
-      const isValid = await cryptoService.verifySignature(
-        signature,
-        testData,
-        this.currentKeys.signing.publicKey,
-      );
-
-      return isValid;
-    } catch (error) {
-      console.error("Key validation failed:", error);
-      return false;
-    }
   }
 
   /**
@@ -277,52 +118,6 @@ class KeyManager {
     }
   }
 
-  /**
-   * Get public keys for registration
-   *
-   * @returns {Promise<Object>} Public keys
-   */
-  async getPublicKeys() {
-    try {
-      if (!this.currentKeys) {
-        throw new Error("No keys loaded");
-      }
-
-      return {
-        signingPublicKey: await cryptoService.exportPublicKey(
-          this.currentKeys.signing.publicKey,
-        ),
-        encryptionPublicKey: await cryptoService.exportPublicKey(
-          this.currentKeys.encryption.publicKey,
-        ),
-      };
-    } catch (error) {
-      console.error("Failed to get public keys:", error);
-      throw new Error("Public key retrieval failed: " + error.message);
-    }
-  }
-
-  /**
-   * Generate a nullifier for an election (for checking if already voted)
-   *
-   * @param {string} electionId - Election identifier
-   * @returns {Promise<string>} Nullifier hash
-   */
-  async generateNullifierForElection(electionId) {
-    try {
-      if (!this.currentKeys) {
-        throw new Error("No keys loaded");
-      }
-
-      return await cryptoService.generateNullifier(
-        this.currentKeys.signing.privateKey,
-        electionId,
-      );
-    } catch (error) {
-      console.error("Failed to generate nullifier:", error);
-      throw new Error("Nullifier generation failed: " + error.message);
-    }
-  }
 }
 
 // Export singleton instance

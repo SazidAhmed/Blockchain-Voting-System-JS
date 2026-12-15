@@ -15,9 +15,6 @@ app.use(pinia);
 const authStore = useAuthStore();
 authStore.initializeAuth();
 
-// Make authStore globally accessible for API interceptor
-window.__authStore = authStore;
-
 app.use(router);
 
 app.mount("#app");

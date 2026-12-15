@@ -85,6 +85,7 @@
 <script>
 import { mapGetters } from "vuex";
 import api from "@/services/api";
+import { formatDate, formatStatus } from "@/utils/electionFormat";
 import {
   PhArchive,
   PhCheckCircle,
@@ -131,25 +132,8 @@ export default {
     isElectionVoted(electionId) {
       return !!this.voteStatusMap[electionId];
     },
-    formatDate(dateString) {
-      const options = {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      };
-      return new Date(dateString).toLocaleDateString(undefined, options);
-    },
-    formatStatus(status) {
-      const statusMap = {
-        pending: "Upcoming",
-        active: "Active",
-        completed: "Completed",
-        cancelled: "Cancelled",
-      };
-      return statusMap[status] || status;
-    },
+    formatDate,
+    formatStatus,
     async loadElections({ silent = false } = {}) {
       await this.$store.dispatch("fetchElections", { silent });
       await this.checkVoteStatuses();
@@ -174,7 +158,7 @@ export default {
         if (document.visibilityState === "visible") {
           this.loadElections({ silent: true }).catch(() => {});
         }
-      }, 15000);
+      }, 60000);
     },
     stopAutoRefresh() {
       if (this.refreshTimer) {

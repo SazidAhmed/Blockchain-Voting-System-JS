@@ -8,24 +8,22 @@ Uses browser Web Crypto API (`window.crypto.subtle`).
 
 ### Key Generation
 
-| Algorithm | Curve/Length | Usage                | Purpose                |
-| --------- | ------------ | -------------------- | ---------------------- |
-| ECDSA     | P-256        | `sign`, `verify`     | Vote authentication    |
-| RSA-OAEP  | 2048-bit     | `encrypt`, `decrypt` | Ballot confidentiality |
+| Algorithm | Curve/Length | Usage            | Purpose             |
+| --------- | ------------ | ---------------- | ------------------- |
+| ECDSA     | P-256        | `sign`, `verify` | Vote authentication |
 
-Keys generated during user registration via `generateUserKeypairs()`.
+The voter's keypair is generated during user registration via `generateUserKeypairs()`. The browser does not generate an RSA keypair. The RSA-OAEP 2048-bit keypair belongs to the election: the browser only encrypts the ballot with the election's public key.
 
 ### Digital Signatures
 
 - `signData(data, privateKey)` — SHA-256 hash + ECDSA P-256 signature, output as base64
-- `verifySignature(signature, data, publicKey)` — returns boolean
 
 ### Ballot Encryption
 
 - `encryptBallot(ballotData, electionPublicKey)` — RSA-OAEP 2048-bit encryption of JSON-serialized ballot
 - Output: base64-encoded ciphertext
 
-### Nullifier Generation
+### Nullifier
 
 Server-derived HMAC: `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:" + electionId + ":" + userId)`, fetched by the client from `GET /api/elections/:id/nullifier`. Deterministic per voter+election pair; the backend rejects any other value. See `docs/architecture/vote-integrity.md`.
 
@@ -38,9 +36,11 @@ Stored in **IndexedDB** under store `voting_keys_{userId}`, encrypted with AES-2
 Lifecycle wrapper around `crypto.js`:
 
 - `initializeUserKeys(userId, password)` — generate + store in IndexedDB
-- `loadUserKeys(userId, password)` — retrieve from IndexedDB
-- `generateVote(voteData, electionId, electionPublicKey)` — creates signed, encrypted vote package
-- `exportPrivateKeysForBackup(password)` — base64 export with warnings
+- `loadUserKeys(userId, password)` — retrieve from IndexedDB into memory
+- `adoptKeys(keypairs, userId, password)` — store fresh keys in IndexedDB after the server accepted the new signing key (new device)
+- `getCurrentKeys()` / `clearKeys()` — read or wipe the in-memory keys (clear on logout)
+- `hasStoredKeys(userId)` — check if IndexedDB has keys for the user
+- `generateVote(voteData, electionId, electionPublicKey, serverNullifier)` — creates signed, encrypted vote package
 
 ## Server-Side — `services/backend/utils/signing.js`
 
@@ -75,9 +75,8 @@ Blockchain node computes deterministic hashes:
 ```text
 Registration
   → generateSigningKeypair()  (ECDSA P-256)
-  → generateEncryptionKeypair()  (RSA-OAEP 2048)
-  → export public keys → send to backend
-  → store private keys in IndexedDB
+  → export public key → send to backend as publicKey
+  → store private key in IndexedDB
 
 Voting
   → GET /api/elections/:id/nullifier  (server-derived HMAC)

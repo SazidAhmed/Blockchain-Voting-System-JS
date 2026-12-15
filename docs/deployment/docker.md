@@ -9,7 +9,6 @@ All files in `infra/docker/`:
 | `docker-compose.yml`            | Main dev stack                      |
 | `docker-compose.test.yml`       | Isolated test stack                 |
 | `docker-compose.monitoring.yml` | Prometheus/Grafana/Loki             |
-| `docker-compose.multi-node.yml` | 5-node blockchain cluster           |
 | `docker-compose.prod.yml`       | Production with Nginx reverse proxy |
 
 ---
@@ -76,11 +75,11 @@ backend → frontend, admin-panel
 
 **backend**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `NULLIFIER_SECRET`, `VOTE_AUTHORITY_PRIVATE_KEY`, `BLOCKCHAIN_NODE_URL`, `BLOCKCHAIN_API_KEY`, `INSTITUTION_API_KEY`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`, `CORS_ALLOWED_ORIGINS`.
 
-**frontend**: `VITE_API_BASE_URL`, `VITE_BLOCKCHAIN_URL`, `VITE_INSTITUTION_API_URL`.
+**frontend**: `VITE_API_BASE_URL`.
 
-**admin-panel**: `VITE_API_BASE_URL`.
+**admin-panel**: `VITE_API_BASE_URL` (build args: `VITE_FRONTEND_URL`, `VITE_BASE_PATH=/admin/` in the prod stack).
 
-**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_KEY`.
+**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_KEY`. It has no MySQL root access; its database is created by the mysql init script (see [database/setup.md](../database/setup.md)).
 
 ---
 
@@ -124,24 +123,6 @@ Networks: `monitoring` (new bridge) + `backend-net` (external). Volumes: `promet
 
 ---
 
-## Multi-Node Stack (`docker-compose.multi-node.yml`)
-
-5 blockchain nodes with shared MySQL:
-
-All ports below are defaults — override via `BLOCKCHAIN_NODE1_PORT`–`BLOCKCHAIN_NODE5_PORT` in `.env`.
-
-| Node              | Default Port | Type      |
-| ----------------- | ------------ | --------- |
-| blockchain-node-1 | 3001         | validator |
-| blockchain-node-2 | 3002         | validator |
-| blockchain-node-3 | 3003         | validator |
-| blockchain-node-4 | 3004         | observer  |
-| blockchain-node-5 | 3005         | observer  |
-
-Includes MySQL (`voting-mysql-multinode`, port 3306) with its own volume. Network: `voting-blockchain-network`. No frontend/backend — blockchain only.
-
----
-
 ## Production Stack (`docker-compose.prod.yml`)
 
 Hardened for production. Key differences from main:
@@ -149,7 +130,9 @@ Hardened for production. Key differences from main:
 - **No default env values** — all vars required (no `:-` fallbacks)
 - **No exposed ports** except Nginx (80, 443)
 - **No bind mounts** — only `keys` volume (read-only)
-- **Frontend uses** `Dockerfile.prod` (static build, not dev server)
+- **Frontend uses** `Dockerfile.prod` (static build, not dev server). The voter app and admin panel images are built on `nginxinc/nginx-unprivileged`: nginx runs as the `nginx` user, not root, and listens on **8080** inside the container. `VITE_API_BASE_URL` (and `VITE_FRONTEND_URL` for the admin panel) are passed as build args and baked into the bundle. The admin panel is built with `VITE_BASE_PATH=/admin/` and served under `/admin/`; nginx strips the prefix.
+- **Backend, institution-api and blockchain-node** production images install with `npm ci --omit=dev`.
+- **Not verified end to end:** the production stack has not been started since these changes. Start it on a staging host before real use.
 - **Nginx reverse proxy** with SSL termination
 
 ```nginx

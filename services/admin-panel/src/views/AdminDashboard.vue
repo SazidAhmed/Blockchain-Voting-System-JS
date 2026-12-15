@@ -18,13 +18,18 @@
           <button
             v-for="tab in navigationTabs"
             :key="tab.id"
-            @click="activeTab = tab.id"
+            @click="openTab(tab)"
             :class="['nav-item', { active: activeTab === tab.id }]"
           >
             <span class="nav-icon"
               ><component :is="tab.icon" :size="20"
             /></span>
             <span class="nav-label">{{ tab.label }}</span>
+            <PhArrowSquareOut
+              v-if="tab.href"
+              :size="16"
+              aria-label="opens in a new tab"
+            />
           </button>
         </nav>
 
@@ -498,11 +503,6 @@
           <section v-show="activeTab === 'members'" class="tab-content">
             <AdminInstituteMembersTab />
           </section>
-
-          <!-- Blockchain Explorer Tab -->
-          <section v-show="activeTab === 'explorer'" class="tab-content">
-            <AdminBlockchainExplorer :tab-active="activeTab === 'explorer'" />
-          </section>
         </div>
       </main>
     </div>
@@ -542,13 +542,13 @@
 <script>
 import { ref, computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
-import { useAuthStore } from "../store/auth";
+import { ADMIN_ROLES, useAuthStore } from "../store/auth";
 import { useElectionsStore } from "../store/elections";
 import api from "../services/api";
+import { VOTER_APP_URL } from "../config";
 import AdminNavBar from "../components/AdminNavBar.vue";
 import AdminAuditLogs from "../components/AdminAuditLogs.vue";
 import AdminInstituteMembersTab from "../components/AdminInstituteMembersTab.vue";
-import AdminBlockchainExplorer from "../components/AdminBlockchainExplorer.vue";
 import {
   PhList,
   PhPlusCircle,
@@ -558,6 +558,7 @@ import {
   PhSignOut,
   PhGear,
   PhMagnifyingGlass,
+  PhArrowSquareOut,
 } from "@phosphor-icons/vue";
 
 export default {
@@ -566,7 +567,6 @@ export default {
     AdminNavBar,
     AdminAuditLogs,
     AdminInstituteMembersTab,
-    AdminBlockchainExplorer,
     PhList,
     PhPlusCircle,
     PhUsers,
@@ -575,6 +575,7 @@ export default {
     PhSignOut,
     PhGear,
     PhMagnifyingGlass,
+    PhArrowSquareOut,
   },
   setup() {
     const router = useRouter();
@@ -599,8 +600,22 @@ export default {
       { id: "results", label: "Results & Stats", icon: PhChartBar },
       { id: "audit", label: "Audit Logs", icon: PhShieldCheck },
       { id: "members", label: "Institute Members", icon: PhUsers },
-      { id: "explorer", label: "Blockchain Explorer", icon: PhMagnifyingGlass },
+      // One explorer for everyone: the public one in the voter app
+      {
+        id: "explorer",
+        label: "Blockchain Explorer",
+        icon: PhMagnifyingGlass,
+        href: `${VOTER_APP_URL}/explorer`,
+      },
     ];
+
+    const openTab = (tab) => {
+      if (tab.href) {
+        window.open(tab.href, "_blank", "noopener");
+      } else {
+        activeTab.value = tab.id;
+      }
+    };
 
     const newElection = ref({
       title: "",
@@ -655,6 +670,17 @@ export default {
       return new Date(election.start_date) <= new Date();
     };
 
+    // A datetime-local input holds the admin's local wall-clock time with no
+    // zone. Send an absolute instant so the server (UTC in Docker) never
+    // reads 09:00 local as 09:00 UTC, and show stored instants in local time.
+    const toIsoInstant = (localValue) => new Date(localValue).toISOString();
+    const toLocalInput = (instant) => {
+      const d = new Date(instant);
+      return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16);
+    };
+
     const createElectionHandler = async () => {
       creating.value = true;
       createError.value = null;
@@ -665,8 +691,8 @@ export default {
           await electionsStore.updateElection(editingElectionId.value, {
             title: newElection.value.title,
             description: newElection.value.description,
-            startDate: newElection.value.startDate,
-            endDate: newElection.value.endDate,
+            startDate: toIsoInstant(newElection.value.startDate),
+            endDate: toIsoInstant(newElection.value.endDate),
             candidates: newElection.value.candidates.filter((c) => c.name),
           });
           createSuccess.value = "Election updated successfully!";
@@ -674,8 +700,8 @@ export default {
           await electionsStore.createElection({
             title: newElection.value.title,
             description: newElection.value.description,
-            startDate: newElection.value.startDate,
-            endDate: newElection.value.endDate,
+            startDate: toIsoInstant(newElection.value.startDate),
+            endDate: toIsoInstant(newElection.value.endDate),
             candidates: newElection.value.candidates.filter((c) => c.name),
           });
           createSuccess.value = "Election created successfully!";
@@ -777,8 +803,8 @@ export default {
       newElection.value = {
         title: election.title,
         description: election.description,
-        startDate: new Date(election.start_date).toISOString().slice(0, 16),
-        endDate: new Date(election.end_date).toISOString().slice(0, 16),
+        startDate: toLocalInput(election.start_date),
+        endDate: toLocalInput(election.end_date),
         candidates: election.candidates || [],
       };
       activeTab.value = "create";
@@ -862,7 +888,7 @@ export default {
       if (
         !authStore.isAuthenticated ||
         !authStore.currentUser ||
-        authStore.currentUser.role !== "admin"
+        !ADMIN_ROLES.includes(authStore.currentUser.role)
       ) {
         await router.push("/login");
         return;
@@ -873,6 +899,7 @@ export default {
 
     return {
       activeTab,
+      openTab,
       creating,
       createError,
       createSuccess,

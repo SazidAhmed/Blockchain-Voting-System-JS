@@ -48,7 +48,7 @@ A secure, privacy-preserving blockchain-based voting system for university elect
 - **Transaction Integrity** — Deterministic SHA-256 transaction hashing [Verified]
 - **Non-Repudiation** — Cryptographic vote receipts with opaque receipt ID (nullifier never exposed)
 - **Audit Logging** — Complete security event tracking with hash-chain integrity
-- **Rate Limiting** — DDoS protection on all endpoints (institution API, backend, blockchain)
+- **Rate Limiting** — DDoS protection on all endpoints (backend, blockchain)
 - **Auto-Enrollment** — Seamless voter registration for available elections
 - **Merkle Proofs** — Efficient vote verification (99% bandwidth savings)
 - **Helmet Security** — CSP, HSTS, X-Frame-Options on all services
@@ -120,7 +120,7 @@ See [monitoring/stack.md](docs/monitoring/stack.md) for complete monitoring docu
 
 ```bash
 bash infra/scripts/docker-health-check.sh    # Check system health
-bash infra/scripts/docker-backup.sh           # Backup database & blockchain
+bash infra/scripts/docker-backup.sh           # Backup both databases & blockchain (set COMPOSE_FILE for the prod stack)
 bash infra/scripts/docker-restore.sh <file>   # Restore from backup
 bash infra/scripts/docker-logs.sh             # Interactive log viewer
 bash infra/scripts/docker-cleanup.sh          # Clean Docker resources

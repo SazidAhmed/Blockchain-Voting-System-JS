@@ -5,8 +5,8 @@
       <p>Loading voting interface...</p>
     </div>
 
-    <div v-else-if="error" class="alert alert-danger">
-      {{ error }}
+    <div v-else-if="loadError" class="alert alert-danger">
+      {{ loadError }}
     </div>
 
     <div v-else-if="!election" class="empty-state card glass">
@@ -96,7 +96,7 @@
           </div>
         </div>
 
-        <div class="crypto-status" v-if="hasKeys">
+        <div class="crypto-status" v-if="keysReady">
           <div class="alert alert-success">
             <PhLock :size="16" weight="fill" />
             <strong>Cryptographic Keys Loaded</strong> — Your vote will be
@@ -105,11 +105,15 @@
         </div>
 
         <div class="crypto-status" v-else>
-          <div class="alert alert-warning">
-            <PhWarning :size="16" weight="fill" />
-            <strong>Keys Not Loaded</strong> — Please login again to load your
-            cryptographic keys.
-          </div>
+          <KeyUnlock
+            :institution-id="currentUser.institutionId"
+            :has-stored-keys="hasStoredKeys"
+            @unlocked="keysReady = true"
+          />
+        </div>
+
+        <div v-if="localError" class="alert alert-danger">
+          {{ localError }}
         </div>
 
         <div v-if="encryptingVote" class="alert alert-info">
@@ -154,6 +158,7 @@ import api, { getErrorMessage } from "@/services/api";
 import keyManager from "@/services/keyManager";
 import VoteReceipt from "@/components/VoteReceipt.vue";
 import AppModal from "@/components/AppModal.vue";
+import KeyUnlock from "@/components/KeyUnlock.vue";
 import {
   PhCheckCircle,
   PhXCircle,
@@ -171,6 +176,7 @@ export default {
   components: {
     VoteReceipt,
     AppModal,
+    KeyUnlock,
     PhCheckCircle,
     PhXCircle,
     PhWarning,
@@ -184,7 +190,7 @@ export default {
   data() {
     return {
       electionId: this.$route.params.id,
-      selectedCandidate: this.$route.query.candidateId || null,
+      selectedCandidate: null,
       submitting: false,
       voteSubmitted: false,
       alreadyVoted: false,
@@ -192,7 +198,9 @@ export default {
       localError: null,
       encryptingVote: false,
       showConfirmModal: false,
-      registrationError: null,
+      // keyManager is not reactive, so the loaded state is mirrored here
+      keysReady: keyManager.getCurrentKeys() !== null,
+      hasStoredKeys: false,
     };
   },
   computed: {
@@ -208,14 +216,11 @@ export default {
     loading() {
       return this.isLoading;
     },
-    error() {
-      return this.getError || this.localError || this.registrationError;
+    loadError() {
+      return this.getError;
     },
     canSubmitVote() {
-      return this.selectedCandidate && keyManager.getCurrentKeys() !== null;
-    },
-    hasKeys() {
-      return keyManager.getCurrentKeys() !== null;
+      return this.selectedCandidate && this.keysReady;
     },
   },
   methods: {
@@ -265,8 +270,7 @@ export default {
         });
 
         this.voteSubmitted = true;
-        // Receipt shows only the opaque receipt ID and transaction hash; the
-        // nullifier and signature stay off the receipt (H-02)
+        // The receipt holds only opaque IDs, no nullifier or signature (H-02)
         this.voteReceipt = {
           ...response.receipt,
           electionName: this.election.title,
@@ -296,26 +300,17 @@ export default {
         this.alreadyVoted = true;
         return;
       }
-    } catch (e) {
-      this.registrationError =
-        "Could not verify your registration status. Please refresh.";
+    } catch {
+      // Not blocking: the server registers the voter on the first vote
     }
 
-    if (!keyManager.getCurrentKeys() && this.currentUser) {
+    if (!this.keysReady && this.currentUser) {
       try {
-        if (
-          await keyManager.hasStoredKeys(
-            this.currentUser.studentId || this.currentUser.id,
-          )
-        ) {
-          this.localError =
-            "Please provide your password to load your voting keys.";
-        }
+        this.hasStoredKeys = await keyManager.hasStoredKeys(
+          this.currentUser.institutionId,
+        );
       } catch (error) {
-        console.error("Failed to load keys:", error);
-        this.localError =
-          error.displayMessage ||
-          "Failed to load cryptographic keys. Please login again.";
+        console.error("Key storage check failed:", error);
       }
     }
   },

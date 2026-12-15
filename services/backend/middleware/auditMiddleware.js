@@ -3,9 +3,11 @@ const { pool } = require("../config/db");
 
 const adminLogger = new AdminAuditLogger(pool);
 
-function withAdminAudit(actionType, resourceType) {
+// actionType is a name, or a function of the request that returns one
+function withAdminAudit(action, resourceType) {
   return (req, res, next) => {
     res.on("finish", () => {
+      const actionType = typeof action === "function" ? action(req) : action;
       const adminId = req.user?.id;
       // req.ip honours the configured trust-proxy setting; the raw
       // X-Forwarded-For header is client-controlled and must not be logged as fact
@@ -37,7 +39,7 @@ function withAdminAudit(actionType, resourceType) {
           actionType,
           resourceType,
           resourceId,
-          body,
+          `HTTP ${res.statusCode}: ${JSON.stringify(body)}`.slice(0, 500),
           { ipAddress: clientIp },
         );
       }

@@ -71,14 +71,6 @@ class NodeMonitor extends EventEmitter {
   }
 
   /**
-   * Record transaction processed
-   */
-  recordTransactionProcessed() {
-    this.stats.transactionsProcessed++;
-    this.emit("transaction_processed", { nodeId: this.nodeId });
-  }
-
-  /**
    * Get node status
    */
   getNodeStatus() {

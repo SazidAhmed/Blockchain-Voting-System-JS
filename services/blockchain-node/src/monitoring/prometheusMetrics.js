@@ -59,17 +59,6 @@ class PrometheusMetrics extends EventEmitter {
     }
     
     /**
-     * Record transaction processed
-     */
-    recordTransactionProcessed(latency = 0) {
-        this.transactionsProcessed++;
-        if (latency > 0) {
-            this.transactionLatency.push(latency);
-        }
-        this.emit('transaction_processed', { nodeId: this.nodeId, latency });
-    }
-    
-    /**
      * Record vote processed
      */
     recordVoteProcessed(voteData) {

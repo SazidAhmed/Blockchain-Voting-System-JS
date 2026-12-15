@@ -328,13 +328,12 @@ Other checks:
 | --- | --- |
 | Dependencies | nodemailer has High advisories; the fix needs a major upgrade to ≥ 10.3.1 |
 | Dependencies | `node:20` and `mysql:8.0.36` base images are end-of-life |
-| Dependencies | `package-lock.json` is gitignored, so dependency versions aren't pinned |
-| Production config | `docker-compose.prod.yml` won't start as written; `Dockerfile.prod` lacks the `VITE_*` build args |
+| Production config | `docker-compose.prod.yml` has not been started end to end since it was last changed; try it on a staging host first |
 | Production config | The frontends' nginx config has no Content Security Policy |
 | Database | institution-api connects to MySQL as root and shares a database user |
 | Backups | Backups are unencrypted, and restores don't check integrity |
 | Monitoring | Services mount `docker.sock`; Prometheus runs with `--web.enable-lifecycle`; Grafana has a default password; Loki has no authentication |
-| CI | GitHub Actions aren't pinned to commit SHAs, Trivy doesn't block builds, and CI doesn't run on `dev` |
+| CI | GitHub Actions other than Trivy are pinned to version tags, not commit SHAs |
 | Consensus | Not Byzantine fault tolerant: a validator trusted on first use can still add empty blocks |
 | Trust model | Whoever runs the backend holds `NULLIFIER_SECRET` and the election keys, so they can link voters to nullifiers and decrypt ballots. Removing this needs blind signatures or threshold decryption |
 | Privacy | Mining a block per vote leaves a timing link between a voter's request and their block |

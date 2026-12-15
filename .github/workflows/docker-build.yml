@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, dev]
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
 
 jobs:
   ci:
@@ -17,30 +17,43 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
       - name: Run CI
         run: bash scripts/ci.sh
 
       - name: Show logs on failure
         if: failure()
-        run: docker compose -f infra/docker/docker-compose.yml logs
+        run: docker compose -f infra/docker/docker-compose.test.yml logs --tail=200
 
   security-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload the scan results
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Pinned to a commit: a moving branch would run whatever is pushed to it
       - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "."
           format: "sarif"
           output: "trivy-results.sarif"
+          # Fail the job on fixable serious findings (the default never fails)
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"
 
       - name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v2
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: "trivy-results.sarif"

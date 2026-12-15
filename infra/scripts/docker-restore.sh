@@ -7,9 +7,17 @@
 
 set -e
 
-# Docker Compose file location (relative to project root)
-COMPOSE_FILE="infra/docker/docker-compose.yml"
+# Docker Compose file (relative to project root). Set COMPOSE_FILE to
+# infra/docker/docker-compose.prod.yml to restore the production stack.
+COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/docker-compose.yml}"
 ENV_FILE=".env"
+
+# Every node keeps its own copy of the chain and its own signing key
+NODE_SERVICES="blockchain-node blockchain-node-2 blockchain-node-3 blockchain-node-4"
+
+compose() {
+    docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
+}
 
 # Colors for output
 GREEN='\033[0;32m'
@@ -61,29 +69,64 @@ tar xzf "${BACKUP_FILE}" -C "${TEMP_DIR}"
 # Find the backup files
 BACKUP_NAME=$(basename "${BACKUP_FILE}" .tar.gz)
 MYSQL_BACKUP="${TEMP_DIR}/${BACKUP_NAME}_mysql.sql"
-BLOCKCHAIN_BACKUP="${TEMP_DIR}/${BACKUP_NAME}_blockchain.tar.gz"
+if [ ! -s "${MYSQL_BACKUP}" ]; then
+    echo -e "${RED}Error: ${BACKUP_NAME}_mysql.sql is missing or empty in the archive.${NC}"
+    rm -rf "${TEMP_DIR}"
+    exit 1
+fi
 
 # Check if containers are running
 echo -e "${YELLOW}Checking if containers are running...${NC}"
-if ! docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps | grep -q "voting-mysql.*Up"; then
+if ! compose ps --status running --services | grep -qx mysql; then
     echo -e "${YELLOW}MySQL container is not running. Starting services...${NC}"
-    docker compose -f $COMPOSE_FILE --env-file $ENV_FILE up -d mysql
+    compose up -d mysql
     echo "Waiting for MySQL to be ready..."
     sleep 10
 fi
 
-# Restore MySQL database
-echo -e "${BLUE}Restoring MySQL database...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T mysql mysql -u "${MYSQL_USER}" -p"${MYSQL_PASSWORD}" voting_db < "${MYSQL_BACKUP}"
-echo -e "${GREEN}✓ MySQL database restored successfully${NC}"
+# The database and the chain must be restored together: stop everything that
+# writes to either one first.
+echo -e "${BLUE}Stopping backend, institution-api and blockchain nodes...${NC}"
+# shellcheck disable=SC2086
+compose stop backend institution-api $NODE_SERVICES
 
-# Restore blockchain data
+# Restore MySQL databases as root (password read inside the container's own
+# environment). A dump made by this version holds both databases and carries its
+# own CREATE DATABASE/USE statements; an older dump of the voting database alone
+# has none and is loaded into the voting database.
+echo -e "${BLUE}Restoring MySQL databases...${NC}"
+if grep -q '^USE `' "${MYSQL_BACKUP}"; then
+    compose exec -T mysql sh -c \
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot' \
+        < "${MYSQL_BACKUP}"
+else
+    compose exec -T mysql sh -c \
+        'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$MYSQL_DATABASE"' \
+        < "${MYSQL_BACKUP}"
+fi
+echo -e "${GREEN}✓ MySQL databases restored successfully${NC}"
+
+# Restore blockchain data. A stopped container cannot run commands, so each
+# node's volume is filled from a one-off container of the same service.
+# A node with no archive (backups made before all nodes were saved) is
+# emptied instead, so it copies the restored chain from its peers; otherwise
+# it would push its newer chain back over the restored one.
 echo -e "${BLUE}Restoring blockchain data...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE stop blockchain-node
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T blockchain-node rm -rf /app/data/*
-cat "${BLOCKCHAIN_BACKUP}" | docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T blockchain-node tar xzf - -C /
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE start blockchain-node
-echo -e "${GREEN}✓ Blockchain data restored successfully${NC}"
+for svc in $NODE_SERVICES; do
+    archive="${TEMP_DIR}/${BACKUP_NAME}_${svc}.tar.gz"
+    # Backups made by the first version of this script hold node 1 only
+    if [ "$svc" = "blockchain-node" ] && [ ! -f "$archive" ]; then
+        archive="${TEMP_DIR}/${BACKUP_NAME}_blockchain.tar.gz"
+    fi
+    if [ -f "$archive" ]; then
+        compose run --rm --no-deps -T --entrypoint sh "$svc" \
+            -c 'rm -rf /app/data/* && tar xzf - -C /' < "$archive"
+        echo -e "${GREEN}✓ ${svc} data restored${NC}"
+    else
+        compose run --rm --no-deps -T --entrypoint sh "$svc" -c 'rm -rf /app/data/*'
+        echo -e "${YELLOW}! No archive for ${svc}: emptied, it will sync from its peers${NC}"
+    fi
+done
 
 # Cleanup
 rm -rf "${TEMP_DIR}"
@@ -93,8 +136,8 @@ echo -e "${GREEN}===========================================${NC}"
 echo -e "${GREEN}Restore completed successfully!${NC}"
 echo -e "${GREEN}===========================================${NC}"
 echo ""
-echo -e "${BLUE}Restarting all services...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE restart
+echo -e "${BLUE}Starting all services...${NC}"
+compose up -d
 
 echo ""
 echo -e "${GREEN}All services restarted. System is ready!${NC}"

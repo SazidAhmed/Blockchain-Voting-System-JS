@@ -1,6 +1,45 @@
 # Usage: docker compose -f infra/docker/docker-compose.yml --env-file .env up -d
 # Dev stack: MySQL, blockchain (4 nodes), backend, frontend, admin-panel, institution-api, phpMyAdmin
 
+x-logging-3: &logging-3
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Settings shared by the four blockchain nodes (per-node values stay on each service)
+x-blockchain-node: &blockchain-node
+  build:
+    context: ../../services/blockchain-node
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        memory: 512m
+        cpus: "1.0"
+  networks:
+    - backend-net
+  command: npm start
+  logging: *logging-3
+  cap_drop:
+    - ALL
+  cap_add:
+    - NET_BIND_SERVICE
+  read_only: true
+  tmpfs:
+    - /tmp
+
+x-blockchain-node-env: &blockchain-node-env
+  NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
+  BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:?BLOCKCHAIN_API_KEY is required}
+  VOTE_AUTHORITY_PUBLIC_KEY: ${VOTE_AUTHORITY_PUBLIC_KEY:?VOTE_AUTHORITY_PUBLIC_KEY is required}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+
+x-blockchain-node-after-1: &blockchain-node-after-1
+  blockchain-node:
+    condition: service_healthy
+
 services:
   # ── Data Layer ───────────────────────────────────────────────────────────────
   mysql:
@@ -13,7 +52,7 @@ services:
           memory: 1g
           cpus: "2.0"
     command: >
-      --innodb_buffer_pool_size=1G
+      --innodb_buffer_pool_size=512M
       --innodb_redo_log_capacity=512M
       --innodb_flush_log_at_trx_commit=2
       --innodb_flush_method=O_DIRECT
@@ -24,6 +63,7 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
       MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      INSTITUTION_DB_NAME: ${INSTITUTION_DB_NAME:?INSTITUTION_DB_NAME is required}
     volumes:
       - mysql_data:/var/lib/mysql
       - ../../services/backend/migrations:/docker-entrypoint-initdb.d:ro
@@ -44,11 +84,7 @@ services:
       timeout: 20s
       retries: 10
       interval: 10s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
 
   # ── Backend Services ─────────────────────────────────────────────────────────
   institution-api:
@@ -70,7 +106,6 @@ services:
       DB_USER: ${MYSQL_USER:?MYSQL_USER is required}
       DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       DB_NAME: ${INSTITUTION_DB_NAME:?INSTITUTION_DB_NAME is required}
-      DB_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
       INSTITUTION_API_KEY: ${INSTITUTION_API_KEY:?INSTITUTION_API_KEY is required}
       FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
       ADMIN_PANEL_URL: ${ADMIN_PANEL_URL:?ADMIN_PANEL_URL is required}
@@ -96,11 +131,7 @@ services:
       retries: 5
       start_period: 20s
       interval: 15s
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
     cap_drop:
       - ALL
     cap_add:
@@ -111,30 +142,17 @@ services:
 
   # Blockchain Node 1 (primary)
   blockchain-node:
-    build:
-      context: ../../services/blockchain-node
-      dockerfile: Dockerfile
+    <<: *blockchain-node
     container_name: voting-blockchain
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "1.0"
     environment:
+      <<: *blockchain-node-env
       NODE_ID: node1
       PORT: ${BLOCKCHAIN_NODE1_PORT:?BLOCKCHAIN_NODE1_PORT is required}
-      NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
       PEERS: http://blockchain-node-2:${BLOCKCHAIN_NODE2_PORT},http://blockchain-node-3:${BLOCKCHAIN_NODE3_PORT},http://blockchain-node-4:${BLOCKCHAIN_NODE4_PORT}
-      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:?BLOCKCHAIN_API_KEY is required}
-      VOTE_AUTHORITY_PUBLIC_KEY: ${VOTE_AUTHORITY_PUBLIC_KEY:?VOTE_AUTHORITY_PUBLIC_KEY is required}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
-    ports:
-      - "127.0.0.1:${BLOCKCHAIN_NODE1_PORT}:${BLOCKCHAIN_NODE1_PORT}"
     volumes:
       - blockchain_data:/app/data
-    networks:
-      - backend-net
+    ports:
+      - "127.0.0.1:${BLOCKCHAIN_NODE1_PORT}:${BLOCKCHAIN_NODE1_PORT}"
     healthcheck:
       test:
         [
@@ -148,49 +166,21 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: npm start
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    cap_drop:
-      - ALL
-    cap_add:
-      - NET_BIND_SERVICE
-    read_only: true
-    tmpfs:
-      - /tmp
 
   # Blockchain Node 2
   blockchain-node-2:
-    build:
-      context: ../../services/blockchain-node
-      dockerfile: Dockerfile
+    <<: *blockchain-node
     container_name: voting-blockchain-node-2
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "1.0"
     environment:
+      <<: *blockchain-node-env
       NODE_ID: blockchain-node-2
       PORT: ${BLOCKCHAIN_NODE2_PORT:?BLOCKCHAIN_NODE2_PORT is required}
-      NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
       PEERS: http://blockchain-node:${BLOCKCHAIN_NODE1_PORT},http://blockchain-node-3:${BLOCKCHAIN_NODE3_PORT},http://blockchain-node-4:${BLOCKCHAIN_NODE4_PORT}
-      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:?BLOCKCHAIN_API_KEY is required}
-      VOTE_AUTHORITY_PUBLIC_KEY: ${VOTE_AUTHORITY_PUBLIC_KEY:?VOTE_AUTHORITY_PUBLIC_KEY is required}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
     volumes:
       - blockchain_data_2:/app/data
     ports:
       - "127.0.0.1:${BLOCKCHAIN_NODE2_PORT}:${BLOCKCHAIN_NODE2_PORT}"
-    networks:
-      - backend-net
-    depends_on:
-      blockchain-node:
-        condition: service_healthy
+    depends_on: *blockchain-node-after-1
     healthcheck:
       test:
         [
@@ -204,49 +194,21 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: npm start
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    cap_drop:
-      - ALL
-    cap_add:
-      - NET_BIND_SERVICE
-    read_only: true
-    tmpfs:
-      - /tmp
 
   # Blockchain Node 3
   blockchain-node-3:
-    build:
-      context: ../../services/blockchain-node
-      dockerfile: Dockerfile
+    <<: *blockchain-node
     container_name: voting-blockchain-node-3
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "1.0"
     environment:
+      <<: *blockchain-node-env
       NODE_ID: blockchain-node-3
       PORT: ${BLOCKCHAIN_NODE3_PORT:?BLOCKCHAIN_NODE3_PORT is required}
-      NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
       PEERS: http://blockchain-node:${BLOCKCHAIN_NODE1_PORT},http://blockchain-node-2:${BLOCKCHAIN_NODE2_PORT},http://blockchain-node-4:${BLOCKCHAIN_NODE4_PORT}
-      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:?BLOCKCHAIN_API_KEY is required}
-      VOTE_AUTHORITY_PUBLIC_KEY: ${VOTE_AUTHORITY_PUBLIC_KEY:?VOTE_AUTHORITY_PUBLIC_KEY is required}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
     volumes:
       - blockchain_data_3:/app/data
     ports:
       - "127.0.0.1:${BLOCKCHAIN_NODE3_PORT}:${BLOCKCHAIN_NODE3_PORT}"
-    networks:
-      - backend-net
-    depends_on:
-      blockchain-node:
-        condition: service_healthy
+    depends_on: *blockchain-node-after-1
     healthcheck:
       test:
         [
@@ -260,49 +222,21 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: npm start
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    cap_drop:
-      - ALL
-    cap_add:
-      - NET_BIND_SERVICE
-    read_only: true
-    tmpfs:
-      - /tmp
 
   # Blockchain Node 4
   blockchain-node-4:
-    build:
-      context: ../../services/blockchain-node
-      dockerfile: Dockerfile
+    <<: *blockchain-node
     container_name: voting-blockchain-node-4
-    restart: unless-stopped
-    deploy:
-      resources:
-        limits:
-          memory: 512m
-          cpus: "1.0"
     environment:
+      <<: *blockchain-node-env
       NODE_ID: blockchain-node-4
       PORT: ${BLOCKCHAIN_NODE4_PORT:?BLOCKCHAIN_NODE4_PORT is required}
-      NODE_ENV: ${NODE_ENV:?NODE_ENV is required}
       PEERS: http://blockchain-node:${BLOCKCHAIN_NODE1_PORT},http://blockchain-node-2:${BLOCKCHAIN_NODE2_PORT},http://blockchain-node-3:${BLOCKCHAIN_NODE3_PORT}
-      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:?BLOCKCHAIN_API_KEY is required}
-      VOTE_AUTHORITY_PUBLIC_KEY: ${VOTE_AUTHORITY_PUBLIC_KEY:?VOTE_AUTHORITY_PUBLIC_KEY is required}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
     volumes:
       - blockchain_data_4:/app/data
     ports:
       - "127.0.0.1:${BLOCKCHAIN_NODE4_PORT}:${BLOCKCHAIN_NODE4_PORT}"
-    networks:
-      - backend-net
-    depends_on:
-      blockchain-node:
-        condition: service_healthy
+    depends_on: *blockchain-node-after-1
     healthcheck:
       test:
         [
@@ -316,19 +250,6 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: npm start
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-    cap_drop:
-      - ALL
-    cap_add:
-      - NET_BIND_SERVICE
-    read_only: true
-    tmpfs:
-      - /tmp
 
   # Backend API
   backend:
@@ -361,6 +282,10 @@ services:
       NULLIFIER_SECRET: ${NULLIFIER_SECRET:?NULLIFIER_SECRET is required}
       TALLY_KEY_ENCRYPTION_KEY: ${TALLY_KEY_ENCRYPTION_KEY:?TALLY_KEY_ENCRYPTION_KEY is required}
       VOTE_AUTHORITY_PRIVATE_KEY: ${VOTE_AUTHORITY_PRIVATE_KEY:?VOTE_AUTHORITY_PRIVATE_KEY is required}
+      RATE_LIMIT_GENERAL_MAX: ${RATE_LIMIT_GENERAL_MAX:-}
+      RATE_LIMIT_AUTH_IP_MAX: ${RATE_LIMIT_AUTH_IP_MAX:-}
+      RATE_LIMIT_LOOKUP_MAX: ${RATE_LIMIT_LOOKUP_MAX:-}
+      RATE_LIMIT_VOTE_MAX: ${RATE_LIMIT_VOTE_MAX:-}
       DEV_OTP_DEBUG: ${DEV_OTP_DEBUG:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -397,11 +322,7 @@ services:
       retries: 5
       interval: 15s
     command: sh -c "npm run migrate && npm start"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
     cap_drop:
       - ALL
     cap_add:
@@ -425,8 +346,6 @@ services:
     environment:
       PORT: ${FRONTEND_PORT:?FRONTEND_PORT is required}
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
-      VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-      VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
     depends_on:
       backend:
         condition: service_healthy
@@ -447,11 +366,7 @@ services:
       interval: 15s
     ports:
       - "127.0.0.1:${FRONTEND_PORT:?FRONTEND_PORT is required}:${FRONTEND_PORT}"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
     cap_drop:
       - ALL
     cap_add:
@@ -472,8 +387,7 @@ services:
     environment:
       PORT: ${ADMIN_PANEL_PORT:?ADMIN_PANEL_PORT is required}
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:?VITE_API_BASE_URL is required}
-      VITE_BLOCKCHAIN_URL: ${VITE_BLOCKCHAIN_URL:?VITE_BLOCKCHAIN_URL is required}
-      VITE_INSTITUTION_API_URL: ${VITE_INSTITUTION_API_URL:?VITE_INSTITUTION_API_URL is required}
+      VITE_FRONTEND_URL: ${FRONTEND_URL:?FRONTEND_URL is required}
     depends_on:
       backend:
         condition: service_healthy
@@ -494,11 +408,7 @@ services:
       interval: 15s
     ports:
       - "127.0.0.1:${ADMIN_PANEL_PORT:?ADMIN_PANEL_PORT is required}:${ADMIN_PANEL_PORT}"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
     cap_drop:
       - ALL
     cap_add:
@@ -531,11 +441,7 @@ services:
       interval: 15s
     ports:
       - "127.0.0.1:${PMA_HOST_PORT:?PMA_HOST_PORT is required}:80"
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logging-3
 
 networks:
   backend-net:

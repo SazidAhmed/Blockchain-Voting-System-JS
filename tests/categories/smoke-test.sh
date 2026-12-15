@@ -56,13 +56,11 @@ TXHASH=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHa
 RECEIPT_ID=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.receiptId // empty' 2>/dev/null)
 check "6a" "Transaction hash: ${TXHASH:0:20}..." [ -n "$TXHASH" ]
 check "6b" "Opaque receipt id: ${RECEIPT_ID:0:20}..." [ -n "$RECEIPT_ID" ]
-sleep 3
 
-# T7: Blockchain verification
+# T7: The vote is in a mined block on every node
 echo -e "\n${BLUE}[T7] Blockchain nodes${NC}"
 for port in "${BLOCKCHAIN_PORTS[@]}"; do
-  H=$(curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$port/chain" 2>/dev/null | "$JQ_CMD" -r '.chain | length // 0' 2>/dev/null)
-  check "7a-n$port" "Node $port height: $H" [ "$H" -ge 0 ]
+  check "7a-n$port" "Node $port holds the vote" node_has_vote "$port" "$EID" "$TXHASH"
 done
 
 # T8: Double-vote prevention

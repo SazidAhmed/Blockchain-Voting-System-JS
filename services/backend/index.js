@@ -164,9 +164,12 @@ app.use((req, res) => {
 // Auto-release results scheduler — checks every 60s
 const autoReleaseInterval = setInterval(async () => {
   try {
+    // Compare with this process's clock (not MySQL NOW()): election dates are
+    // written and checked from here, so one clock decides when voting ends
     const [expired] = await pool.query(
       `SELECT id FROM elections 
-       WHERE status = 'active' AND results_released = FALSE AND end_date < NOW()`,
+       WHERE status = 'active' AND results_released = FALSE AND end_date < ?`,
+      [new Date()],
     );
     for (const election of expired) {
       await pool.query(

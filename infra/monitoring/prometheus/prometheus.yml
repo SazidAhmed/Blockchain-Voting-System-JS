@@ -40,9 +40,11 @@ scrape_configs:
     static_configs:
       - targets: ["cadvisor:8080"]
     metric_relabel_configs:
-      # Keep only voting system containers
-      - source_labels: [container_label_com_docker_compose_project]
-        regex: "voting"
+      # Keep only voting system containers. They are matched by container
+      # name: the compose project label depends on the folder the stack is
+      # started from ("docker" here), so it cannot be relied on.
+      - source_labels: [name]
+        regex: "voting-.*"
         action: keep
 
   # MySQL Exporter
@@ -54,12 +56,8 @@ scrape_configs:
         target_label: instance
         replacement: "voting-mysql"
 
-  # Backend API metrics (if implemented)
-  - job_name: "backend-api"
-    static_configs:
-      - targets: ["backend:3000"]
-    metrics_path: "/metrics"
-    scrape_interval: 30s
+  # The backend has no /metrics endpoint, so it is not scraped. Its health
+  # is covered by the container alerts and by the Docker healthcheck.
 
   # Blockchain Node metrics
   - job_name: "blockchain-node"
@@ -71,9 +69,3 @@ scrape_configs:
           - "voting-blockchain-node-4:3004"
     metrics_path: "/metrics"
     scrape_interval: 15s
-
-  # Docker daemon metrics (if Docker metrics are enabled)
-  - job_name: "docker"
-    static_configs:
-      - targets: ["host.docker.internal:9323"]
-    scrape_interval: 30s

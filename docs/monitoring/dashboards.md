@@ -12,7 +12,7 @@ Service-level view. Refresh: 10s.
 
 | Panel              | Type        | Query                                                        |
 | ------------------ | ----------- | ------------------------------------------------------------ |
-| Service Status     | Stat        | `up{job=~"backend-api\|blockchain-node\|mysql\|prometheus"}` |
+| Service Status     | Stat        | `up{job=~"blockchain-node\|mysql\|prometheus"}`             |
 | Container CPU      | Time series | Per-container CPU usage                                      |
 | Container Memory   | Time series | Per-container memory usage                                   |
 | Network I/O        | Time series | Container network bytes                                      |
@@ -65,7 +65,6 @@ File: `infra/alerts/voting-system-alerts.yml`. Evaluation interval: 30s.
 | Alert              | Expression                       | For |
 | ------------------ | -------------------------------- | --- |
 | ServiceDown        | `up == 0`                        | 1m  |
-| BackendAPIDown     | `up{job="backend-api"} == 0`     | 1m  |
 | BlockchainNodeDown | `up{job="blockchain-node"} == 0` | 1m  |
 | MySQLDown          | `up{job="mysql"} == 0`           | 1m  |
 
@@ -76,12 +75,13 @@ File: `infra/alerts/voting-system-alerts.yml`. Evaluation interval: 30s.
 | HighCPUUsage         | `container_cpu > 0.8`               | 5m  |
 | HighMemoryUsage      | `container_memory > 0.85`           | 5m  |
 | DiskSpaceLow         | `avail_bytes < 0.1`                 | 5m  |
-| ContainerRestarting  | `rate(container_last_seen[5m]) > 2` | 5m  |
+| ContainerRestarting  | `changes(start_time[15m]) > 2`      | 1m  |
 | MySQLConnectionsHigh | `threads_connected > 100`           | 5m  |
 | MySQLSlowQueries     | `rate(slow_queries[5m]) > 0.05`     | 5m  |
-| HighErrorRate        | `5xx rate > 0.05`                   | 5m  |
 
-Alerts evaluated in Prometheus at `http://localhost:9090/alerts`. No Alertmanager configured — alerts visible in Prometheus UI only. To enable notifications, add Alertmanager to `infra/docker/docker-compose.monitoring.yml`.
+Container alerts select containers named `voting-*`. `HighMemoryUsage` skips containers that have no memory limit. There is no backend alert: the backend exposes no metrics, so a backend outage shows up only through its Docker healthcheck and the `ContainerRestarting` alert.
+
+Alerts evaluated in Prometheus at `http://localhost:9090/alerts`. **No Alertmanager is configured — nobody is notified.** Alerts are visible in the Prometheus UI only. To get notifications, add Alertmanager with a receiver (email, Slack, ...) to `infra/docker/docker-compose.monitoring.yml` and list it under `alerting` in `prometheus.yml`.
 
 ## Log Queries (Grafana + Loki)
 

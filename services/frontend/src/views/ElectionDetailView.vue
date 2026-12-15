@@ -98,10 +98,14 @@
         <div class="results-summary">
           <div class="stat-box glass">
             <span class="stat-label">Total Votes</span>
-            <span class="stat-value gradient-text">{{ totalVotes }}</span>
+            <span class="stat-value gradient-text">{{ displayCount(totalVotes) }}</span
+            >
           </div>
         </div>
-        <div class="results-chart card glass">
+        <div v-if="election.tallyError" class="alert alert-danger">
+          {{ election.tallyError }}
+        </div>
+        <div v-else class="results-chart card glass">
           <div
             v-for="(candidate, idx) in sortedCandidates"
             :key="candidate.id"
@@ -110,15 +114,22 @@
             <div class="result-rank-name">
               <span class="rank">{{ idx + 1 }}.</span>
               <span class="cname">{{ candidate.name }}</span>
-              <span class="vcount">{{ candidate.votes_count || 0 }} votes</span>
+              <span class="vcount">{{ displayCount(candidate.votes_count) }} votes</span
+              >
             </div>
             <div class="bar-container">
               <div
                 class="bar"
-                :style="{ width: candidatePercent(candidate) + '%' }"
+                :style="{ width: candidatePercent(candidate, totalVotes) + '%' }"
               ></div>
             </div>
-            <div class="bar-pct">{{ candidatePercent(candidate) }}%</div>
+            <div class="bar-pct">
+              {{
+                totalVotes === null
+                  ? "--"
+                  : candidatePercent(candidate, totalVotes) + "%"
+              }}
+            </div>
           </div>
         </div>
       </div>
@@ -145,6 +156,14 @@
 <script>
 import { mapGetters } from "vuex";
 import api from "@/services/api";
+import {
+  formatDate,
+  formatStatus,
+  electionTotalVotes,
+  sortCandidates,
+  displayCount,
+  candidatePercent,
+} from "@/utils/electionFormat";
 import {
   PhCheckCircle,
   PhClock,
@@ -203,46 +222,17 @@ export default {
       return this.election.status === "active" && !this.alreadyVoted;
     },
     totalVotes() {
-      if (!this.election) return 0;
-      if (typeof this.election.totalVotes === "number")
-        return this.election.totalVotes;
-      if (!this.election.candidates) return 0;
-      return this.election.candidates.reduce(
-        (s, c) => s + (c.votes_count || 0),
-        0,
-      );
+      return electionTotalVotes(this.election);
     },
     sortedCandidates() {
-      if (!this.election || !this.election.candidates) return [];
-      return [...this.election.candidates].sort(
-        (a, b) => (b.votes_count || 0) - (a.votes_count || 0),
-      );
+      return sortCandidates(this.election);
     },
   },
   methods: {
-    formatDate(dateString) {
-      const options = {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      };
-      return new Date(dateString).toLocaleDateString(undefined, options);
-    },
-    formatStatus(status) {
-      const statusMap = {
-        pending: "Upcoming",
-        active: "Active",
-        completed: "Completed",
-        cancelled: "Cancelled",
-      };
-      return statusMap[status] || status;
-    },
-    candidatePercent(candidate) {
-      if (!this.totalVotes) return 0;
-      return Math.round(((candidate.votes_count || 0) / this.totalVotes) * 100);
-    },
+    formatDate,
+    formatStatus,
+    displayCount,
+    candidatePercent,
     async registerForElection() {
       this.registrationLoading = true;
       this.localError = null;

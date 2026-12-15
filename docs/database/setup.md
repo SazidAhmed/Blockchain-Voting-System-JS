@@ -20,7 +20,7 @@ cp .env.example .env
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-Backend auto-runs migrations on boot. Database is created if it doesn't exist.
+The `.sql` schema is applied when the MySQL container starts on a fresh volume. Existing databases need `npm run migrate` in `services/backend` (see Migration Management below). Database is created if it doesn't exist.
 
 ## Manual Setup
 
@@ -72,7 +72,7 @@ docker compose -f infra/docker/docker-compose.yml exec -T backend node scripts/s
 npm run migrate:status
 ```
 
-Expected: 13 tables, 3 views.
+Expected: 11 tables, 2 views.
 
 ## Migration Management
 
@@ -85,9 +85,13 @@ Migration files live in `services/backend/migrations/` with sequential numbering
 
 ```text
 001_initial_schema.sql
+002_otp_registration_token.js
+003_drop_unused_schema.js
 ```
 
-New migrations run automatically on Docker boot. The `schema_migrations` table tracks which have been applied with checksums for integrity.
+The `.sql` files run automatically when MySQL initializes a fresh volume. The `.js` migrations upgrade existing databases and run only with `npm run migrate`. The backend does not migrate on boot. The `schema_migrations` table tracks which have been applied with checksums for integrity.
+
+Migration 003 deletes data in the tables and columns it removes, so back up the database before you run it.
 
 ## Seed Data
 
@@ -106,7 +110,7 @@ New migrations run automatically on Docker boot. The `schema_migrations` table t
 | ----- | -------------- | -------- |
 | Admin | ADMIN001       | Random, printed once by the seeder (or the value of `SEED_ADMIN_PASSWORD`). The isolated test stack sets `SEED_ADMIN_PASSWORD=admin123`. |
 
-The seeder deletes users, votes, receipts and audit logs first. It refuses to run when `NODE_ENV=production`, and when votes are recorded unless `--force` is given.
+The seeder deletes users, votes and audit logs first. It refuses to run when `NODE_ENV=production`, and when votes are recorded unless `--force` is given.
 
 ## Scripts
 
@@ -121,10 +125,8 @@ Check scripts in `services/backend/scripts/check/`:
 
 | Script               | Purpose                                    |
 | -------------------- | ------------------------------------------ |
-| `check-schema.js`    | Verify crypto columns exist                |
 | `check-users.js`     | List all users                             |
 | `check-elections.js` | List recent elections and voters with keys |
-| `check-vote.js`      | Check vote records in database             |
 
 ## Connection Config
 

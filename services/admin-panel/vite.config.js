@@ -10,6 +10,8 @@ if (process.env.VITE_DEVTOOLS === "true") {
 }
 
 export default defineConfig({
+  // "/admin/" in the production image (served under that path by nginx)
+  base: process.env.VITE_BASE_PATH || "/",
   plugins,
   server: {
     host: "0.0.0.0",

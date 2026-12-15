@@ -54,7 +54,7 @@ bash scripts/run-all-checks.sh
 
 ## Testing
 
-No unit test framework configured — `npm test` is a stub in all services. Testing is integration-only via shell scripts:
+Unit tests use Node's built-in runner (no framework, `npm test` is still a stub): `node --test tests/unit/` (needs `npm ci` in `services/blockchain-node`). Integration tests are shell scripts:
 
 - `tests/run-tests.sh` — interactive test runner (menu or `all` to run everything)
 - `tests/categories/smoke-test.sh` — quick smoke test (health, login, vote, double-vote)
@@ -92,7 +92,7 @@ services/
   admin-panel/     # Separate Vue app, shares backend API
   institution-api/ # Mock directory API for voter registration
 infra/
-  docker/          # docker-compose files (main, monitoring, multi-node, prod)
+  docker/          # docker-compose files (main, test, monitoring, prod)
   scripts/         # Helper scripts (backup, restore, health, seed, logs)
   monitoring/      # Prometheus, Grafana dashboards, Loki config
 docs/
@@ -111,6 +111,7 @@ tests/
   run-tests.sh     # Interactive test runner (menu or `all` to run everything)
   test-config.sh   # Centralized config: URLs, ports, credentials, helpers
   categories/      # Active test scripts (smoke, integration, attack, detection, security, resilience)
+  unit/            # node --test unit tests (no Docker)
   results/         # Test run output (created at runtime)
 ```
 
@@ -119,9 +120,10 @@ tests/
 - Backend `CORS` allows `localhost:5173`, `127.0.0.1:5173`, `localhost:5174`, `127.0.0.1:5174` (fallback in dev) — add new frontend ports to `services/backend/index.js`
 - Frontend and admin panel only call the backend (`VITE_API_BASE_URL`). Explorers read `/api/blockchain/*`; directory admin uses `/api/admin/institution/*`. Never pass node or institution API keys to the browser apps
 - Blockchain node peer discovery uses `PEERS` env var with comma-separated URLs, staggered 2s connections
+- institution-api does not create its database: on a fresh MySQL volume `services/backend/migrations/000_institution_db.sh` creates it (needs `INSTITUTION_DB_NAME` on the mysql service). The service never gets the MySQL root password
 - Install githooks: `git config core.hooksPath .githooks` (pre-commit checks secrets/syntax, pre-push runs `scripts/run-all-checks.sh`)
 - Convenience aliases in `.shell_aliases`: `dc` (docker compose up), `dcm` (+monitoring), `health` (health check)
-- `package-lock.json` is gitignored — run `npm install` in each service dir after cloning
+- `package-lock.json` is committed in every service — install with `npm ci`; after changing dependencies run `npm install` and commit the updated lock file
 - Express 5 is used in backend/blockchain-node (not 4) — middleware API differs
 - Institution API uses Express 4 (different from backend)
 - Frontend devtools (`vite-plugin-vue-devtools`) is off by default — enable with `VITE_DEVTOOLS=true npm run dev`

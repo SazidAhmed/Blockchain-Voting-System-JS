@@ -2,7 +2,7 @@
 
 ## Integration-Only Testing
 
-No unit test framework configured — `npm test` is a stub in all services. All testing is integration-only via shell scripts against a running Docker stack.
+Unit tests use Node's built-in runner (`node --test tests/unit/`, see [running-tests.md](running-tests.md)); `npm test` is still a stub in all services. All other testing is integration-only via shell scripts against a running Docker stack.
 
 ## 6 Test Categories
 
@@ -12,8 +12,14 @@ No unit test framework configured — `npm test` is a stub in all services. All 
 | Integration | `tests/categories/integration-test.sh` | Full vote lifecycle, blockchain propagation, audit trail |
 | Attack      | `tests/categories/attack-test.sh`      | Tampered ballot, replay, SQLi, no-auth, JWT, rate-limit  |
 | Detection   | `tests/categories/detection-test.sh`   | Node health, chain consistency, Merkle statistics        |
-| Security    | `tests/categories/security-suite.sh`   | No-auth vote, nullifier uniqueness, XSS, rate-limit      |
+| Security    | `tests/categories/security-suite.sh`   | No-auth vote, nullifier uniqueness, XSS, rate-limit, API key required on blockchain-node and institution-api routes (S6) |
 | Resilience  | `tests/categories/resilience-test.sh`  | Node restart, sync, backend restart                      |
+
+Ledger checks use the helpers in `tests/test-config.sh`: `node_has_vote` (the
+vote's transaction hash is in a mined block on that node), `nodes_agree
+node_tip` (every node has the same newest block) and `node_height`. Negative
+tests expect one exact status code or message, so a server error, a timeout or
+a rate limit does not count as "blocked".
 
 ## Isolated Test Stack
 
@@ -43,14 +49,9 @@ Menu-driven. Supports single category, range selection, or "Run All". Backend re
 
 ## Seed Data
 
-| Script                                   | Data                                         | Used By                 |
-| ---------------------------------------- | -------------------------------------------- | ----------------------- |
-| `infra/scripts/seed-test-data.sh`        | 3 elections, 15 candidates, 6 voters         | Run All, security-suite |
-| `infra/scripts/seed-test-smoke.sh`       | 1 active election, 3 candidates, 1 voter     | smoke-test              |
-| `infra/scripts/seed-test-integration.sh` | 1 active election, 5 candidates, 2 voters    | integration-test        |
-| `infra/scripts/seed-test-attack.sh`      | Tampered chain data, malicious voter records | attack-test             |
-| `infra/scripts/seed-test-detection.sh`   | Byzantine configs, suspicious activity logs  | detection-test          |
-| `infra/scripts/seed-test-resilience.sh`  | Multi-node state, partition scenario data    | resilience-test         |
+| Script                            | Data                                 | Used By                                   |
+| --------------------------------- | ------------------------------------ | ----------------------------------------- |
+| `infra/scripts/seed-test-data.sh` | 3 elections, 15 candidates, 6 voters | Run All (targets the isolated test stack only) |
 
 Expected values for assertions defined in `infra/scripts/seed-test-expected-values.sh`.
 

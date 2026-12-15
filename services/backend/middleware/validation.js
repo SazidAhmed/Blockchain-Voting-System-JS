@@ -55,14 +55,6 @@ const validateRegistration = [
     .isLength({ min: 64, max: 1024 })
     .withMessage("Invalid public key length"),
 
-  body("encryptionPublicKey")
-    .optional()
-    .trim()
-    .isBase64()
-    .withMessage("Encryption public key must be base64 encoded")
-    .isLength({ min: 64, max: 2048 })
-    .withMessage("Invalid encryption public key length"),
-
   validate,
 ];
 

@@ -4,19 +4,22 @@
 
 ### CI (`docker-build.yml`)
 
-Triggers on push/PR to `main` or `develop`. Runs:
+Triggers on push/PR to `main` or `dev`. Runs:
 
 1. **`scripts/ci.sh`** — single source of truth, runs locally and in CI:
-   - Secrets scan (`scripts/check-secrets.sh`)
+   - Secrets scan of all tracked files, including database URLs with passwords (`scripts/check-secrets.sh`)
    - JS syntax check (`scripts/check-syntax.sh`)
    - Branch name validation (`scripts/check-branch-name.sh`)
    - `.env.example` check (`scripts/check-env-example.sh`)
-   - Docker build
-   - Service startup with `docker-compose.yml`
-   - Health check (backend API, blockchain node, frontend)
-   - Cleanup (`docker compose down -v`)
+   - Unit tests (`node --test tests/unit/`)
+   - Docker build of `docker-compose.yml`, using a throwaway env file with
+     generated secrets (your own `.env` is not read or changed)
+   - Config check and Docker build of the production stack (`docker-compose.prod.yml`)
+   - All integration test categories (`tests/run-tests.sh all`) on the isolated
+     test stack (`docker-compose.test.yml`: own ports and volumes)
+   - Cleanup of the test stack only (`down -v`); development volumes are untouched
 
-2. **Trivy vulnerability scan** — filesystem scan, results uploaded to GitHub Security tab.
+2. **Trivy vulnerability scan** — filesystem scan, results uploaded to GitHub Security tab. The job **fails** on HIGH or CRITICAL findings that have a fix available. The action is pinned to a commit.
 
 On failure, docker logs output for debugging.
 

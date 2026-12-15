@@ -12,7 +12,7 @@ http://localhost:4000
 
 ## Authentication
 
-**All endpoints require an API key via `x-api-key` header** (set via `INSTITUTION_API_KEY` env var). Except `/api/health`, which is public. The dev-only `/voter-picker` page is disabled unless `ENABLE_VOTER_PICKER=true` (never in production).
+**All endpoints require an API key via `x-api-key` header** (set via `INSTITUTION_API_KEY` env var). Except `/api/health`, which is public.
 
 **As of audit resolution C-09:** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require authentication to prevent PII disclosure.
 
@@ -22,7 +22,7 @@ Restricted to the backend service URL only (set via `BACKEND_URL` env var). No b
 
 ## Rate Limiting
 
-General rate limit: 100 requests per 15 minutes per IP. Stricter limits on lookup/search endpoints.
+This service has no rate limit of its own. The backend is its only caller and applies the limits (see [backend.md](backend.md)).
 
 ## Error Response Shape
 
@@ -185,22 +185,6 @@ Search members by institution ID or full name.
 
 ---
 
-## Voter Picker Tool
-
-### `GET /voter-picker`
-
-Returns an HTML page that renders a browser-based member browser with filtering, search, and pagination. Provides a developer-friendly way to pick an unused member ID for registration testing.
-
-**Availability:** dev only. Mounted only when `NODE_ENV !== "production"` **and** `ENABLE_VOTER_PICKER=true`; otherwise the route returns 404.
-
-**Auth:** the page itself is static. It asks for the institution API key once (kept in `sessionStorage`) and sends it as `x-api-key` on its data requests. The key is never embedded in the HTML.
-
-**Response 200:** `text/html`
-
-The page auto-refreshes every 10 seconds and includes direct links to the frontend registration page and admin panel.
-
----
-
 ## Seed Data
 
 `config/seed.js` generates 500 members:
@@ -215,7 +199,7 @@ Seeded in batches of 50 rows per insert. Departments and names are randomly sele
 
 ## Database
 
-`config/database.js` initializes the `institution_members` table (with retry logic — up to 15 attempts, 3s apart, exits on failure). Table schema:
+The database and the `institution_members` table are created by MySQL on the first start of an empty data volume (`services/backend/migrations/000_institution_db.sh`), not by this service, which connects as the application user and has no root access. An existing volume is not touched. On start, `config/database.js` seeds the sample directory if the table is empty (retry: up to 15 attempts, 3s apart, exits on failure). Table schema:
 
 | Column           | Type         | Notes                     |
 | ---------------- | ------------ | ------------------------- |

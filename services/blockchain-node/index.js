@@ -66,7 +66,6 @@ if (process.env.NODE_ENV !== "production") {
         metrics: "/metrics",
         vote: "/vote",
         mine: "/mine",
-        transactions: "/transactions/new",
         merkle: "/merkle/stats",
         elections: "/elections/:electionId/results",
         nullifier: "/nullifier/:nullifier",
@@ -309,6 +308,7 @@ async function handleMessage(senderId, message) {
       }
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
+        await blockchain.savePending();
         nodeMonitor.recordVoteProcessed();
         metrics.recordVoteProcessed();
         peerManager.broadcastVote(transaction);
@@ -353,40 +353,6 @@ async function handleMessage(senderId, message) {
       }
       break;
 
-    case "TRANSACTION":
-      console.log("[MSG] Received transaction");
-      try {
-        blockchain.addTransaction(message.data);
-        nodeMonitor.recordTransactionProcessed();
-        metrics.recordTransactionProcessed(0);
-        peerManager.broadcastMessage(message);
-      } catch (error) {
-        console.error("Error adding transaction:", error.message);
-      }
-      break;
-
-    case "MINE":
-      console.log("[MSG] Received mining request");
-      try {
-        const { block: minedBlock, pendingSnapshot: minedSnapshot } =
-          await blockchain.createBlock(nodeId);
-        minedBlock.signBlock(nodeKeyPair.privateKey);
-
-        if (
-          await blockchain.addBlock(minedBlock, nodeId, minedBlock.signature)
-        ) {
-          blockchain.commitBlock(minedBlock, minedSnapshot);
-          nodeMonitor.recordBlockProduced(minedBlock);
-          nodeMonitor.updateChainHeight(blockchain.chain.length);
-          metrics.recordBlockCreated(minedBlock);
-          peerManager.broadcastBlock(minedBlock);
-          console.log("New block mined and added to chain");
-        }
-      } catch (error) {
-        console.error("Error mining block:", error.message);
-      }
-      break;
-
     default:
       console.log(`[MSG] Unknown message type: ${message.type}`);
   }
@@ -428,11 +394,14 @@ app.use("/", createMetricsRoutes(nodeMonitor, metrics));
 
 // ==================== REMAINING ROUTES ====================
 
-app.get("/peers", (req, res) => {
+// Only /health, / and the Prometheus metrics are open. Everything else,
+// including read-only views of votes and peers, needs the API key: the
+// backend is the only client.
+app.get("/peers", apiKeyAuth, (req, res) => {
   res.json(peerManager.getStats());
 });
 
-app.get("/peers/discovery-status", (req, res) => {
+app.get("/peers/discovery-status", apiKeyAuth, (req, res) => {
   const stats = peerManager.getStats();
   const peersEnv = process.env.PEERS
     ? process.env.PEERS.split(",").filter((p) => p.trim())
@@ -450,53 +419,7 @@ app.get("/peers/discovery-status", (req, res) => {
   });
 });
 
-app.post("/nodes/register", apiKeyAuth, (req, res) => {
-  const nodes = req.body.nodes || [];
-
-  if (nodes.length === 0) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply a valid list of nodes" });
-  }
-
-  const validNodes = nodes.filter((n) => {
-    try {
-      new URL(n);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-
-  validNodes.forEach((node) => {
-    blockchain.registerNode(node);
-  });
-
-  res.json({
-    message: "New nodes have been added",
-    total: validNodes.length,
-    totalNodes: Array.from(blockchain.nodes),
-  });
-});
-
-app.post("/validators/register", apiKeyAuth, (req, res) => {
-  const { validatorId, publicKey } = req.body;
-
-  if (!validatorId || !publicKey) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply validator ID and public key" });
-  }
-
-  blockchain.registerValidator(validatorId, publicKey);
-
-  res.json({
-    message: "New validator has been registered",
-    validators: Array.from(blockchain.validators.keys()),
-  });
-});
-
-app.get("/elections/:electionId/results", (req, res) => {
+app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   const electionId = req.params.electionId;
   // Strip any identity fields that legacy (pre-authority) transactions carried
   const votes = blockchain
@@ -510,7 +433,7 @@ app.get("/elections/:electionId/results", (req, res) => {
   });
 });
 
-app.get("/nullifier/:nullifier", (req, res) => {
+app.get("/nullifier/:nullifier", apiKeyAuth, (req, res) => {
   const nullifier = req.params.nullifier;
   const isUsed = blockchain.isNullifierUsed(nullifier);
 
@@ -533,7 +456,6 @@ app.use((req, res) => {
       "GET /peers",
       "POST /mine",
       "POST /vote",
-      "POST /transactions/new",
       "GET /elections/:electionId/results",
     ],
   });
@@ -645,9 +567,13 @@ if (process.env.PEERS) {
 // Graceful shutdown
 });
 
-process.on("SIGINT", async () => {
+// Docker stops containers with SIGTERM; Ctrl+C sends SIGINT
+async function shutdown() {
   console.log("\nShutting down gracefully...");
-  await blockchain.saveChain();
+  // Blocks are written when they are added; only the pending pool is saved here
+  await blockchain
+    .savePending()
+    .catch((err) => console.error("Error saving pending pool:", err.message));
   peerManager.shutdown();
   securityMonitor.destroy();
   const forceExit = setTimeout(() => {
@@ -659,6 +585,8 @@ process.on("SIGINT", async () => {
     console.log("Server closed");
     process.exit(0);
   });
-});
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 module.exports = { app, server, blockchain, peerManager, nodeMonitor };

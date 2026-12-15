@@ -33,15 +33,19 @@ Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory 
 
 ## Rate Limiting
 
-| Limiter           | Window | Max | Applied To                            |
-| ----------------- | ------ | --- | ------------------------------------- |
-| `registerLimiter` | 15m    | 5   | POST /api/users/register              |
-| `loginLimiter`    | 15m    | 10  | POST /api/users/login                 |
-| `otpLimiter`      | 15m    | 5   | POST /api/users/send-otp, /verify-otp |
-| `voteLimiter`     | 1h     | 10  | POST /api/elections/:id/vote          |
-| `generalLimiter`  | 15m    | 100 | All other endpoints                   |
+| Limiter           | Window | Max  | Counted per       | Applied To                                         |
+| ----------------- | ------ | ---- | ----------------- | -------------------------------------------------- |
+| `registerLimiter` | 15m    | 5    | address + account | POST /api/users/register                           |
+| `loginLimiter`    | 15m    | 10   | address + account | POST /api/users/login                              |
+| `otpLimiter`      | 15m    | 5    | address + account | POST /api/users/send-otp, /verify-otp, signing-key |
+| `authIpLimiter`   | 15m    | 6000 | address           | all of the three above together                    |
+| `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
+| `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
+| `generalLimiter`  | 15m    | 20000 | address          | every request                                      |
 
-All return `429 Too Many Requests` with `RateLimit-*` headers.
+All return `429 Too Many Requests` with `RateLimit-*` headers. Voters on campus
+share one public address, so sign-in limits are counted per address + account;
+the per-address ceilings are set with `RATE_LIMIT_*` (see the environment docs).
 
 **Body parser limit:** 1mb max payload. **Trust proxy:** enabled (1 level) for accurate client IP behind reverse proxy. **404 handler:** returns `{ "error": "Not Found", "message": "<method> <path> does not exist", "status": 404 }` without exposing available routes.
 
@@ -147,7 +151,6 @@ Register a new voter. Requires the `registrationToken` from `/verify-otp`; it is
   "institutionId": "STU00001",
   "password": "strongPassword123",
   "publicKey": "ecdsa-p256-public-key-base64",
-  "encryptionPublicKey": "rsa-oaep-public-key-base64",
   "registrationToken": "token from /verify-otp"
 }
 ```
@@ -164,8 +167,7 @@ Register a new voter. Requires the `registrationToken` from `/verify-otp`; it is
     "username": "John Smith",
     "role": "student",
     "email": "john.smith1@university.edu",
-    "publicKey": "...",
-    "encryptionPublicKey": "..."
+    "publicKey": "..."
   },
   "electionsRegistered": 2
 }
@@ -195,6 +197,8 @@ Authenticate. JWT set as httpOnly cookie.
 | `password`      | string | yes      | Account password                                                                        |
 | `loginType`     | string | no       | `"voter"` or `"admin"` — filters by role. Omit for any-role login (backward compatible) |
 
+`institutionId` is trimmed and upper-cased, then must match letters, digits, hyphen and underscore, 3–50 characters. Any other value is answered `400` with `"Invalid credentials"`.
+
 **Error responses:**
 
 | Status | Condition                                               |
@@ -213,8 +217,7 @@ Authenticate. JWT set as httpOnly cookie.
     "username": "John Smith",
     "role": "student",
     "email": "...",
-    "publicKey": "...",
-    "encryptionPublicKey": "..."
+    "publicKey": "..."
   }
 }
 ```
@@ -235,10 +238,41 @@ Get the current authenticated user's profile.
   "role": "student",
   "email": "john.smith1@university.edu",
   "publicKey": "...",
-  "encryptionPublicKey": "...",
   "createdAt": "2026-07-15T12:00:00.000Z"
 }
 ```
+
+### `POST /api/users/me/signing-key/code`
+
+Email a 6-digit code to the logged-in voter. The code is needed to replace
+the signing key (new device, or browser storage was cleared).
+
+**Auth:** required. **Rate limit:** OTP limiter (5 per 15 minutes per IP).
+
+**Response 200:** `{ "message": "...", "maskedEmail": "j***n@university.edu", "expiresInMinutes": 10 }`
+
+### `PUT /api/users/me/signing-key`
+
+Replace the voter's signing key. The voter app calls this when the device has
+no usable voting keys. The nullifier is derived from the user ID, so a new key
+cannot be used to vote twice. The change is written to the audit log
+(`SIGNING_KEY_REPLACED`).
+
+**Auth:** required. **Rate limit:** OTP limiter.
+
+**Body:**
+
+```json
+{
+  "password": "account password",
+  "code": "123456",
+  "publicKey": "base64 SPKI DER, ECDSA P-256"
+}
+```
+
+**Response 200:** `{ "message": "Signing key replaced", "publicKey": "..." }`
+
+**Errors:** `400` wrong password, wrong or expired code, or a key that is not P-256.
 
 ---
 
@@ -300,6 +334,9 @@ Get a single election with candidates and, once results are released, the vote t
 ### `POST /api/elections`
 
 Create an election. Auto-registers all existing verified users.
+
+Send `startDate` and `endDate` as ISO 8601 with a time zone (`Z` or an offset).
+A value without a zone is read in the backend's own zone (UTC in Docker).
 
 **Auth:** adminAuth
 
@@ -481,7 +518,7 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 }
 ```
 
-**Errors:** 400 (invalid package, nullifier, key or signature; already voted), 403 (administrator; voting closed), 409 (vote already recorded / in progress), 503 (blockchain node unavailable — nothing was recorded).
+**Errors:** 400 (invalid package, nullifier, key or signature; already voted), 403 (administrator; voting closed), 409 (vote already recorded / in progress; when the ledger already held the vote but the database did not, the database is completed from the ledger and the response carries that vote's `receipt`), 503 (blockchain node unavailable — nothing was recorded).
 
 ### Vote Lifecycle
 
@@ -532,7 +569,7 @@ Get all elections with statistics (candidates count, registrations, votes, per-c
 
 Sanitised, cached (3 s) copies of node data for the explorers. Browsers never call the nodes and never hold a node API key. Vote transactions are returned without `voterId`, `publicKey` or `signature`.
 
-- `GET /api/blockchain/chain` → `{ chain, length }`
+- `GET /api/blockchain/chain?last=N` → `{ chain, length, from, totalVotes }` — the newest N blocks (default 200, rounded up to a multiple of 200, max 2000). `length` is the total number of blocks.
 - `GET /api/blockchain/node-status`
 - `GET /api/blockchain/network-status`
 
