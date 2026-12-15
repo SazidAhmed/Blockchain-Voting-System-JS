@@ -12,13 +12,9 @@ const { withAdminAudit } = require("../../middleware/auditMiddleware");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
 const { wrapElectionKey } = require("../../utils/electionKeys");
 const { computeElectionTally } = require("../../services/tally");
+const { getClientIp } = require("./clientIp");
 
 const adminLogger = new AdminAuditLogger(pool);
-
-// req.ip honours the trust-proxy setting; raw X-Forwarded-For is client-controlled
-function getClientIp(req) {
-  return req.ip || req.socket?.remoteAddress || "unknown";
-}
 
 // @route   POST /api/elections
 // @desc    Create a new election
@@ -201,14 +197,36 @@ router.post(
 // @access  Public
 router.get("/", async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 20;
-    const offset = parseInt(req.query.offset) || 0;
+    const parsedLimit = parseInt(req.query.limit, 10);
+    const parsedOffset = parseInt(req.query.offset, 10);
+    const limit = parsedLimit > 0 ? Math.min(parsedLimit, 200) : 20;
+    const offset = parsedOffset > 0 ? parsedOffset : 0;
     const [elections] = await pool.query(
-      "SELECT id, title, description, start_date, end_date, status, created_at FROM elections ORDER BY created_at DESC LIMIT ? OFFSET ?",
+      `SELECT id, title, description, start_date, end_date, status, created_at FROM elections
+       ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
+                created_at DESC, id DESC
+       LIMIT ? OFFSET ?`,
       [limit, offset],
     );
 
     res.json(elections);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// @route   GET /api/elections/my-votes
+// @desc    IDs of the elections the caller has voted in
+// @access  Private
+// Registered before /:id so that "my-votes" is not read as an election ID.
+router.get("/my-votes", auth, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT election_id FROM voter_registrations WHERE user_id = ? AND status = 'voted'",
+      [req.user.id],
+    );
+    res.json({ electionIds: rows.map((r) => r.election_id) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

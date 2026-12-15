@@ -70,7 +70,7 @@ async function tallyFromLedger(election, candidates) {
   if (!privateKey) throw new Error("Election has no tally key");
 
   const { tally, counted, invalid, rejectedSignatures, duplicates, uniqueNullifiers } =
-    countBallots(
+    await countBallots(
       ledgerVotes,
       privateKey,
       election.id,

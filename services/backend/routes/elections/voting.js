@@ -199,6 +199,17 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
   const electionId = String(req.params.id);
   const userId = req.user.id;
   let connection;
+  // Ends the transaction and returns the connection to the pool before any
+  // audit logging, which needs a pooled connection of its own.
+  const finish = async (action) => {
+    const conn = connection;
+    connection = null;
+    try {
+      await conn[action]();
+    } finally {
+      conn.release();
+    }
+  };
   try {
     if (NON_VOTING_ROLES.has(req.user.role)) {
       return res
@@ -353,7 +364,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
         registration = { id: insertResult.insertId, status: "registered" };
       } catch (insertErr) {
         if (insertErr.code === "ER_DUP_ENTRY") {
-          await connection.rollback();
+          await finish("rollback");
           return res.status(409).json({
             message: "A vote for this account is already being processed",
           });
@@ -363,7 +374,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     }
 
     if (registration.status === "voted") {
-      await connection.rollback();
+      await finish("rollback");
       await auditLogger.logDoubleVoteAttempt(
         userId,
         electionId,
@@ -376,7 +387,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     }
 
     if (registration.status === "revoked") {
-      await connection.rollback();
+      await finish("rollback");
       return res
         .status(400)
         .json({ message: "Your registration has been revoked" });
@@ -430,7 +441,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
           "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
           [registration.id],
         );
-        await connection.commit();
+        await finish("commit");
         return res.status(409).json({
           message: "Your vote has already been recorded",
           ...(onChain && {
@@ -442,7 +453,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
           }),
         });
       }
-      await connection.rollback();
+      await finish("rollback");
       console.error(
         "Blockchain node rejected or unreachable, vote not recorded:",
         blockchainError.message,
@@ -479,7 +490,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
           "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
           [registration.id],
         );
-        await connection.commit();
+        await finish("commit");
         await auditLogger.logDoubleVoteAttempt(
           userId,
           electionId,
@@ -498,9 +509,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
       [registration.id],
     );
 
-    await connection.commit();
-    connection.release();
-    connection = null;
+    await finish("commit");
 
     // Auto-mine the pending vote into a block (L-01)
     await mineWithRetry();
@@ -526,7 +535,7 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
   } catch (err) {
     console.error(err);
     if (connection) {
-      await connection.rollback().catch(() => {});
+      await finish("rollback").catch(() => {});
     }
 
     await auditLogger.logVote(
@@ -538,8 +547,6 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     );
 
     res.status(500).json({ message: "Server error" });
-  } finally {
-    if (connection) connection.release();
   }
 });
 

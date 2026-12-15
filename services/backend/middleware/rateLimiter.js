@@ -73,7 +73,7 @@ const voteLimiter = createLimiter({
 });
 const generalLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: envInt("RATE_LIMIT_GENERAL_MAX", 20000),
+  max: envInt("RATE_LIMIT_GENERAL_MAX", 100000),
   message: "Too many requests from this IP, please try again later",
 });
 const otpLimiter = [
