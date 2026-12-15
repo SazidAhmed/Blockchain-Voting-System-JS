@@ -121,13 +121,20 @@ node_has_vote() {
 
 # True when every node reports the same value for <function> (e.g. node_tip)
 nodes_agree() {
-  local fn="$1" port first="" value
-  for port in "${BLOCKCHAIN_PORTS[@]}"; do
-    value=$("$fn" "$port")
-    [ -n "$value" ] || return 1
-    [ -z "$first" ] && first="$value"
-    [ "$value" = "$first" ] || return 1
+  local fn="$1" port first value i
+  # Votes are mined in the background after the reply, so allow a short wait
+  for i in $(seq 1 10); do
+    first=""
+    for port in "${BLOCKCHAIN_PORTS[@]}"; do
+      value=$("$fn" "$port")
+      if [ -z "$value" ]; then first=""; break; fi
+      [ -z "$first" ] && first="$value"
+      if [ "$value" != "$first" ]; then first=""; break; fi
+    done
+    [ -n "$first" ] && return 0
+    sleep 1
   done
+  return 1
 }
 
 # Helper assert

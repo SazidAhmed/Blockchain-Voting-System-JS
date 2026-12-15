@@ -61,11 +61,37 @@ async function mineWithRetry(maxRetries = 3, delay = 1000) {
   }
 }
 
+// One mining loop per process. A call while a loop runs does not start a
+// second one; it asks the running loop for one more round, so every vote
+// accepted before the call is in a block when the returned promise settles.
+// The promise never rejects (mineWithRetry logs its failures).
+let miningRun = null;
+let mineAgain = false;
+function mine() {
+  if (miningRun) {
+    mineAgain = true;
+    return miningRun;
+  }
+  miningRun = (async () => {
+    try {
+      do {
+        mineAgain = false;
+        await mineWithRetry();
+      } while (mineAgain);
+    } catch (err) {
+      console.error("Mining loop failed:", err.message);
+    } finally {
+      miningRun = null;
+    }
+  })();
+  return miningRun;
+}
+
 // The vote the ledger holds for this nullifier, or null. Pending votes are
-// not listed until mined, so mine first.
+// not listed until mined, so mine first and wait for it.
 async function findLedgerVote(electionId, nullifier) {
   try {
-    await mineWithRetry();
+    await mine();
     const { data } = await blockchainApi.get(
       `/elections/${encodeURIComponent(electionId)}/results`,
     );
@@ -517,9 +543,6 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
 
     await finish("commit");
 
-    // Auto-mine the pending vote into a block (L-01)
-    await mineWithRetry();
-
     // Participation is logged; nothing that links to the ballot is
     await auditLogger.logVote(
       userId,
@@ -538,6 +561,10 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
         timestamp: receipt.timestamp || timestamp,
       },
     });
+
+    // Mine the pending vote into a block (L-01) after answering. The node
+    // keeps pending votes on disk and the tally mines before it counts.
+    mine();
   } catch (err) {
     console.error(err);
     if (connection) {

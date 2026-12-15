@@ -93,7 +93,7 @@ What this does **not** give:
   trusting the operator. Removing that trust needs blind signatures or
   anonymous credentials plus threshold decryption — see
   [vote-integrity.md](./vote-integrity.md) → Residual risks.
-- Votes are mined right after submission, so the time of a request and the time
+- Votes are mined right after the reply, so the time of a request and the time
   of a block can be matched.
 
 ## Client-Side Key Manager

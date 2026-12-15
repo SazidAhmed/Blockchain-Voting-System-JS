@@ -34,6 +34,9 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
    Only after the node accepts does it insert `votes_meta`, mark the registration `voted` and commit.
 5. The node verifies the authority signature and the transaction hash, rejects a nullifier it has already seen,
    and queues the transaction for the next block.
+6. The backend answers the voter once the vote is committed and the participation audit entry is written, then
+   mines in the background: one mining loop per process, and votes that arrive during a round get one more round.
+   Pending votes are stored on disk by the node, and the tally mines before it counts, so an unmined vote is not lost.
 
 ## Guarantees
 
@@ -49,7 +52,7 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
 
 - The backend operator holds `NULLIFIER_SECRET` and can recompute which nullifier belongs to which user.
   Removing that requires blind signatures or anonymous credentials.
-- Votes are mined one per block right after submission, so timing still correlates a voter's request with a block.
+- Votes are mined right after the reply, so timing still correlates a voter's request with a block.
   Batching or mixing would reduce this.
 - The backend still holds the election private keys (encrypted at rest, see below). Threshold decryption would remove this single point of trust.
 

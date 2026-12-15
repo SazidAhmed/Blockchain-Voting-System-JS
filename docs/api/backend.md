@@ -500,7 +500,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 - requires the timestamp to be within 15 minutes in the past / 2 minutes in the future;
 - requires the election to be `active` and between its start and end dates;
 - requires `publicKey` to equal the account's registered key and `nullifier` to equal the server-derived value;
-- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing.
+- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing;
+- answers once the vote is committed and the participation audit entry is written. Mining happens afterwards in the background (one loop per backend process), so `blockIndex` in the receipt is the node's planned block, not a confirmation. The node keeps pending votes on disk and the tally mines before it counts.
 
 **Auth:** required
 
@@ -545,8 +546,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 6. `GET /api/elections` — list active elections
 7. `GET /api/elections/:id/nullifier` — get the voter's server-derived nullifier
 8. `POST /api/elections/:id/vote` — cast encrypted, signed ballot
-9. Backend submits the vote-authority-signed transaction to the node `POST /vote`; mined into a block
-10. Receipt returned with transaction hash for verification
+9. Backend submits the vote-authority-signed transaction to the node `POST /vote`
+10. Receipt returned with transaction hash for verification; the vote is mined into a block right after the reply
 
 ---
 
