@@ -3,6 +3,8 @@
 const crypto = require("crypto");
 const { canonicalVoteTx } = require("../utils/voteAuthority");
 
+const YIELD_EVERY = 200;
+
 let authorityPublicKey = null;
 function getAuthorityPublicKey() {
   if (!authorityPublicKey) {
@@ -33,7 +35,9 @@ function authoritySignatureValid(tx) {
 // is the first one for its nullifier, decrypts with the election key, names
 // this election and names one of this election's candidates.
 // candidateIds: Set of candidate IDs as strings.
-function countBallots(ledgerVotes, privateKey, electionId, candidateIds) {
+// It yields to the event loop every YIELD_EVERY ballots so a large tally does
+// not stall other requests.
+async function countBallots(ledgerVotes, privateKey, electionId, candidateIds) {
   const tally = {};
   const seen = new Set();
   let counted = 0;
@@ -41,7 +45,11 @@ function countBallots(ledgerVotes, privateKey, electionId, candidateIds) {
   let rejectedSignatures = 0;
   let duplicates = 0;
 
+  let processed = 0;
   for (const tx of ledgerVotes) {
+    if (++processed % YIELD_EVERY === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     if (!authoritySignatureValid(tx)) {
       rejectedSignatures++;
       continue;

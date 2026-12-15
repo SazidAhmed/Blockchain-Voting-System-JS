@@ -46,8 +46,8 @@ function vote(ballot, { nullifier } = {}) {
 const count = (votes) =>
   countBallots(votes, election.privateKey, ELECTION_ID, CANDIDATES);
 
-test("valid ballots are counted per candidate", () => {
-  const r = count([
+test("valid ballots are counted per candidate", async () => {
+  const r = await count([
     vote({ candidateId: 1, electionId: "7" }),
     vote({ candidateId: 2, electionId: "7" }),
     vote({ candidateId: 2, electionId: 7 }),
@@ -57,34 +57,34 @@ test("valid ballots are counted per candidate", () => {
   assert.strictEqual(r.invalid + r.rejectedSignatures + r.duplicates, 0);
 });
 
-test("a second vote with the same nullifier is not counted", () => {
+test("a second vote with the same nullifier is not counted", async () => {
   const first = vote({ candidateId: 1, electionId: "7" });
   const second = vote(
     { candidateId: 2, electionId: "7" },
     { nullifier: first.nullifier },
   );
-  const r = count([first, second]);
+  const r = await count([first, second]);
   assert.deepStrictEqual(r.tally, { 1: 1 });
   assert.strictEqual(r.duplicates, 1);
   assert.strictEqual(r.uniqueNullifiers, 1);
 });
 
-test("a vote changed after the authority signed it is not counted", () => {
+test("a vote changed after the authority signed it is not counted", async () => {
   const forged = {
     ...vote({ candidateId: 1, electionId: "7" }),
     encryptedBallot: vote({ candidateId: 2, electionId: "7" }).encryptedBallot,
   };
-  const r = count([forged]);
+  const r = await count([forged]);
   assert.deepStrictEqual(r.tally, {});
   assert.strictEqual(r.rejectedSignatures, 1);
 });
 
-test("ballots for another election, an unknown candidate or garbage are invalid", () => {
+test("ballots for another election, an unknown candidate or garbage are invalid", async () => {
   const garbage = vote({ candidateId: 1, electionId: "7" });
   garbage.encryptedBallot = Buffer.from("not a ciphertext").toString("base64");
   garbage.authoritySignature = signVoteTransaction(garbage);
 
-  const r = count([
+  const r = await count([
     vote({ candidateId: 1, electionId: "8" }),
     vote({ candidateId: 99, electionId: "7" }),
     garbage,
@@ -92,4 +92,14 @@ test("ballots for another election, an unknown candidate or garbage are invalid"
   assert.deepStrictEqual(r.tally, {});
   assert.strictEqual(r.counted, 0);
   assert.strictEqual(r.invalid, 3);
+});
+
+test("a large batch is counted completely and yields to the event loop", async () => {
+  const votes = Array.from({ length: 450 }, () => vote({ candidateId: 1, electionId: "7" }));
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 0);
+  const r = await count(votes);
+  clearInterval(timer);
+  assert.strictEqual(r.counted, 450);
+  assert.ok(ticks > 0, "other work ran while counting");
 });
