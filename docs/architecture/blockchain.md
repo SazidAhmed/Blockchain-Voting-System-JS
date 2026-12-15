@@ -138,12 +138,16 @@ If the LevelDB volume is destroyed, the node uses `NODE_PRIVATE_KEY` when it is 
 
 ## Network Recovery & Byzantine Tolerance
 
-`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations. The list is kept in memory: after review, restart the node to release a peer. Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus); a node that receives a block ahead of its tip requests the sender's chain.
+Nodes do not score or quarantine each other. A block or vote from a peer that fails validation is refused, and the node keeps listening. What protects the network:
 
-Quarantine excludes misbehaving peers until the node restarts. Full BFT consensus (PBFT) is a production target and is not implemented.
+- Every peer link needs the shared `BLOCKCHAIN_API_KEY` in the Socket.IO handshake.
+- Each block is signed by its validator, and the key is pinned (`TRUSTED_VALIDATORS`) or learned on first use and never replaced.
+- Every block and vote is fully validated (hashes, proof of work, signatures, unique nullifiers). Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus), and a node that receives a block ahead of its tip requests the sender's chain.
+
+Full BFT consensus (PBFT) is a production target and is not implemented.
 
 ## Further Reading
 
 - [Blockchain API](../api/blockchain-node.md) — all REST endpoints
-- [Security Architecture](../security/threat-model.md) — attack surfaces, BFT, quarantine, anomaly detection
+- [Security Architecture](../security/threat-model.md) — attack surfaces, BFT, peer validation
 - **New to blockchain?** See the [Knowledge Base](../knowledge/blockchain.md) for academic explanation of how blockchain works

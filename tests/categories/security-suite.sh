@@ -81,7 +81,7 @@ echo -e "\n${BLUE}[S6] Key-only routes without API key${NC}"
 NULLIFIER_HEX=$(printf 'a%.0s' $(seq 1 64))
 for route in "GET /chain" "GET /node" "GET /node/status" "GET /network/status" \
   "GET /peers" "GET /peers/discovery-status" "GET /elections/1/results" \
-  "GET /nullifier/$NULLIFIER_HEX" "GET /security/status" "GET /merkle/stats" \
+  "GET /nullifier/$NULLIFIER_HEX" "GET /merkle/stats" \
   "POST /vote" "POST /mine"; do
   method="${route%% *}"; path="${route#* }"
   code=$(curl -s -o /dev/null -w "%{http_code}" -X "$method" "$BLOCKCHAIN_URL$path" \

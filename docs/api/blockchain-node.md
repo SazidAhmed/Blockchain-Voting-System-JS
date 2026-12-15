@@ -22,17 +22,12 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - All Merkle endpoints except health
 - `/elections/:electionId/results`, `/elections/:electionId/vote-count`, `/nullifier/:nullifier` — votes and nullifier lookups
 - `/peers`, `/peers/discovery-status` — peer addresses and health
-- `/security/status`, `/security/report` — security monitor state
 
 **Public endpoints (no auth):**
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
-- `/metrics`, `/metrics/json`, `/metrics/blocks`, `/metrics/transactions` — counters scraped by Prometheus
-
-## CORS
-
-Restricted to `BACKEND_URL`, `FRONTEND_URL` env vars, and `localhost:5174` fallback. No browser origins permitted in production.
+- `/metrics`, `/metrics/json`, `/metrics/blocks` — counters scraped by Prometheus
 
 ## Rate Limiting
 
@@ -293,26 +288,6 @@ Same metrics in JSON format.
 ### `GET /metrics/blocks`
 
 Block production metrics.
-
-### `GET /metrics/transactions`
-
-Transaction processing metrics.
-
----
-
-## Security
-
-### `GET /security/status`
-
-Security monitor state: behavioral metrics, quarantined peers, BFT metrics, recovery status.
-
-**Auth:** API key required (`x-api-key` header)
-
-### `GET /security/report`
-
-Full security report.
-
-**Auth:** API key required (`x-api-key` header)
 
 ---
 

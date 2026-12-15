@@ -128,13 +128,6 @@
             "instant": true,
             "refId": "B",
             "legendFormat": "Transactions Processed"
-          },
-          {
-            "expr": "blockchain_byzantine_attacks_detected_total",
-            "format": "table",
-            "instant": true,
-            "refId": "C",
-            "legendFormat": "Byzantine Attacks Detected"
           }
         ],
         "fieldConfig": {
@@ -181,23 +174,6 @@
         ],
         "yaxes": [
           {"format": "ops", "label": "Blocks/sec"},
-          {"format": "short"}
-        ]
-      },
-      {
-        "id": 11,
-        "title": "Transaction Latency",
-        "type": "graph",
-        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 28},
-        "targets": [
-          {
-            "expr": "blockchain_transaction_latency_avg",
-            "legendFormat": "{{ instance }}",
-            "refId": "A"
-          }
-        ],
-        "yaxes": [
-          {"format": "ms", "label": "Latency (ms)"},
           {"format": "short"}
         ]
       }

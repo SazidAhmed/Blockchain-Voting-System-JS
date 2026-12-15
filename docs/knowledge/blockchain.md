@@ -105,8 +105,8 @@ This phased approach prevents accepting corrupted or partially-reconstructed cha
 `PeerManager` tracks each peer's status:
 
 - **Heartbeat**: Regular ping/pong to confirm liveness
-- **Health scoring**: Behavioral tracking over time
-- **Quarantine**: Nodes exhibiting suspicious behavior (invalid blocks, hash manipulation) are isolated before they can corrupt the chain
+- **Health**: A peer that misses heartbeats is marked unhealthy and recovers when it answers again
+- **Validation**: Invalid blocks and votes from any peer are refused, so they never reach the chain
 
 **Peer authentication (H-29):** Socket.IO connections require token authentication. Peers must present the correct `BLOCKCHAIN_API_KEY` during the handshake. Unauthorized connections are rejected at the transport level, preventing rogue nodes from broadcasting messages.
 
@@ -126,15 +126,9 @@ Tolerated:    1  (25% — below 33% threshold)
 Required honest: 3  (75% — above 67% threshold)
 ```
 
-### Behavior Tracking
+### Peer Validation
 
-Nodes earn trust scores based on:
-
-- Block validity (correct hashes, valid PoW)
-- Consistency with peer chains
-- Response time and reliability
-
-Nodes falling below trust thresholds are quarantined and excluded from consensus until they demonstrate valid behavior.
+Nodes do not score each other. Every block and vote from a peer is checked in full (hashes, proof of work, validator signature, vote-authority signature, unique nullifiers), so an invalid block is refused whoever sends it. Peers must also present the shared API key, and validator keys are pinned or learned on first use and never replaced.
 
 ---
 
