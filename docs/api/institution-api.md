@@ -107,11 +107,13 @@ Create a new member record.
 
 `role` must be one of: `student`, `teacher`, `staff`.
 
+Length limits match the table columns (see [Database](#database)). A value over its limit returns `400` with `{ "message": "<field> must be at most <n> characters." }`: `institution_id` 20, `full_name` 100, `email` 120, `department` 100, `year_level` 20.
+
 **Response 201:** Full member record.
 
 ### `PUT /api/members/:institutionId`
 
-Update a member's details. Same body as POST.
+Update a member's details. Same body as POST, without `institution_id`. The same length limits apply.
 
 **Auth:** API key required (`x-api-key` header)
 
@@ -210,10 +212,10 @@ The database and the `institution_members` table are created by MySQL on the fir
 | Column           | Type         | Notes                     |
 | ---------------- | ------------ | ------------------------- |
 | `id`             | INT PK       | AUTO_INCREMENT            |
-| `institution_id` | VARCHAR(50)  | UNIQUE, upper-cased       |
-| `full_name`      | VARCHAR(255) |                           |
-| `email`          | VARCHAR(255) | UNIQUE                    |
+| `institution_id` | VARCHAR(20)  | UNIQUE, upper-cased       |
+| `full_name`      | VARCHAR(100) |                           |
+| `email`          | VARCHAR(120) | UNIQUE                    |
 | `role`           | ENUM         | student, teacher, staff   |
-| `department`     | VARCHAR(255) |                           |
-| `year_level`     | VARCHAR(50)  | Nullable (teachers/staff) |
+| `department`     | VARCHAR(100) |                           |
+| `year_level`     | VARCHAR(20)  | Nullable (teachers/staff) |
 | `is_voter`       | BOOLEAN      | Default 0                 |

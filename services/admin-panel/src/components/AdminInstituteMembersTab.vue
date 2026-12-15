@@ -178,6 +178,7 @@
             v-model="form.institution_id"
             class="form-input"
             placeholder="e.g. STU00501"
+            maxlength="20"
           />
         </div>
         <div class="form-group" v-else>
@@ -191,6 +192,7 @@
             v-model="form.full_name"
             class="form-input"
             placeholder="e.g. John Smith"
+            maxlength="100"
           />
         </div>
 
@@ -201,6 +203,7 @@
             type="email"
             class="form-input"
             placeholder="e.g. john@university.edu"
+            maxlength="120"
           />
         </div>
 
@@ -232,6 +235,7 @@
             v-model="form.department"
             class="form-input"
             placeholder="e.g. Computer Science"
+            maxlength="100"
           />
         </div>
 
