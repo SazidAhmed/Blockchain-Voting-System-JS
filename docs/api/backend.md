@@ -464,7 +464,7 @@ Check if current user is registered for an election.
 
 **Auth:** required
 
-**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null }`
+**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null, "serverTime": 1720000000000 }`. `serverTime` is the server clock in ms; the vote page uses it to decide whether voting is open, so a wrong device clock does not matter.
 
 ### `POST /api/elections/:id/candidates`
 
@@ -486,11 +486,11 @@ Remove a candidate. Allowed only while the election is pending and not locked; o
 
 ### `GET /api/elections/:id/nullifier`
 
-Returns the caller's nullifier for the election: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. The client signs its vote package over exactly this value. See [vote-integrity.md](../architecture/vote-integrity.md).
+Returns the caller's nullifier for the election, `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`, and the server time. The client signs its vote package over exactly this nullifier and uses `serverTime` as the package timestamp, never the device clock. See [vote-integrity.md](../architecture/vote-integrity.md).
 
 **Auth:** required. `admin` and `board_member` get 403.
 
-**Response 200:** `{ "nullifier": "64-hex" }`
+**Response 200:** `{ "nullifier": "64-hex", "serverTime": 1720000000000 }`
 
 ### `POST /api/elections/:id/vote`
 
@@ -500,7 +500,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 - requires the timestamp to be within 15 minutes in the past / 2 minutes in the future;
 - requires the election to be `active` and between its start and end dates;
 - requires `publicKey` to equal the account's registered key and `nullifier` to equal the server-derived value;
-- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing.
+- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing;
+- answers once the vote is committed and the participation audit entry is written. Mining happens afterwards in the background (one loop per backend process), so `blockIndex` in the receipt is the node's planned block, not a confirmation. The node keeps pending votes on disk and the tally mines before it counts.
 
 **Auth:** required
 
@@ -545,8 +546,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 6. `GET /api/elections` — list active elections
 7. `GET /api/elections/:id/nullifier` — get the voter's server-derived nullifier
 8. `POST /api/elections/:id/vote` — cast encrypted, signed ballot
-9. Backend submits the vote-authority-signed transaction to the node `POST /vote`; mined into a block
-10. Receipt returned with transaction hash for verification
+9. Backend submits the vote-authority-signed transaction to the node `POST /vote`
+10. Receipt returned with transaction hash for verification; the vote is mined into a block right after the reply
 
 ---
 
