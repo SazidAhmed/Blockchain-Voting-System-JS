@@ -1,5 +1,4 @@
 const express = require("express");
-const cors = require("cors");
 const helmet = require("helmet");
 const crypto = require("crypto");
 const http = require("http");
@@ -75,31 +74,10 @@ if (process.env.NODE_ENV !== "production") {
   });
 }
 
-const nodeAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-if (nodeAllowedOrigins.length === 0) {
-  nodeAllowedOrigins.push(process.env.BACKEND_URL || "http://localhost:3000");
-  nodeAllowedOrigins.push(process.env.FRONTEND_URL || "http://localhost:5173");
-  nodeAllowedOrigins.push("http://localhost:5174");
-}
-
 // Public health endpoint (used by Docker healthchecks — no auth required)
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok", nodeId, timestamp: Date.now() });
 });
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin) return callback(null, true);
-      if (nodeAllowedOrigins.indexOf(origin) !== -1)
-        return callback(null, true);
-      callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-  }),
-);
 
 // Create HTTP server
 const server = http.createServer(app);
@@ -109,10 +87,6 @@ const io = socketIo(server, {
   // A full-chain message easily exceeds the 1 MB default, which closes the
   // link. Peers are authenticated by API key.
   maxHttpBufferSize: 100 * 1024 * 1024,
-  cors: {
-    origin: process.env.PEERS ? process.env.PEERS.split(",") : [],
-    methods: ["GET", "POST"],
-  },
 });
 
 // Initialize blockchain

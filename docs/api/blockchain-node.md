@@ -29,10 +29,6 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - `/health` — healthcheck (used by Docker and monitoring)
 - `/metrics`, `/metrics/json`, `/metrics/blocks` — counters scraped by Prometheus
 
-## CORS
-
-Restricted to `BACKEND_URL`, `FRONTEND_URL` env vars, and `localhost:5174` fallback. No browser origins permitted in production.
-
 ## Rate Limiting
 
 General rate limiting applied to all endpoints.
