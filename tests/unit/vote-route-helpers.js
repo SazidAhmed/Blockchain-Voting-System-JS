@@ -134,7 +134,7 @@ async function setupVoteRoute() {
   app.use(express.json());
   app.use("/e", require(path.join(backend, "routes/elections/voting")));
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   const base = `http://127.0.0.1:${server.address().port}/e/1`;
   const token = (id) => jwt.sign({ id, role: "student" }, process.env.JWT_SECRET);

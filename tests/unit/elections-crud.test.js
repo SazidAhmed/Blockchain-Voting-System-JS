@@ -96,7 +96,7 @@ async function serve(t) {
   app.use(express.json());
   app.use("/e", require(path.join(backend, "routes/elections/crud")));
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   t.after(() => {
     [console.error, console.log, console.warn] = log;

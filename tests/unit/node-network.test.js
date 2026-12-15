@@ -46,13 +46,16 @@ function vote(ballotSize = 200) {
   return { ...v, authoritySignature: signVoteTransaction(v) };
 }
 
+// A port is picked now and used later, so it must lie below the range the
+// system hands out by itself, or another process can take it in between
 async function freePort() {
-  return new Promise((resolve) => {
-    const s = net.createServer().listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
+  const port = crypto.randomInt(10000, 30000);
+  const free = await new Promise((resolve) => {
+    const s = net.createServer();
+    s.once("error", () => resolve(false));
+    s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
   });
+  return free ? port : freePort();
 }
 
 // A node process; `dir` keeps its LevelDB between restarts

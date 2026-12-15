@@ -49,7 +49,7 @@ test("my-votes and admin/all are served by their own routes", async (t) => {
   app.use(express.json());
   app.use("/api/elections", require(path.join(backend, "routes/elections")));
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   t.after(() => {
     server.close();

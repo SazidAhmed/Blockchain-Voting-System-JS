@@ -117,7 +117,7 @@ app.use("/api/users", loadBackend("routes/users"));
 let server;
 test.before(async () => {
   console.error = () => {};
-  server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
 });
 test.after(() => { server.close(); server.closeAllConnections(); });
 
