@@ -15,10 +15,12 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
 ## Flow
 
 1. The voter app calls `GET /api/elections/:id/nullifier`. The backend returns
-   `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:<electionId>:<userId>")`.
+   `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:<electionId>:<userId>")` and its own clock as `serverTime`.
    The value is deterministic per (voter, election) and cannot be linked to the user without the secret.
 2. The browser encrypts `{candidateId, timestamp, electionId}` with the election key, builds
    `{encryptedBallot, nullifier, electionId, timestamp}` and signs it with the voter's ECDSA key.
+   Both timestamps are the `serverTime` from step 1; the device clock is never used, so a voter whose clock is
+   wrong can still vote.
 3. `POST /api/elections/:id/vote`. The backend checks, in order:
    - the account role may vote (`admin` and `board_member` may not);
    - the timestamp is within 15 minutes in the past / 2 minutes in the future;

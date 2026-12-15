@@ -1,87 +1,89 @@
 #!/usr/bin/env node
-// Build a client-side vote package for integration tests, mirroring the
-// frontend's createVotePackage (services/frontend/src/services/crypto.js).
+// Build a client-side vote package for integration tests with the REAL
+// browser code (services/frontend/src/services/crypto.js), so the tests
+// exercise what voters actually send.
 //
 // Usage:
-//   node vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> [institutionId]
+//   node vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> <serverTime> [institutionId]
 //     Prints {encryptedBallot, nullifier, electionId, timestamp, signature, publicKey}.
-//     <nullifier> is the value from GET /api/elections/:id/nullifier.
+//     <nullifier> and <serverTime> come from GET /api/elections/:id/nullifier.
 //     The package is signed with the deterministic TEST key for institutionId
 //     (default STU00001), matching what the seed scripts register.
 //   node vote-package.js --public-key <institutionId>
 //     Prints the base64 SPKI public key to store in users.public_key.
-const crypto = require("crypto");
+const path = require("path");
+const { pathToFileURL } = require("url");
 const { testVoterKeyPair } = require("./test-voter-keys");
 
-function canonicalJson(obj) {
-  return JSON.stringify(obj, Object.keys(obj).sort());
+const CRYPTO_SERVICE = path.resolve(
+  __dirname,
+  "../../services/frontend/src/services/crypto.js",
+);
+
+// The browser module expects a window; Node provides the same Web Crypto
+async function loadCryptoService() {
+  globalThis.window = globalThis.window || { crypto: globalThis.crypto };
+  return (await import(pathToFileURL(CRYPTO_SERVICE))).default;
 }
 
-if (process.argv[2] === "--public-key") {
-  if (!process.argv[3]) {
-    console.error("usage: vote-package.js --public-key <institutionId>");
-    process.exit(1);
-  }
-  process.stdout.write(testVoterKeyPair(process.argv[3]).publicKeyB64);
-  process.exit(0);
-}
-
-const [, , electionId, candidateId, publicKeyRaw, nullifier, institutionId = "STU00001"] =
-  process.argv;
-if (!electionId || !candidateId || !publicKeyRaw || !nullifier) {
-  console.error(
-    "usage: vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> [institutionId]",
-  );
-  process.exit(1);
-}
-
-const { privateKey, publicKeyB64 } = testVoterKeyPair(institutionId);
-
-const ballot = {
-  candidateId: Number(candidateId),
-  timestamp: Date.now(),
-  electionId: String(electionId),
-};
-
-// Election public key is PEM (or base64 SPKI) — normalize to PEM for publicEncrypt
-let encryptKey = publicKeyRaw;
-if (!publicKeyRaw.includes("-----BEGIN PUBLIC KEY-----")) {
-  const der = Buffer.from(publicKeyRaw, "base64");
-  encryptKey = {
-    key: der,
-    format: "der",
-    type: "spki",
+// Same shape as the keys the browser holds: {signing: {privateKey, publicKey}}
+async function testVoterKeys(institutionId) {
+  const { privateKey } = testVoterKeyPair(institutionId);
+  const jwk = privateKey.export({ format: "jwk" });
+  const { d, ...publicJwk } = jwk;
+  const alg = { name: "ECDSA", namedCurve: "P-256" };
+  const subtle = globalThis.crypto.subtle;
+  return {
+    signing: {
+      privateKey: await subtle.importKey("jwk", jwk, alg, true, ["sign"]),
+      publicKey: await subtle.importKey("jwk", publicJwk, alg, true, ["verify"]),
+    },
   };
 }
-const encryptedBallot = crypto
-  .publicEncrypt(
-    {
-      key: encryptKey,
-      padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-      oaepHash: "sha256",
-    },
-    Buffer.from(JSON.stringify(ballot), "utf8"),
-  )
-  .toString("base64");
 
-const votePackage = {
-  encryptedBallot,
+async function buildVotePackage({
+  electionId,
+  candidateId,
+  electionPublicKey,
   nullifier,
-  electionId: String(electionId),
-  timestamp: ballot.timestamp,
-};
+  serverTime,
+  institutionId = "STU00001",
+}) {
+  const cryptoService = await loadCryptoService();
+  return cryptoService.createVotePackage(
+    { candidateId: Number(candidateId) },
+    String(electionId),
+    await testVoterKeys(institutionId),
+    electionPublicKey,
+    nullifier,
+    Number(serverTime),
+  );
+}
 
-const sign = crypto.createSign("sha256");
-sign.update(canonicalJson(votePackage), "utf8");
-sign.end();
-const signature = sign
-  .sign({ key: privateKey, dsaEncoding: "ieee-p1363" })
-  .toString("base64");
+module.exports = { buildVotePackage };
 
-console.log(
-  JSON.stringify({
-    ...votePackage,
-    signature,
-    publicKey: publicKeyB64,
-  }),
-);
+if (require.main === module) {
+  const [, , electionId, candidateId, electionPublicKey, nullifier, serverTime, institutionId] =
+    process.argv;
+  if (electionId === "--public-key") {
+    if (!candidateId) {
+      console.error("usage: vote-package.js --public-key <institutionId>");
+      process.exit(1);
+    }
+    process.stdout.write(testVoterKeyPair(candidateId).publicKeyB64);
+  } else if (!electionId || !candidateId || !electionPublicKey || !nullifier || !serverTime) {
+    console.error(
+      "usage: vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> <serverTime> [institutionId]",
+    );
+    process.exit(1);
+  } else {
+    // The browser code logs progress; keep stdout to the JSON only
+    console.log = console.error;
+    buildVotePackage({ electionId, candidateId, electionPublicKey, nullifier, serverTime, institutionId })
+      .then((pkg) => process.stdout.write(JSON.stringify(pkg) + "\n"))
+      .catch((err) => {
+        console.error(err.message);
+        process.exit(1);
+      });
+  }
+}

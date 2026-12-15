@@ -163,6 +163,7 @@ router.get("/:id/registration-status", auth, async (req, res) => {
     res.json({
       registered: rows.length > 0,
       status: rows.length > 0 ? rows[0].status : null,
+      serverTime: Date.now(),
     });
   } catch (err) {
     console.error(err);
@@ -171,8 +172,10 @@ router.get("/:id/registration-status", auth, async (req, res) => {
 });
 
 // @route   GET /api/elections/:id/nullifier
-// @desc    The caller's nullifier for this election. The client must sign
-//          its vote package over exactly this value.
+// @desc    The caller's nullifier for this election, and the server time.
+//          The client signs its vote package over exactly this nullifier and
+//          timestamps it with the server time, so a wrong device clock cannot
+//          make the package fall outside the accepted range.
 // @access  Private
 router.get("/:id/nullifier", auth, async (req, res) => {
   const electionId = String(req.params.id);
@@ -185,7 +188,10 @@ router.get("/:id/nullifier", auth, async (req, res) => {
       .json({ message: "Election administrators cannot vote" });
   }
   try {
-    res.json({ nullifier: deriveNullifier(req.user.id, electionId) });
+    res.json({
+      nullifier: deriveNullifier(req.user.id, electionId),
+      serverTime: Date.now(),
+    });
   } catch (err) {
     console.error("Nullifier derivation failed:", err.message);
     res.status(500).json({ message: "Server error" });

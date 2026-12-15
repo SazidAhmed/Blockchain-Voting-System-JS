@@ -464,7 +464,7 @@ Check if current user is registered for an election.
 
 **Auth:** required
 
-**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null }`
+**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null, "serverTime": 1720000000000 }`. `serverTime` is the server clock in ms; the vote page uses it to decide whether voting is open, so a wrong device clock does not matter.
 
 ### `POST /api/elections/:id/candidates`
 
@@ -486,11 +486,11 @@ Remove a candidate. Allowed only while the election is pending and not locked; o
 
 ### `GET /api/elections/:id/nullifier`
 
-Returns the caller's nullifier for the election: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. The client signs its vote package over exactly this value. See [vote-integrity.md](../architecture/vote-integrity.md).
+Returns the caller's nullifier for the election, `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`, and the server time. The client signs its vote package over exactly this nullifier and uses `serverTime` as the package timestamp, never the device clock. See [vote-integrity.md](../architecture/vote-integrity.md).
 
 **Auth:** required. `admin` and `board_member` get 403.
 
-**Response 200:** `{ "nullifier": "64-hex" }`
+**Response 200:** `{ "nullifier": "64-hex", "serverTime": 1720000000000 }`
 
 ### `POST /api/elections/:id/vote`
 

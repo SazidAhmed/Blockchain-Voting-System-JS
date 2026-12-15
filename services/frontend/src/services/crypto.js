@@ -423,6 +423,8 @@ class CryptoService {
    * @param {Object} voterKeys - Voter's keypairs
    * @param {CryptoKey|string} electionPublicKey - Election's public encryption key
    * @param {string} serverNullifier - Nullifier issued by the backend for this voter/election
+   * @param {number} serverTime - Server time (ms) from the same response; the package is timestamped
+   *   with it, never with the device clock, which may be wrong
    * @returns {Promise<Object>} Complete vote package
    */
   async createVotePackage(
@@ -431,6 +433,7 @@ class CryptoService {
     voterKeys,
     electionPublicKey,
     serverNullifier,
+    serverTime,
   ) {
     try {
       // 1. Nullifier is derived by the server (GET /elections/:id/nullifier);
@@ -439,11 +442,14 @@ class CryptoService {
         throw new Error("Missing or invalid nullifier from server");
       }
       const nullifier = serverNullifier;
+      if (!Number.isSafeInteger(serverTime)) {
+        throw new Error("Missing server time");
+      }
 
       // 2. Create ballot data
       const ballot = {
         candidateId: voteData.candidateId,
-        timestamp: Date.now(),
+        timestamp: serverTime,
         electionId: electionId,
       };
 
