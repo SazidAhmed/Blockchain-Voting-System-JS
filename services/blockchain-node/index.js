@@ -5,14 +5,11 @@ const crypto = require("crypto");
 const http = require("http");
 const socketIo = require("socket.io");
 const Blockchain = require("./src/core/blockchain");
-const Block = require("./src/core/block");
-const { MerkleTree } = require("./src/core/merkleTree");
 const { PeerManager, MessageTypes } = require("./src/network/peerManager");
 const NodeMonitor = require("./src/monitoring/nodeMonitor");
 const PrometheusMetrics = require("./src/monitoring/prometheusMetrics");
 const SecurityMonitor = require("./src/security/securityMonitor");
 const { apiKeyAuth } = require("./middleware/auth");
-const { sha256 } = require("./src/core/signature");
 
 const createChainRoutes = require("./src/routes/chain");
 const createVotesRoutes = require("./src/routes/votes");
@@ -37,6 +34,12 @@ const createMetricsRoutes = require("./src/routes/metrics");
     require("./src/core/voteAuthority").assertConfigured();
   } catch (err) {
     console.error(`FATAL: ${err.message} (base64 SPKI DER, P-256)`);
+    process.exit(1);
+  }
+  try {
+    Blockchain.nodePrivateKeyFromEnv();
+  } catch (err) {
+    console.error(`FATAL: ${err.message}`);
     process.exit(1);
   }
 }
@@ -106,6 +109,9 @@ const server = http.createServer(app);
 
 // Initialize Socket.io for P2P communication
 const io = socketIo(server, {
+  // A full-chain message easily exceeds the 1 MB default, which closes the
+  // link. Peers are authenticated by API key.
+  maxHttpBufferSize: 100 * 1024 * 1024,
   cors: {
     origin: process.env.PEERS ? process.env.PEERS.split(",") : [],
     methods: ["GET", "POST"],
@@ -122,7 +128,7 @@ const peerManager = new PeerManager(nodeId, nodeType);
 const nodeMonitor = new NodeMonitor(nodeId, nodeType);
 
 // Initialize Prometheus Metrics
-const metrics = new PrometheusMetrics(nodeId, nodeType);
+const metrics = new PrometheusMetrics(nodeId, nodeType, blockchain);
 
 // Initialize Security Modules
 const securityMonitor = new SecurityMonitor({ nodeId });
@@ -162,11 +168,7 @@ peerManager.on("peer_connected", (data) => {
   );
 });
 
-peerManager.on("peer_message", (data) => {
-  handlePeerMessage(data.nodeId, data.message).catch((err) =>
-    console.error("Error handling peer message:", err.message),
-  );
-});
+peerManager.on("peer_message", (data) => receive(data.nodeId, data.message));
 
 peerManager.on("peer_unhealthy", (data) => {
   console.warn(`[PEER] Unhealthy: ${data.nodeId} - ${data.reason}`);
@@ -200,19 +202,54 @@ io.on("connection", (socket) => {
 
   socket.on("message", (message) => {
     console.log(`Received message: ${message && message.type}`);
-    handleMessage(socket, message).catch((err) =>
-      console.error("Error handling socket message:", err.message),
-    );
+    receive(socket, message);
   });
 
   socket.on("disconnect", () => {
     console.log("Peer disconnected");
+    chainRequestDeadline.delete(socket);
   });
 
   // Identity first, so the peer can verify our blocks before it sees the chain
   socket.emit("message", { type: MessageTypes.NODE_JOIN, data: nodeIdentity() });
   socket.emit("message", { type: "CHAIN", data: blockchain.chain });
 });
+
+// Chain, vote, block and join messages are handled strictly one after another:
+// two blocks arriving together must not both be compared with the old tip.
+// Heartbeats skip the queue. A failing message never stops the queue.
+let inbox = Promise.resolve();
+function receive(senderId, message) {
+  const run = () =>
+    handleMessage(senderId, message).catch((err) =>
+      console.error("Error handling peer message:", err.message),
+    );
+  const type = message && message.type;
+  if (type === MessageTypes.HEARTBEAT || type === MessageTypes.HEARTBEAT_RESPONSE) {
+    run();
+  } else {
+    inbox = inbox.then(run);
+  }
+}
+
+// senderId is a node id for links we dialled and a socket for incoming links
+function reply(senderId, message) {
+  if (senderId && typeof senderId.emit === "function") {
+    senderId.emit("message", message);
+  } else {
+    peerManager.sendToPeer(senderId, message);
+  }
+}
+
+// One outstanding chain request per peer. If the answer never comes, the
+// request may be repeated after the deadline.
+const CHAIN_REQUEST_TIMEOUT_MS = 15000;
+const chainRequestDeadline = new Map();
+function requestChain(senderId) {
+  if (chainRequestDeadline.get(senderId) > Date.now()) return;
+  chainRequestDeadline.set(senderId, Date.now() + CHAIN_REQUEST_TIMEOUT_MS);
+  reply(senderId, { type: MessageTypes.CHAIN_REQUEST, timestamp: Date.now() });
+}
 
 // Handle messages from peers and socket connections
 async function handleMessage(senderId, message) {
@@ -254,29 +291,24 @@ async function handleMessage(senderId, message) {
     }
 
     case "CHAIN":
+    case MessageTypes.CHAIN_RESPONSE:
+      chainRequestDeadline.delete(senderId);
       await acceptPeerChain(message.data);
       break;
 
     case MessageTypes.CHAIN_REQUEST:
-      peerManager.sendChainToPeer(senderId, blockchain.chain);
-      break;
-
-    case MessageTypes.CHAIN_RESPONSE:
-      await acceptPeerChain(message.data);
+      reply(senderId, {
+        type: MessageTypes.CHAIN_RESPONSE,
+        data: blockchain.chain,
+        timestamp: Date.now(),
+      });
       break;
 
     case MessageTypes.HEARTBEAT:
-      if (senderId && typeof senderId.emit === "function") {
-        senderId.emit("message", {
-          type: MessageTypes.HEARTBEAT_RESPONSE,
-          timestamp: Date.now(),
-        });
-      } else {
-        peerManager.sendToPeer(senderId, {
-          type: MessageTypes.HEARTBEAT_RESPONSE,
-          timestamp: Date.now(),
-        });
-      }
+      reply(senderId, {
+        type: MessageTypes.HEARTBEAT_RESPONSE,
+        timestamp: Date.now(),
+      });
       break;
 
     case MessageTypes.HEARTBEAT_RESPONSE:
@@ -336,12 +368,7 @@ async function handleMessage(senderId, message) {
         receivedBlock.index > blockchain.getLatestBlock().index + 1
       ) {
         // We are behind: ask the sender for its full chain (validated on receipt)
-        const request = { type: MessageTypes.CHAIN_REQUEST, timestamp: Date.now() };
-        if (senderId && typeof senderId.emit === "function") {
-          senderId.emit("message", request);
-        } else {
-          peerManager.sendToPeer(senderId, request);
-        }
+        requestChain(senderId);
         break;
       }
       if (await blockchain.addBlock(receivedBlock)) {
@@ -356,10 +383,6 @@ async function handleMessage(senderId, message) {
     default:
       console.log(`[MSG] Unknown message type: ${message.type}`);
   }
-}
-
-async function handlePeerMessage(peerId, message) {
-  return handleMessage(peerId, message);
 }
 
 // Accept a peer's chain only if it is longer, fully valid (genesis, linkage,
