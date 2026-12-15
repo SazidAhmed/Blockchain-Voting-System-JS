@@ -9,7 +9,6 @@ const EventEmitter = require("events");
 // Message types for P2P communication
 const MessageTypes = {
   NODE_JOIN: "NODE_JOIN",
-  NODE_LEAVE: "NODE_LEAVE",
   CHAIN_REQUEST: "CHAIN_REQUEST",
   CHAIN_RESPONSE: "CHAIN_RESPONSE",
   BLOCK_BROADCAST: "BLOCK_BROADCAST",
@@ -26,8 +25,6 @@ class PeerManager extends EventEmitter {
     this.nodeType = nodeType;
     this.peers = new Map(); // nodeId -> { socket, info, lastHeartbeat, status }
     this.peerHealth = new Map(); // nodeId -> { lastHeartbeat, responseTime, status }
-    this.connectionAttempts = new Map(); // nodeId -> attemptCount
-    this.maxRetries = 5;
     this.heartbeatInterval = 30000; // 30 seconds
     this.heartbeatTimeout = 10000; // 10 seconds
     this.reconnectDelay = 5000; // 5 seconds
@@ -73,28 +70,11 @@ class PeerManager extends EventEmitter {
       status: "healthy",
     });
 
-    // Reset connection attempts on successful connection
-    this.connectionAttempts.set(nodeId, 0);
-
     this.emit("peer_connected", {
       nodeId,
       peerInfo: this.peers.get(nodeId).info,
     });
     console.log(`✓ Peer added: ${nodeId} (${peerInfo.nodeType || "unknown"})`);
-  }
-
-  /**
-   * Remove a peer
-   */
-  removePeer(nodeId) {
-    const peer = this.peers.get(nodeId);
-    if (peer && peer.socket && peer.socket.connected) {
-      peer.socket.disconnect();
-    }
-    this.peers.delete(nodeId);
-    this.peerHealth.delete(nodeId);
-    this.emit("peer_disconnected", { nodeId });
-    console.log(`✗ Peer removed: ${nodeId}`);
   }
 
   /**
@@ -163,24 +143,6 @@ class PeerManager extends EventEmitter {
         reject(error);
       }
     });
-  }
-
-  /**
-   * Handle connection failure with exponential backoff
-   */
-  handleConnectionFailure(nodeId, peerUrl) {
-    const attempts = this.connectionAttempts.get(nodeId) || 0;
-    const delay = Math.min(1000 * Math.pow(2, attempts), 30000);
-
-    console.log(
-      `Retrying connection to ${nodeId} in ${delay}ms (attempt ${attempts + 1})`,
-    );
-
-    setTimeout(() => {
-      this.connectToPeer(peerUrl, { nodeId }).catch((err) => {
-        this.connectionAttempts.set(nodeId, attempts + 1);
-      });
-    }, delay);
   }
 
   /**
@@ -393,27 +355,6 @@ class PeerManager extends EventEmitter {
     if (health) {
       health.lastHeartbeat = Date.now();
     }
-  }
-
-  /**
-   * Request blockchain from peer
-   */
-  requestChainFromPeer(nodeId) {
-    return this.sendToPeer(nodeId, {
-      type: MessageTypes.CHAIN_REQUEST,
-      timestamp: Date.now(),
-    });
-  }
-
-  /**
-   * Send blockchain to peer
-   */
-  sendChainToPeer(nodeId, chain) {
-    return this.sendToPeer(nodeId, {
-      type: MessageTypes.CHAIN_RESPONSE,
-      data: chain,
-      timestamp: Date.now(),
-    });
   }
 
   /**
