@@ -147,6 +147,7 @@
                     ├── elections.js
                 └── 📁views
                     ├── AdminDashboard.vue
+                    ├── ChangePasswordView.vue
                     ├── LoginView.vue
                     ├── NotFoundView.vue
                 ├── App.vue
@@ -178,6 +179,8 @@
                 ├── 003_drop_unused_schema.js
                 ├── 004_decode_escaped_text.js
                 ├── 005_audit_hmac_columns.js
+                ├── 006_password_changed_at.js
+                ├── 007_admin_audit_chain.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js
@@ -200,6 +203,7 @@
             └── 📁utils
                 ├── adminAuditLogger.js
                 ├── auditHash.js
+                ├── auditChain.js
                 ├── auditLogger.js
                 ├── htmlEntities.js
                 ├── password.js
@@ -233,10 +237,7 @@
                     ├── chain.js
                     ├── merkle.js
                     ├── metrics.js
-                    ├── security.js
                     ├── votes.js
-                └── 📁security
-                    ├── securityMonitor.js
             ├── .dockerignore
             ├── .gitignore
             ├── Dockerfile
@@ -271,6 +272,7 @@
                     ├── LoginView.vue
                     ├── NotFoundView.vue
                     ├── RegisterView.vue
+                    ├── ResetPasswordView.vue
                     ├── ResultsView.vue
                     ├── VoteView.vue
                 ├── App.vue

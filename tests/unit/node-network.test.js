@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");
+const http = require("node:http");
 const fs = require("node:fs");
 const net = require("node:net");
 const os = require("node:os");
@@ -45,13 +46,16 @@ function vote(ballotSize = 200) {
   return { ...v, authoritySignature: signVoteTransaction(v) };
 }
 
+// A port is picked now and used later, so it must lie below the range the
+// system hands out by itself, or another process can take it in between
 async function freePort() {
-  return new Promise((resolve) => {
-    const s = net.createServer().listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
+  const port = crypto.randomInt(10000, 30000);
+  const free = await new Promise((resolve) => {
+    const s = net.createServer();
+    s.once("error", () => resolve(false));
+    s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
   });
+  return free ? port : freePort();
 }
 
 // A node process; `dir` keeps its LevelDB between restarts
@@ -212,4 +216,51 @@ test("a node refuses to start with an invalid NODE_PRIVATE_KEY", async () => {
   const code = await new Promise((r) => node.child.once("exit", r));
   assert.strictEqual(code, 1);
   assert.match(node.log, /NODE_PRIVATE_KEY is invalid/);
+});
+
+// A peer that stops answering heartbeats is counted as unhealthy in /metrics,
+// and the count drops back to 0 once it answers again (about 60 s). Closing
+// the link counts it as unhealthy straight away.
+test("unhealthy peers in /metrics follow recovery and disconnects", { timeout: 150000 }, async () => {
+  const { Server } = require(require.resolve("socket.io", { paths: [nodeDir] }));
+  const httpServer = http.createServer();
+  const fakePeer = new Server(httpServer);
+  let answering = false;
+  fakePeer.use((socket, next) =>
+    socket.handshake.auth?.token === API_KEY ? next() : next(new Error("Unauthorized")),
+  );
+  fakePeer.on("connection", (socket) => {
+    socket.on("message", (message) => {
+      if (answering && message && message.type === "HEARTBEAT") {
+        socket.emit("message", { type: "HEARTBEAT_RESPONSE", timestamp: Date.now() });
+      }
+    });
+  });
+  const fakePort = await freePort();
+  await new Promise((r) => httpServer.listen(fakePort, "127.0.0.1", r));
+
+  const port = await freePort();
+  const node = startNode({
+    dir: path.join(tmp, "heartbeat"),
+    id: "node1",
+    port,
+    peers: `http://127.0.0.1:${fakePort}`,
+  });
+  try {
+    await ready(node);
+    const unhealthy = async () => {
+      const text = await (await fetch(`http://127.0.0.1:${port}/metrics`)).text();
+      return Number(/^blockchain_unhealthy_peers\{[^}]*\} (\d+)/m.exec(text)[1]);
+    };
+    await until("the silent peer to be counted as unhealthy", async () => (await unhealthy()) === 1, node, 60000);
+
+    answering = true;
+    await until("the peer to recover in /metrics", async () => (await unhealthy()) === 0, node, 60000);
+
+    await new Promise((r) => fakePeer.close(r));
+    await until("the lost link to be counted as unhealthy", async () => (await unhealthy()) === 1, node, 15000);
+  } finally {
+    await stopNode(node);
+    fakePeer.close();
+  }
 });

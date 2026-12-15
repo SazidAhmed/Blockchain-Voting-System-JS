@@ -1,5 +1,4 @@
 const express = require("express");
-const cors = require("cors");
 const helmet = require("helmet");
 const crypto = require("crypto");
 const http = require("http");
@@ -8,13 +7,11 @@ const Blockchain = require("./src/core/blockchain");
 const { PeerManager, MessageTypes } = require("./src/network/peerManager");
 const NodeMonitor = require("./src/monitoring/nodeMonitor");
 const PrometheusMetrics = require("./src/monitoring/prometheusMetrics");
-const SecurityMonitor = require("./src/security/securityMonitor");
 const { apiKeyAuth } = require("./middleware/auth");
 
 const createChainRoutes = require("./src/routes/chain");
 const createVotesRoutes = require("./src/routes/votes");
 const createMerkleRoutes = require("./src/routes/merkle");
-const createSecurityRoutes = require("./src/routes/security");
 const createMetricsRoutes = require("./src/routes/metrics");
 
 // Get node ID from environment or use default
@@ -72,37 +69,15 @@ if (process.env.NODE_ENV !== "production") {
         merkle: "/merkle/stats",
         elections: "/elections/:electionId/results",
         nullifier: "/nullifier/:nullifier",
-        security: "/security/status",
       },
     });
   });
-}
-
-const nodeAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-if (nodeAllowedOrigins.length === 0) {
-  nodeAllowedOrigins.push(process.env.BACKEND_URL || "http://localhost:3000");
-  nodeAllowedOrigins.push(process.env.FRONTEND_URL || "http://localhost:5173");
-  nodeAllowedOrigins.push("http://localhost:5174");
 }
 
 // Public health endpoint (used by Docker healthchecks — no auth required)
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok", nodeId, timestamp: Date.now() });
 });
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin) return callback(null, true);
-      if (nodeAllowedOrigins.indexOf(origin) !== -1)
-        return callback(null, true);
-      callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-  }),
-);
 
 // Create HTTP server
 const server = http.createServer(app);
@@ -112,10 +87,6 @@ const io = socketIo(server, {
   // A full-chain message easily exceeds the 1 MB default, which closes the
   // link. Peers are authenticated by API key.
   maxHttpBufferSize: 100 * 1024 * 1024,
-  cors: {
-    origin: process.env.PEERS ? process.env.PEERS.split(",") : [],
-    methods: ["GET", "POST"],
-  },
 });
 
 // Initialize blockchain
@@ -129,9 +100,6 @@ const nodeMonitor = new NodeMonitor(nodeId, nodeType);
 
 // Initialize Prometheus Metrics
 const metrics = new PrometheusMetrics(nodeId, nodeType, blockchain);
-
-// Initialize Security Modules
-const securityMonitor = new SecurityMonitor({ nodeId });
 
 // Load or create persistent node keypair (C-02 — never regenerate on restart)
 let nodeKeyPair;
@@ -157,28 +125,31 @@ function nodeIdentity() {
   };
 }
 
-// Listen for peer manager events
-peerManager.on("peer_connected", (data) => {
-  console.log(`[PEER] Connected: ${data.nodeId}`);
+// Peer counts in /metrics; called on every change in peer state
+function refreshPeerMetrics() {
   const stats = peerManager.getStats();
   metrics.updatePeerMetrics(
     stats.peers || [],
     stats.healthyPeers,
     stats.unhealthyPeers,
   );
+}
+
+// Listen for peer manager events
+peerManager.on("peer_connected", (data) => {
+  console.log(`[PEER] Connected: ${data.nodeId}`);
+  refreshPeerMetrics();
 });
 
 peerManager.on("peer_message", (data) => receive(data.nodeId, data.message));
 
 peerManager.on("peer_unhealthy", (data) => {
   console.warn(`[PEER] Unhealthy: ${data.nodeId} - ${data.reason}`);
-  const stats = peerManager.getStats();
-  metrics.updatePeerMetrics(
-    stats.peers || [],
-    stats.healthyPeers,
-    stats.unhealthyPeers,
-  );
+  refreshPeerMetrics();
 });
+
+peerManager.on("peer_healthy", refreshPeerMetrics);
+peerManager.on("peer_disconnected", refreshPeerMetrics);
 
 // Socket.io connection handling
 io.use((socket, next) => {
@@ -258,11 +229,6 @@ async function handleMessage(senderId, message) {
     return;
   }
 
-  if (securityMonitor.isQuarantined(senderId)) {
-    console.warn(`Blocked message from quarantined peer: ${senderId}`);
-    return;
-  }
-
   switch (message.type) {
     case MessageTypes.NODE_JOIN: {
       const joinId = message.data && message.data.nodeId;
@@ -326,18 +292,6 @@ async function handleMessage(senderId, message) {
 
     case MessageTypes.VOTE_BROADCAST:
       console.log("[MSG] Received vote broadcast");
-      const voteAnomalies = securityMonitor.analyzeVote(message.data, senderId);
-      if (
-        voteAnomalies.some(
-          (a) => a.severity === "critical" || a.severity === "high",
-        )
-      ) {
-        console.warn(
-          `[SECURITY] Suspicious vote from ${senderId}, quarantining`,
-        );
-        securityMonitor.quarantinePeer(senderId, "SUSPICIOUS_VOTE");
-        break;
-      }
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
         await blockchain.savePending();
@@ -352,16 +306,6 @@ async function handleMessage(senderId, message) {
     case MessageTypes.BLOCK_BROADCAST:
       console.log("[MSG] Received block broadcast");
       const receivedBlock = message.data;
-      const blockAnomalies = securityMonitor.analyzeBlock(
-        receivedBlock,
-        senderId,
-      );
-      if (blockAnomalies.some((a) => a.severity === "critical")) {
-        console.warn(
-          `[SECURITY] Critical anomalies in block from ${senderId}, rejecting`,
-        );
-        break;
-      }
       if (
         receivedBlock &&
         Number.isSafeInteger(receivedBlock.index) &&
@@ -412,7 +356,6 @@ app.use(
   ),
 );
 app.use("/", createMerkleRoutes(blockchain));
-app.use("/", createSecurityRoutes(securityMonitor));
 app.use("/", createMetricsRoutes(nodeMonitor, metrics));
 
 // ==================== REMAINING ROUTES ====================
@@ -456,6 +399,16 @@ app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   });
 });
 
+// Number of mined votes for an election, counted from the same set as the
+// results above but without sending the votes.
+app.get("/elections/:electionId/vote-count", apiKeyAuth, (req, res) => {
+  const electionId = req.params.electionId;
+  res.json({
+    electionId: electionId,
+    voteCount: blockchain.getElectionVotes(electionId).length,
+  });
+});
+
 app.get("/nullifier/:nullifier", apiKeyAuth, (req, res) => {
   const nullifier = req.params.nullifier;
   const isUsed = blockchain.isNullifierUsed(nullifier);
@@ -480,6 +433,7 @@ app.use((req, res) => {
       "POST /mine",
       "POST /vote",
       "GET /elections/:electionId/results",
+      "GET /elections/:electionId/vote-count",
     ],
   });
 });
@@ -598,7 +552,6 @@ async function shutdown() {
     .savePending()
     .catch((err) => console.error("Error saving pending pool:", err.message));
   peerManager.shutdown();
-  securityMonitor.destroy();
   const forceExit = setTimeout(() => {
     console.error("Forced exit after timeout");
     process.exit(1);

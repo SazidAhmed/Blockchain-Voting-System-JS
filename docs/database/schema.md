@@ -2,7 +2,7 @@
 
 ## Overview
 
-MySQL 8.0 database backing the voting system. Stores off-chain metadata, user profiles, and audit trails. Vote content stored encrypted on blockchain — database holds supporting data and cryptographic proofs.
+MySQL 8.4 database backing the voting system. Stores off-chain metadata, user profiles, and audit trails. Vote content stored encrypted on blockchain — database holds supporting data and cryptographic proofs.
 
 **Database name:** `voting_db` (configurable via `DB_NAME` env var)
 
@@ -33,6 +33,7 @@ Registered voters and administrators.
 | `created_at`             | TIMESTAMP    | DEFAULT CURRENT_TIMESTAMP   |                                              |
 | `updated_at`             | TIMESTAMP    | ON UPDATE CURRENT_TIMESTAMP |                                              |
 | `last_login`             | TIMESTAMP    | NULL                        |                                              |
+| `password_changed_at`    | BIGINT       | NULL                        | Epoch ms of the last password change or reset; older sessions are refused |
 
 **Indexes:** (none redundant — UNIQUE indexes cover `institution_id`, `email`; standalone `idx_role` and `idx_registration_status` removed as low-cardinality)
 
@@ -132,8 +133,8 @@ One-time password codes for voter registration.
 | Column           | Type            | Constraints        | Description                              |
 | ---------------- | --------------- | ------------------ | ---------------------------------------- |
 | `id`             | BIGINT UNSIGNED | PK, AUTO_INCREMENT | Surrogate key (avoids string clustering) |
-| `institution_id` | VARCHAR(50)     | UNIQUE, NOT NULL   | University ID (lookup index)             |
-| `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP                              |
+| `institution_id` | VARCHAR(64)     | UNIQUE, NOT NULL   | University ID, or `RESET:<ID>` for a password reset code |
+| `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP (8 digits for `RESET:` keys) |
 | `email`          | VARCHAR(255)    | NOT NULL           | Email for OTP delivery                   |
 | `expires_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
 | `created_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
@@ -193,7 +194,8 @@ Admin panel action tracking.
 | `resource_type`    | VARCHAR(50)     | NOT NULL                          |                                     |
 | `resource_id`      | INT             |                                   |                                     |
 | `changes`          | MEDIUMTEXT      |                                   | JSON diff                           |
-| `change_hash`      | VARCHAR(64)     |                                   | SHA-256 of changes                  |
+| `change_hash`      | VARCHAR(72)     |                                   | `v2:` + HMAC-SHA256 of the row and `previous_hash` |
+| `previous_hash`    | VARCHAR(72)     | NULL                              | `change_hash` of the row before (NULL on rows from before migration 007) |
 | `action_signature` | VARCHAR(64)     |                                   | ECDSA signature                     |
 | `reason`           | VARCHAR(500)    |                                   |                                     |
 | `ip_address`       | VARCHAR(45)     |                                   |                                     |

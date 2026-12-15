@@ -55,6 +55,10 @@ function fakeAuditPool({ latencyTicks = 0, failInsert = null } = {}) {
 
   async function run(sql, params = []) {
     for (let i = 0; i < latencyTicks; i++) await tick();
+    if (/FOR UPDATE/.test(sql) && /FROM admin_audit_logs/.test(sql)) {
+      const rows = tables.admin_audit_logs;
+      return [rows.length ? [{ change_hash: rows[rows.length - 1].change_hash }] : []];
+    }
     if (/FOR UPDATE/.test(sql)) {
       const rows = tables.audit_logs;
       return [rows.length ? [{ log_hash: rows[rows.length - 1].log_hash }] : []];
@@ -77,11 +81,16 @@ function fakeAuditPool({ latencyTicks = 0, failInsert = null } = {}) {
     if (/INSERT INTO admin_audit_logs/.test(sql)) {
       const cols = /\(([^)]*)\)\s*VALUES/.exec(sql)[1].split(",").map((c) => c.trim());
       const row = Object.fromEntries(cols.map((c, i) => [c, params[i]]));
+      nextAdminId = Math.max(nextAdminId, ...tables.admin_audit_logs.map((r) => r.id + 1));
       tables.admin_audit_logs.push({
-        id: nextAdminId++, changes: null, reason: null, user_agent: null,
+        id: nextAdminId++, changes: null, reason: null, user_agent: null, previous_hash: null,
         ...row, metadata: json(row.metadata), timestamp: readTime(row.timestamp),
       });
       return [{ insertId: nextAdminId - 1 }];
+    }
+    if (/FROM admin_audit_logs WHERE id > \?/.test(sql)) {
+      const [lastId, limit] = params;
+      return [tables.admin_audit_logs.filter((r) => r.id > lastId).slice(0, limit).map(copy)];
     }
     if (/FROM admin_audit_logs WHERE id = \?/.test(sql)) {
       return [tables.admin_audit_logs.filter((r) => r.id === Number(params[0])).map(copy)];

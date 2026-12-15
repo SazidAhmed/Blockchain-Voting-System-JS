@@ -1,5 +1,4 @@
 const express = require("express");
-const cors = require("cors");
 const helmet = require("helmet");
 
 const healthRoute = require("./routes/health");
@@ -11,27 +10,6 @@ const app = express();
 app.disable("x-powered-by");
 app.use(helmet({ hsts: false }));
 
-const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-if (allowedOrigins.length === 0) {
-  allowedOrigins.push(
-    "http://localhost:3000",
-    "http://localhost:5173",
-    "http://localhost:5174",
-  );
-}
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-      callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-  }),
-);
 app.use(express.json());
 
 // Root discovery route — dev only

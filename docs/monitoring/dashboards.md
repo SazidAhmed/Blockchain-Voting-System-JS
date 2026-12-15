@@ -33,7 +33,6 @@ Blockchain-focused. Refresh: 30s. Requires app metrics from `prometheusMetrics.j
 | Mempool Size      | `blockchain_transaction_pool_size`                          |
 | Connected Peers   | `blockchain_connected_peers`                                |
 | Vote Rate         | `rate(blockchain_votes_processed_total[1m])`                |
-| Byzantine Attacks | `increase(blockchain_byzantine_attacks_detected_total[5m])` |
 | Node Uptime       | `blockchain_uptime_seconds`                                 |
 
 ### Blockchain Voting System - Unified Monitoring
@@ -126,7 +125,6 @@ sum(rate({level="error"}[5m])) by (service)
 | `blockchain_connected_peers`                     | Gauge   | Active peer connections  |
 | `blockchain_blocks_created_total`                | Counter | Blocks mined by node     |
 | `blockchain_votes_processed_total`               | Counter | Total votes recorded     |
-| `blockchain_byzantine_attacks_detected_total`    | Counter | Byz. attacks found       |
 | `blockchain_uptime_seconds`                      | Gauge   | Node process uptime      |
 | `blockchain_node_info`                           | Gauge   | Node metadata (id, type) |
 

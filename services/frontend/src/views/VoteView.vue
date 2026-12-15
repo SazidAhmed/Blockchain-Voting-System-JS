@@ -211,6 +211,9 @@ export default {
       // keyManager is not reactive, so the loaded state is mirrored here
       keysReady: keyManager.getCurrentKeys() !== null,
       hasStoredKeys: false,
+      // Server time minus device time, so the open/closed decision does not
+      // depend on a wrong device clock
+      clockOffset: 0,
     };
   },
   computed: {
@@ -230,10 +233,10 @@ export default {
       return this.getError;
     },
     votingState() {
-      return votingWindow(this.election, this.now);
+      return votingWindow(this.election, this.now + this.clockOffset);
     },
     windowLabel() {
-      return votingWindowLabel(this.election, this.now);
+      return votingWindowLabel(this.election, this.now + this.clockOffset);
     },
     canSubmitVote() {
       return this.selectedCandidate && this.keysReady && this.votingState === "open";
@@ -280,7 +283,7 @@ export default {
             "Election public key not available. Cannot encrypt vote.",
           );
         }
-        // The server issues this voter's nullifier for the election
+        // The server issues this voter's nullifier and the time to sign with
         const { data: nullifierData } = await api.get(
           `/elections/${this.electionId}/nullifier`,
         );
@@ -290,6 +293,7 @@ export default {
           this.electionId,
           electionPublicKey,
           nullifierData.nullifier,
+          nullifierData.serverTime,
         );
 
         this.encryptingVote = false;
@@ -337,6 +341,9 @@ export default {
       const res = await api.get(
         `/elections/${this.electionId}/registration-status`,
       );
+      if (Number.isFinite(res.data.serverTime)) {
+        this.clockOffset = res.data.serverTime - Date.now();
+      }
       if (res.data.status === "voted") {
         this.alreadyVoted = true;
         return;

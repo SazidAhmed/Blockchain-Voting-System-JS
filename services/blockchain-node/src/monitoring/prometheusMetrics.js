@@ -17,16 +17,12 @@ class PrometheusMetrics extends EventEmitter {
         this.blocksCreated = 0;
         this.blocksReceived = 0;
         this.votesProcessed = 0;
-        this.byzantineAttacksDetected = 0;
-        
+
         // Gauges
         this.connectedPeers = 0;
         this.healthyPeers = 0;
         this.unhealthyPeers = 0;
-        
-        // Histograms
-        this.transactionLatency = [];
-        
+
         // Timestamps
         this.startTime = Date.now();
     }
@@ -78,15 +74,6 @@ class PrometheusMetrics extends EventEmitter {
     }
     
     /**
-     * Calculate average transaction latency
-     */
-    getAverageTransactionLatency() {
-        if (this.transactionLatency.length === 0) return 0;
-        const sum = this.transactionLatency.reduce((a, b) => a + b, 0);
-        return Math.round(sum / this.transactionLatency.length);
-    }
-    
-    /**
      * Generate Prometheus format metrics
      */
     generateMetrics() {
@@ -115,10 +102,6 @@ class PrometheusMetrics extends EventEmitter {
         metrics += `# TYPE blockchain_votes_processed_total counter\n`;
         metrics += `blockchain_votes_processed_total{node_id="${this.nodeId}"} ${this.votesProcessed}\n\n`;
         
-        metrics += `# HELP blockchain_byzantine_attacks_detected_total Total Byzantine attacks detected\n`;
-        metrics += `# TYPE blockchain_byzantine_attacks_detected_total counter\n`;
-        metrics += `blockchain_byzantine_attacks_detected_total{node_id="${this.nodeId}"} ${this.byzantineAttacksDetected}\n\n`;
-        
         // Gauges
         metrics += `# HELP blockchain_chain_height Current chain height\n`;
         metrics += `# TYPE blockchain_chain_height gauge\n`;
@@ -139,11 +122,6 @@ class PrometheusMetrics extends EventEmitter {
         metrics += `# HELP blockchain_unhealthy_peers Current number of unhealthy peers\n`;
         metrics += `# TYPE blockchain_unhealthy_peers gauge\n`;
         metrics += `blockchain_unhealthy_peers{node_id="${this.nodeId}"} ${this.unhealthyPeers}\n\n`;
-        
-        // Latency metrics
-        metrics += `# HELP blockchain_transaction_latency_avg Average transaction latency in ms\n`;
-        metrics += `# TYPE blockchain_transaction_latency_avg gauge\n`;
-        metrics += `blockchain_transaction_latency_avg{node_id="${this.nodeId}"} ${this.getAverageTransactionLatency()}\n\n`;
         
         // Uptime
         metrics += `# HELP blockchain_uptime_seconds Node uptime in seconds\n`;
@@ -174,13 +152,9 @@ class PrometheusMetrics extends EventEmitter {
             transactions: {
                 processed: this.votesProcessed,
                 poolSize: this.blockchain.pendingTransactions.length,
-                avgLatency: this.getAverageTransactionLatency(),
             },
             votes: {
                 processed: this.votesProcessed,
-            },
-            security: {
-                byzantineAttacksDetected: this.byzantineAttacksDetected,
             },
             network: {
                 connectedPeers: this.connectedPeers,

@@ -189,7 +189,7 @@ Rate limiting prevents abuse by capping requests per time window:
 | Endpoint            | Window | Max Requests | Purpose                  |
 | ------------------- | ------ | ------------ | ------------------------ |
 | Registration        | 15 min | 5            | Prevent mass accounts    |
-| Login               | 15 min | 10           | Prevent brute force      |
+| Login               | 15 min | 30 (failed only) | Prevent brute force      |
 | OTP (send/verify)   | 15 min | 5            | Prevent OTP flooding     |
 | Vote submission     | 1 hour | 10           | Prevent vote stuffing    |
 | All other endpoints | 15 min | 20,000 per IP | General abuse prevention |
@@ -240,22 +240,13 @@ If 2+ nodes are compromised, the system cannot guarantee correctness. This is an
 
 | Mechanism         | What It Does                                                   |
 | ----------------- | -------------------------------------------------------------- |
-| Behavior tracking | Scores each node's trustworthiness over time                   |
-| Quarantine        | Isolates nodes that exhibit suspicious behavior                |
 | Block validation  | Every block verified before acceptance (hash, PoW, signatures) |
 | Chain comparison  | Nodes compare chains; longest valid chain wins                 |
 | Recovery protocol | Phased recovery (detect → recover → validate → complete)       |
 
-### Behavior Scoring
+### Peer Trust
 
-Nodes earn trust scores based on:
-
-- Valid block submissions
-- Consistent chain state with peers
-- Response time and reliability
-- Absence of conflicting messages
-
-Falling below trust thresholds triggers quarantine — the node is excluded from consensus until it demonstrates valid behavior.
+Nodes do not score or quarantine each other. Peers must present the shared API key, every block is signed by a validator key that is pinned or learned on first use, and every block and vote is validated in full before it is accepted.
 
 ---
 
@@ -294,7 +285,7 @@ This is critical for **voter privacy** — even if the blockchain is public, obs
 | Brute force login    | Repeated login attempts            | Rate limiting, lockout              |
 | Privilege escalation | Access admin endpoints as voter    | Role-based middleware               |
 | XSS                  | Inject scripts in forms            | Output encoding, CSP                |
-| Node compromise      | Malicious blockchain node          | BFT, quarantine, chain validation   |
+| Node compromise      | Malicious blockchain node          | BFT, block signatures, chain validation |
 | Vote selling         | Voter proves how they voted        | Receipt-free voting design          |
 | Database breach      | Read voter data directly           | Encryption at rest                  |
 

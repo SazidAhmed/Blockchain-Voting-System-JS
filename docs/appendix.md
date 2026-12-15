@@ -255,12 +255,6 @@ With N nodes, system tolerates up to f = floor((N-1)/3) Byzantine nodes. With 4 
 **PBFT (Practical Byzantine Fault Tolerance)**
 Specific BFT algorithm with O(N^2) message complexity. Documented as production target for this project but not yet implemented — PoW remains default.
 
-**Quarantine**
-Mechanism to isolate misbehaving nodes. `SecurityMonitor` tracks violations per peer. Auto-isolation at 5 violations. Released by restarting the node after review. Quarantined nodes excluded from consensus.
-
-**Behavior Scoring**
-Nodes earn trust scores based on: valid block submissions, consistent chain state with peers, response time, absence of conflicting messages. Falling below threshold triggers quarantine.
-
 ---
 
 ## Consensus Mechanisms
@@ -345,12 +339,12 @@ Express middleware setting security HTTP headers: CSP, HSTS, X-Frame-Options, X-
 Header telling browsers to only use HTTPS. Configured with 1-year max-age and preload. Prevents protocol downgrade attacks.
 
 **Rate Limiting**
-Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. 6 tiers: register (5/15min), login (10/15min), vote (10/hr), admin (30/15min), OTP (5/15min), general (20,000/15min per IP). Returns `429 Too Many Requests` with headers showing limit state.
+Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. 6 tiers: register (5/15min), login (30 failed/15min), vote (10/hr), admin (30/15min), OTP (5/15min), general (20,000/15min per IP). Returns `429 Too Many Requests` with headers showing limit state.
 
 | Endpoint     | Window | Max |
 | ------------ | ------ | --- |
 | Registration | 15 min | 5   |
-| Login        | 15 min | 10  |
+| Login        | 15 min | 30 (failed only) |
 | OTP          | 15 min | 5   |
 | Vote         | 1 hour | 10  |
 | General      | 15 min | 100000 (per IP) |
@@ -393,7 +387,7 @@ Backend scheduler (60-second interval) automatically transitions ended elections
 
 ## Database
 
-**MySQL 8.0**
+**MySQL 8.4**
 Relational database management system. Stores off-chain metadata: users, elections, candidates, voter registrations, audit logs, vote metadata. Vote content encrypted on blockchain — DB holds supporting data.
 
 **Schema**

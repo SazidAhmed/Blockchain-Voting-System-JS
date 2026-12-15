@@ -8,11 +8,16 @@ const {
   auth,
   isAdminRole,
   sessionCookieName,
+  SUSPENDED_MESSAGE,
 } = require("../middleware/auth");
 const {
   registerLimiter,
   loginLimiter,
   otpLimiter,
+  userCodeLimiter,
+  changePasswordLimiter,
+  resetCodeLimiter,
+  resetLimiter,
   lookupLimiter,
 } = require("../middleware/rateLimiter");
 const {
@@ -22,6 +27,8 @@ const {
 const {
   validateRegistration,
   validateLogin,
+  validateChangePassword,
+  validatePasswordReset,
 } = require("../middleware/validation");
 const { hashPassword, comparePassword } = require("../utils/password");
 const tokenBlacklist = require("../utils/tokenBlacklist");
@@ -188,6 +195,18 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
     if (!institutionId || !code) {
       return res.status(400).json({
         message: "Institution ID and verification code are required.",
+      });
+    }
+
+    // A registered voter's new-device code lives under the same ID: guesses
+    // here must not be able to use it up
+    const [existingUsers] = await pool.query(
+      "SELECT id FROM users WHERE institution_id = ?",
+      [institutionId],
+    );
+    if (existingUsers.length > 0) {
+      return res.status(400).json({
+        message: "This ID is already registered. Please login instead.",
       });
     }
 
@@ -459,6 +478,20 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
+    // Only after the password was right, so strangers learn nothing
+    if (user.registration_status === "suspended") {
+      await auditLogger.logUserLogin(
+        user.id,
+        institutionId,
+        false,
+        { reason: "Account suspended" },
+        req,
+      );
+      return res
+        .status(403)
+        .json({ message: SUSPENDED_MESSAGE, code: "ACCOUNT_SUSPENDED" });
+    }
+
     // Create JWT token
     const token = jwt.sign(
       {
@@ -577,7 +610,7 @@ function isP256PublicKey(base64Spki) {
 // @desc    Email a code to the logged-in voter, needed to replace the
 //          signing key (new device, or browser storage was cleared)
 // @access  Private
-router.post("/me/signing-key/code", auth, otpLimiter, async (req, res) => {
+router.post("/me/signing-key/code", auth, userCodeLimiter, async (req, res) => {
   try {
     const [users] = await pool.query(
       "SELECT institution_id, username, email FROM users WHERE id = ?",
@@ -620,7 +653,7 @@ router.post("/me/signing-key/code", auth, otpLimiter, async (req, res) => {
 //          The nullifier is derived from the user ID, so a new key cannot be
 //          used to vote twice.
 // @access  Private
-router.put("/me/signing-key", auth, otpLimiter, async (req, res) => {
+router.put("/me/signing-key", auth, userCodeLimiter, async (req, res) => {
   try {
     const { password, code, publicKey } = req.body;
     if (
@@ -686,6 +719,191 @@ router.put("/me/signing-key", auth, otpLimiter, async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 });
+
+const auditPasswordEvent = (type, req, userId, institutionId) =>
+  auditLogger.log({
+    type,
+    category: "auth",
+    userId,
+    ipAddress: req.ip,
+    userAgent: req.get("user-agent"),
+    targetType: "user",
+    targetId: institutionId,
+    severity: "warning",
+  });
+
+// @route   POST /api/users/change-password
+// @desc    Change the password of the logged-in user (voter or admin). Every
+//          session issued before this moment stops working, including this
+//          one: the caller logs in again.
+// @access  Private
+router.post(
+  "/change-password",
+  auth,
+  changePasswordLimiter,
+  validateChangePassword,
+  async (req, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      const [users] = await pool.query(
+        "SELECT institution_id, password FROM users WHERE id = ?",
+        [req.user.id],
+      );
+      if (users.length === 0) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      const user = users[0];
+
+      if (!(await comparePassword(currentPassword, user.password))) {
+        return res
+          .status(400)
+          .json({ message: "Current password is incorrect" });
+      }
+      if (currentPassword === newPassword) {
+        return res.status(400).json({
+          message: "The new password must be different from the current one",
+        });
+      }
+
+      const hashedPassword = await hashPassword(newPassword);
+      await pool.query(
+        "UPDATE users SET password = ?, password_changed_at = ? WHERE id = ?",
+        [hashedPassword, Date.now(), req.user.id],
+      );
+
+      // iat has whole-second precision: end this very session explicitly
+      if (req.user.jti) {
+        await tokenBlacklist.add(req.user.jti, req.user.exp * 1000);
+      }
+      res.clearCookie(sessionCookieName(req));
+      await auditPasswordEvent(
+        "PASSWORD_CHANGED",
+        req,
+        req.user.id,
+        user.institution_id,
+      );
+
+      res.json({ message: "Password changed. Please log in again." });
+    } catch (err) {
+      console.error("Change password error:", err.message);
+      res.status(500).json({ message: "Server error" });
+    }
+  },
+);
+
+// Reset codes live in otp_codes under their own key, so they can neither use
+// up nor replace a registration or new-device code. ":" cannot occur in an ID.
+const resetKey = (institutionId) => `RESET:${institutionId}`;
+// Longer than the 6 digits of the other codes: this route is public
+const RESET_CODE_LENGTH = 8;
+
+// @route   POST /api/users/password-reset/code
+// @desc    Email a password reset code to a VOTER. Admin and board accounts are
+//          not resettable by email (the mailbox alone would give admin rights).
+//          Unknown, admin and suspended accounts get the same answer as a real
+//          voter and nothing is sent.
+// @access  Public
+router.post("/password-reset/code", resetCodeLimiter, async (req, res) => {
+  const institutionId = normalizeInstitutionId(req.body?.institutionId);
+  if (!institutionId) {
+    return res.status(400).json({ message: INVALID_ID_MESSAGE });
+  }
+  try {
+    const [users] = await pool.query(
+      "SELECT username, email, role, registration_status FROM users WHERE institution_id = ?",
+      [institutionId],
+    );
+    const user = users[0];
+    if (
+      user &&
+      !isAdminRole(user.role) &&
+      user.registration_status !== "suspended"
+    ) {
+      try {
+        const otpData = await otpService.createOTP(
+          resetKey(institutionId),
+          user.email,
+          RESET_CODE_LENGTH,
+        );
+        // Not awaited: an unknown ID must not answer faster than a real one
+        emailService
+          .sendOTPEmail(
+            user.email,
+            otpData.code,
+            user.username,
+            institutionId,
+            "reset",
+          )
+          .catch((err) =>
+            console.error("Password reset email failed:", err.message),
+          );
+      } catch {
+        // Cooldown or recent verification: answer like a success
+      }
+    }
+    res.json({
+      message:
+        "If this ID belongs to a voter account, a reset code was sent to its email address.",
+      expiresInMinutes: otpService.OTP_EXPIRY_MINUTES,
+    });
+  } catch (err) {
+    console.error("Password reset code error:", err.message);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// @route   POST /api/users/password-reset
+// @desc    Set a new password with the emailed code. The code works once.
+//          Every older session ends (password_changed_at).
+// @access  Public
+router.post(
+  "/password-reset",
+  resetLimiter,
+  validatePasswordReset,
+  async (req, res) => {
+    const failed = () =>
+      res.status(400).json({
+        message:
+          "The code is not valid or has expired. Check it or request a new code.",
+      });
+    try {
+      const { code, newPassword } = req.body;
+      const institutionId = normalizeInstitutionId(req.body.institutionId);
+      if (!institutionId) return failed();
+
+      // verifyOTP counts the attempt atomically; consumeVerification lets
+      // exactly one request through
+      const key = resetKey(institutionId);
+      const result = await otpService.verifyOTP(key, code);
+      if (
+        !result.valid ||
+        !(await otpService.consumeVerification(key, result.registrationToken))
+      ) {
+        return failed();
+      }
+
+      const [users] = await pool.query(
+        "SELECT id FROM users WHERE institution_id = ? AND role NOT IN ('admin', 'board_member') AND registration_status <> 'suspended'",
+        [institutionId],
+      );
+      if (users.length === 0) return failed();
+      const userId = users[0].id;
+
+      const hashedPassword = await hashPassword(newPassword);
+      const [updated] = await pool.query(
+        "UPDATE users SET password = ?, password_changed_at = ? WHERE id = ? AND role NOT IN ('admin', 'board_member') AND registration_status <> 'suspended'",
+        [hashedPassword, Date.now(), userId],
+      );
+      if (updated.affectedRows !== 1) return failed();
+
+      await auditPasswordEvent("PASSWORD_RESET", req, userId, institutionId);
+      res.json({ message: "Password changed. You can log in now." });
+    } catch (err) {
+      console.error("Password reset error:", err.message);
+      res.status(500).json({ message: "Server error" });
+    }
+  },
+);
 
 // @route   POST /api/users/logout (legacy alias: /api/users/auth/logout)
 // @desc    Logout user, revoke token

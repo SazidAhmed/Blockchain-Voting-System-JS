@@ -1,6 +1,6 @@
 # Backend API
 
-Express 5 · Port 3000 · MySQL 8.0
+Express 5 · Port 3000 · MySQL 8.4
 
 ## Base URL
 
@@ -21,7 +21,11 @@ Double-submit cookie pattern. Server sets `csrf-token` cookie; client sends it b
 
 ### Token Revocation
 
-Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to an in-memory blacklist. Logout and password change invalidate the current token.
+Tokens include a `jti` (JWT ID) claim. Revoked tokens are added to a blacklist. Logout and password change invalidate the current token.
+
+### Account Check
+
+On every request the `auth` middleware reads the user row once. A deleted user is answered `401`. A user with `registration_status = 'suspended'` is answered `403` (`code: ACCOUNT_SUSPENDED`), so a suspended account can neither use an old session nor vote. A token issued before `users.password_changed_at` (the `iat` second is older than the second of the change) is answered `401` (`code: PASSWORD_CHANGED`). Login refuses a suspended user with the same `403`, but only after the password was correct.
 
 ### Logout
 
@@ -33,15 +37,19 @@ Both web apps send `x-client-app: voter` or `x-client-app: admin`. The backend t
 
 ### Password Change
 
-`POST /api/users/change-password` — requires current password verification. Invalidates all existing tokens for the user.
+See `POST /api/users/change-password` and the password reset routes below. A change or reset sets `users.password_changed_at`, which ends every session issued before it.
 
 ## Rate Limiting
 
 | Limiter           | Window | Max  | Counted per       | Applied To                                         |
 | ----------------- | ------ | ---- | ----------------- | -------------------------------------------------- |
 | `registerLimiter` | 15m    | 5    | address + account | POST /api/users/register                           |
-| `loginLimiter`    | 15m    | 10   | address + account | POST /api/users/login                              |
-| `otpLimiter`      | 15m    | 5    | address + account | POST /api/users/send-otp, /verify-otp, signing-key |
+| `loginLimiter`    | 15m    | 30   | address + account | POST /api/users/login (failed attempts only)       |
+| `otpLimiter`      | 15m    | 5    | address + account | POST /api/users/send-otp, /verify-otp              |
+| `userCodeLimiter` | 15m    | 10   | user              | POST /me/signing-key/code, PUT /me/signing-key     |
+| `changePasswordLimiter` | 15m | 10 | user              | POST /api/users/change-password (failed only)      |
+| `resetCodeLimiter` | 15m   | 5    | ID (any address)  | POST /api/users/password-reset/code                |
+| `resetLimiter`    | 15m    | 10   | ID (any address)  | POST /api/users/password-reset                     |
 | `authIpLimiter`   | 15m    | 6000 | address           | all of the three above together                    |
 | `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
 | `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
@@ -125,7 +133,7 @@ Send OTP to the member's institutional email.
 
 ### `POST /api/users/verify-otp`
 
-Verify the OTP code. Required before registration. Attempts are counted atomically (3 per code). On success the response carries a single-use `registrationToken` (valid 15 minutes) that must be sent to `/api/users/register` from the same client; while it is valid, nobody can request a new code for the same ID.
+Verify the OTP code. Required before registration. An ID that is already registered is answered `400` before the code store is touched, so guesses here cannot use up a registered voter's new-device code. Attempts are counted atomically (3 per code). On success the response carries a single-use `registrationToken` (valid 15 minutes) that must be sent to `/api/users/register` from the same client; while it is valid, nobody can request a new code for the same ID.
 
 **Auth:** none
 
@@ -184,7 +192,7 @@ Authenticate. JWT set as httpOnly cookie.
 
 **Auth:** none
 
-**Rate limit:** loginLimiter (10/15m)
+**Rate limit:** loginLimiter (30 failed attempts per 15 minutes per address and account; successful logins are not counted)
 
 **Body:**
 
@@ -211,6 +219,7 @@ Authenticate. JWT set as httpOnly cookie.
 | 400    | Invalid credentials (generic, no distinction)           |
 | 400    | `loginType: "voter"` but user is admin/board_member     |
 | 400    | `loginType: "admin"` but user is not admin/board_member |
+| 403    | Password correct, but the account is suspended          |
 
 **Response 200:** Sets `token` httpOnly cookie. Body includes `user` only (token never exposed to client-side JS):
 
@@ -252,7 +261,7 @@ Get the current authenticated user's profile.
 Email a 6-digit code to the logged-in voter. The code is needed to replace
 the signing key (new device, or browser storage was cleared).
 
-**Auth:** required. **Rate limit:** OTP limiter (5 per 15 minutes per IP).
+**Auth:** required. **Rate limit:** `userCodeLimiter` (10 per 15 minutes per user).
 
 **Response 200:** `{ "message": "...", "maskedEmail": "j***n@university.edu", "expiresInMinutes": 10 }`
 
@@ -263,7 +272,7 @@ no usable voting keys. The nullifier is derived from the user ID, so a new key
 cannot be used to vote twice. The change is written to the audit log
 (`SIGNING_KEY_REPLACED`).
 
-**Auth:** required. **Rate limit:** OTP limiter.
+**Auth:** required. **Rate limit:** `userCodeLimiter`.
 
 **Body:**
 
@@ -278,6 +287,40 @@ cannot be used to vote twice. The change is written to the audit log
 **Response 200:** `{ "message": "Signing key replaced", "publicKey": "..." }`
 
 **Errors:** `400` wrong password, wrong or expired code, or a key that is not P-256.
+
+### `POST /api/users/change-password`
+
+Change the password of the logged-in user (voter or admin). Every session issued before the change ends, including this one: the cookie is cleared and the caller logs in again. Written to the audit log (`PASSWORD_CHANGED`).
+
+**Auth:** required. **Rate limit:** `changePasswordLimiter`.
+
+**Body:** `{ "currentPassword": "...", "newPassword": "..." }`. The new password follows the registration rules (8+ characters with upper case, lower case and a digit) and must differ from the current one.
+
+**Response 200:** `{ "message": "Password changed. Please log in again." }`
+
+**Errors:** `400` wrong current password or invalid new password.
+
+### `POST /api/users/password-reset/code`
+
+Email an 8-digit reset code to the address stored on the voter's account. Voters only: admin and board_member accounts cannot be reset by email, because the mailbox alone would then give admin rights. The code is stored under the key `RESET:<ID>` in `otp_codes`, separate from registration and new-device codes. Unknown, admin and suspended accounts get the same answer as a real voter and nothing is sent.
+
+**Auth:** none. **Rate limit:** `resetCodeLimiter`.
+
+**Body:** `{ "institutionId": "STU00001" }`
+
+**Response 200:** `{ "message": "If this ID belongs to a voter account, ...", "expiresInMinutes": 10 }`
+
+### `POST /api/users/password-reset`
+
+Set a new password with the emailed code. The code works once (3 guesses per code). Every older session ends. Written to the audit log (`PASSWORD_RESET`). The voting key in the voter's browser is locked with the old password, so the voter sets up the device again before voting (see the signing-key routes).
+
+**Auth:** none. **Rate limit:** `resetLimiter`.
+
+**Body:** `{ "institutionId": "STU00001", "code": "12345678", "newPassword": "..." }`
+
+**Response 200:** `{ "message": "Password changed. You can log in now." }`
+
+**Errors:** `400` invalid password format, or `"The code is not valid or has expired..."` for every other failure (wrong code, no code, admin or suspended account), so the answer does not reveal account state.
 
 ---
 
@@ -417,7 +460,7 @@ Lock an election to prevent further mutations. Sets `is_locked=true` on election
 
 ### `DELETE /api/elections/:id`
 
-Delete an election and its candidates and registrations. Refused (403) for an active election that has started, and for any election with recorded votes.
+Delete an election and its candidates and registrations. Refused (403) for a locked election, for an active election that has started, and for any election with recorded votes. The lock is checked again inside the delete transaction with the row locked, so a lock set meanwhile is not missed.
 
 **Auth:** adminAuth
 
@@ -464,7 +507,7 @@ Check if current user is registered for an election.
 
 **Auth:** required
 
-**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null }`
+**Response 200:** `{ "registered": true, "status": "registered"|"voted"|null, "serverTime": 1720000000000 }`. `serverTime` is the server clock in ms; the vote page uses it to decide whether voting is open, so a wrong device clock does not matter.
 
 ### `POST /api/elections/:id/candidates`
 
@@ -486,11 +529,11 @@ Remove a candidate. Allowed only while the election is pending and not locked; o
 
 ### `GET /api/elections/:id/nullifier`
 
-Returns the caller's nullifier for the election: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`. The client signs its vote package over exactly this value. See [vote-integrity.md](../architecture/vote-integrity.md).
+Returns the caller's nullifier for the election, `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`, and the server time. The client signs its vote package over exactly this nullifier and uses `serverTime` as the package timestamp, never the device clock. See [vote-integrity.md](../architecture/vote-integrity.md).
 
 **Auth:** required. `admin` and `board_member` get 403.
 
-**Response 200:** `{ "nullifier": "64-hex" }`
+**Response 200:** `{ "nullifier": "64-hex", "serverTime": 1720000000000 }`
 
 ### `POST /api/elections/:id/vote`
 
@@ -500,7 +543,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 - requires the timestamp to be within 15 minutes in the past / 2 minutes in the future;
 - requires the election to be `active` and between its start and end dates;
 - requires `publicKey` to equal the account's registered key and `nullifier` to equal the server-derived value;
-- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing.
+- verifies the signature, then records the vote in one transaction with the voter's registration row locked, submitting a vote-authority-signed ledger transaction (no voter identity) to the node before committing;
+- answers once the vote is committed and the participation audit entry is written. Mining happens afterwards in the background (one loop per backend process), so `blockIndex` in the receipt is the node's planned block, not a confirmation. The node keeps pending votes on disk and the tally mines before it counts.
 
 **Auth:** required
 
@@ -545,8 +589,8 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 6. `GET /api/elections` — list active elections
 7. `GET /api/elections/:id/nullifier` — get the voter's server-derived nullifier
 8. `POST /api/elections/:id/vote` — cast encrypted, signed ballot
-9. Backend submits the vote-authority-signed transaction to the node `POST /vote`; mined into a block
-10. Receipt returned with transaction hash for verification
+9. Backend submits the vote-authority-signed transaction to the node `POST /vote`
+10. Receipt returned with transaction hash for verification; the vote is mined into a block right after the reply
 
 ---
 

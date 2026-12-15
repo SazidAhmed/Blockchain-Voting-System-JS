@@ -49,11 +49,11 @@ Every port is configurable via `.env`. Defaults shown below:
 | ---------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key (placeholder rejected at startup)      |
 | `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers and, through a separate derived key, the audit log hashes (required, separate from JWT; placeholder rejected). Never change it on a live system |
-| `FRONTEND_URL`         | `http://localhost:5173`                                | Frontend URL for blockchain-node CORS                  |
-| `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL for CORS                               |
+| `FRONTEND_URL`         | `http://localhost:5173`                                | Voter app URL (the admin panel build links to it)      |
+| `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL                                        |
 | `INSTITUTION_API_URL`  | `http://institution-api:4000`                          | Institution API host                                   |
 | `BACKEND_URL`          | `http://backend:3000`                                  | Internal backend URL                                   |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated CORS origins for backend               |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated browser origins the backend accepts. Only the backend uses it: the other services are never called from a browser |
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
 | `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
 | `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
@@ -106,8 +106,7 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
 | `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
 | `BLOCKCHAIN_NODE1_PRIVATE_KEY` | _(generated)_ | Node 1's block-signing key (64 hex), passed to node 1 as `NODE_PRIVATE_KEY`. Keep a copy outside the server: with it, a node 1 that lost its disk gets its ledger back from the other nodes. A key already stored in the node's data wins, so on an installation that existed before this setting the value in `.env` is **not** a backup of the real key; back up the node 1 volume instead |
-| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Not passed by the compose files; set it in the node's environment. |
-| `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
+| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Passed to all four nodes by the compose files. |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |
 | `PEERS`               | _(empty)_                     | Comma-separated peer URLs                    |
@@ -117,7 +116,6 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | Variable              | Default               | Description                                             |
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
-| `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
 
 ### Alerts (Optional)
 
@@ -125,9 +123,9 @@ No node or institution API key is ever passed to the browser apps; explorers rea
 | ------------------- | --------- | --------------------------------------------------------------------------------------------- |
 | `ALERT_WEBHOOK_URL` | _(empty)_ | Alertmanager posts alerts here as JSON. Treat it as a secret. Empty: alerts reach nobody |
 
-### SMTP (Optional)
+### SMTP
 
-Configured SMTP is used for **real email addresses** (non-institutional). Institutional emails (`university.edu` family) always use Ethereal (test) regardless of SMTP config.
+**Required in production.** Registration codes are sent by email, so without a working SMTP setup no voter can register. In production every address, including `university.edu`, is sent through SMTP. Outside production, institutional addresses (`university.edu` family) go to Ethereal (a public test mailbox) and other addresses use SMTP when it is configured. The compose files pass these settings to the backend. They are not `:?` required, so the stack still starts without them, but registration will fail.
 
 | Variable          | Default                    | Description      |
 | ----------------- | -------------------------- | ---------------- |
@@ -155,6 +153,10 @@ Configured SMTP is used for **real email addresses** (non-institutional). Instit
 - `INSTITUTION_API_KEY`
 - `CORS_ALLOWED_ORIGINS`
 - `INSTITUTION_DB_NAME`
+
+Not enforced by compose, but required for voters to register:
+
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` (see [SMTP](#smtp-optional))
 
 ## Test Stack
 

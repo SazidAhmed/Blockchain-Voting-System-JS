@@ -19,7 +19,7 @@ All files in `infra/docker/`:
 
 | Service           | Container                | Build Context                             | Default Port |
 | ----------------- | ------------------------ | ----------------------------------------- | ------------ |
-| mysql             | voting-mysql             | mysql:8.0 (image)                         | 3306         |
+| mysql             | voting-mysql             | mysql:8.4.13 (image)                      | 3306         |
 | phpmyadmin        | voting-phpmyadmin        | phpmyadmin:5.2 (image)                    | 8080 (host)  |
 | blockchain-node   | voting-blockchain        | context: `../../services/blockchain-node` | 3001         |
 | blockchain-node-2 | voting-blockchain-node-2 | same                                      | 3002         |
@@ -71,15 +71,15 @@ backend → frontend, admin-panel
 
 **mysql**: `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` — all from `.env` with defaults.
 
-**blockchain-node**: `NODE_ID=node1`, `PORT=3001`, `PEERS` (URLs of other 3 nodes), `NODE_ENV`.
+**blockchain-node**: `NODE_ID=node1`, `PORT=3001`, `PEERS` (URLs of other 3 nodes), `NODE_ENV`, `TRUSTED_VALIDATORS` and `NODE_VOTE_RATE_LIMIT` (shared by all four nodes; empty and `1200` are the defaults).
 
-**backend**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `NULLIFIER_SECRET`, `VOTE_AUTHORITY_PRIVATE_KEY`, `BLOCKCHAIN_NODE_URL`, `BLOCKCHAIN_API_KEY`, `INSTITUTION_API_KEY`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`, `CORS_ALLOWED_ORIGINS`.
+**backend**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, `NULLIFIER_SECRET`, `VOTE_AUTHORITY_PRIVATE_KEY`, `BLOCKCHAIN_NODE_URL`, `BLOCKCHAIN_API_KEY`, `INSTITUTION_API_KEY`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`, `CORS_ALLOWED_ORIGINS` (read only by the backend), and the `SMTP_*` settings. Production needs SMTP: without it no voter can register.
 
 **frontend**: `VITE_API_BASE_URL`.
 
 **admin-panel**: `VITE_API_BASE_URL` (build args: `VITE_FRONTEND_URL`, `VITE_BASE_PATH=/admin/` in the prod stack).
 
-**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_KEY`. It has no MySQL root access; its database is created by the mysql init script (see [database/setup.md](../database/setup.md)).
+**institution-api**: `DB_HOST=mysql`, `DB_USER`, `DB_PASSWORD`, `DB_NAME=institution_db`, `INSTITUTION_API_KEY`, `NODE_ENV` (in production an empty directory is not seeded; see [api/institution-api.md](../api/institution-api.md#database)). It has no MySQL root access; its database is created by the mysql init script (see [database/setup.md](../database/setup.md)).
 
 ---
 
@@ -133,6 +133,7 @@ Hardened for production. Key differences from main:
 - **Frontend uses** `Dockerfile.prod` (static build, not dev server). The voter app and admin panel images are built on `nginxinc/nginx-unprivileged`: nginx runs as the `nginx` user, not root, and listens on **8080** inside the container. `VITE_API_BASE_URL` (and `VITE_FRONTEND_URL` for the admin panel) are passed as build args and baked into the bundle. The admin panel is built with `VITE_BASE_PATH=/admin/` and served under `/admin/`; nginx strips the prefix.
 - **Backend, institution-api and blockchain-node** production images install with `npm ci --omit=dev`.
 - **Not verified end to end:** the production stack has not been started since these changes. Start it on a staging host before real use.
+- **SMTP is required:** `SMTP_*` are passed to the backend but not `:?` required, so compose still starts without them. Without a working SMTP setup, registration codes cannot be sent and no voter can register. Check the backend log after start.
 - **Nginx reverse proxy** with SSL termination
 
 ```nginx
@@ -183,3 +184,26 @@ docker compose -f infra/docker/docker-compose.yml exec backend sh
 # Run migrations manually
 docker compose -f infra/docker/docker-compose.yml exec backend npm run migrate
 ```
+
+---
+
+## Upgrading MySQL from 8.0 to 8.4
+
+The stack runs MySQL 8.4.13 (LTS), and Node 24 for all Node images. Upgrading an existing data volume is a one-way step: the 8.4 server upgrades the data files on its first start, and 8.0 cannot read them afterwards. Take a backup first.
+
+1. Back up while the old 8.0 stack is still running. Use the compose file of your stack (`COMPOSE_FILE` defaults to the dev stack):
+
+   ```bash
+   COMPOSE_FILE=infra/docker/docker-compose.prod.yml bash infra/scripts/docker-backup.sh
+   ```
+
+   Keep the archive in `./backups/` and copy it off the server.
+2. Pull the new code, stop the stack, and start it with the new images:
+
+   ```bash
+   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env up --build -d
+   ```
+
+3. MySQL upgrades the data by itself at the first start. Check `docker compose ... logs mysql` for the upgrade messages and wait until the `mysql` service is healthy, then run `bash infra/scripts/docker-health-check.sh`.
+
+Going back to 8.0 is not possible on the upgraded volume. Restore the backup into an 8.0 volume if you need to return to the old version.

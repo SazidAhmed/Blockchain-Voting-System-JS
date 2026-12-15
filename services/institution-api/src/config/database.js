@@ -1,9 +1,8 @@
-const mysql = require("mysql2/promise");
-
 let pool;
 
 function getPool() {
   if (!pool) {
+    const mysql = require("mysql2/promise");
     const isProd = process.env.NODE_ENV === "production";
     if (isProd && !process.env.DB_USER)
       throw new Error("DB_USER must be set in production");
@@ -30,15 +29,20 @@ function getPool() {
 
 // The database, its table and the grants are created by MySQL itself on a
 // fresh data volume (services/backend/migrations/000_institution_db.sh), so
-// this service never holds the MySQL root password. It only seeds the sample
-// directory when the table is empty.
-async function initDatabase() {
-  const db = getPool();
+// this service never holds the MySQL root password. It seeds a sample
+// directory only outside production; production must add real members.
+async function initDatabase(db = getPool()) {
   const [[row]] = await db.query(
     "SELECT COUNT(*) AS cnt FROM institution_members",
   );
   if (row.cnt > 0) {
     console.log("Already seeded: " + row.cnt + " members");
+    return;
+  }
+  if (process.env.NODE_ENV === "production") {
+    console.log(
+      "Institution directory is empty. Production does not seed sample members: add real members with POST /api/members.",
+    );
     return;
   }
   const { seedMembers } = require("./seed");

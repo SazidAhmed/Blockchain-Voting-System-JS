@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Docker Desktop (includes Docker Compose)
-- Node.js 18+ (local dev only)
+- Node.js 24 (local dev only; the Docker images use Node 24)
 - Ports free: 3000, 3001-3004, 3306, 5173, 5174, 4000, 8080
 - 4 GB+ free RAM
 
@@ -32,7 +32,9 @@ Edit `.env` to change secrets (JWT_SECRET, DB passwords, BLOCKCHAIN_API_KEY, INS
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; to upgrade an existing database run `npm run migrate` in `services/backend` (the backend does not migrate on boot).
+First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; an existing database is upgraded by `npm run migrate`, which the compose files run each time before the backend starts.
+
+The stack runs MySQL 8.4. An existing 8.0 data volume is upgraded in place on the first start and cannot be reverted: back up first, see [Upgrading MySQL from 8.0 to 8.4](docker.md#upgrading-mysql-from-80-to-84).
 
 ### Upgrading an existing installation (security hardening)
 
@@ -43,10 +45,11 @@ These changes are not backward compatible with existing data. On an existing che
 3. **If you keep an existing database**, run `npm run migrate` in `services/backend` (adds `otp_codes.verification_token_hash`), then `node scripts/wrap-election-keys.js --apply` to encrypt stored election private keys.
 4. **Seed an admin** with `bash infra/scripts/docker-bootstrap.sh`. The admin password is now random and printed once, unless `SEED_ADMIN_PASSWORD` is set.
 5. **In production**, keep `TRUST_PROXY=1` only behind the provided nginx (it overwrites `X-Forwarded-For`), and pin node keys with `TRUSTED_VALIDATORS` (each node's key is returned by `GET /node`).
+6. **In production, set SMTP.** Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (and `SMTP_FROM_EMAIL`) in `.env`. Registration codes are sent by email; without SMTP no voter can register. Compose does not stop the stack without them.
 
 ### Upgrading to keyed audit hashes
 
-Run this once, right after starting the new version on an existing database:
+The compose files run the migrations before the backend starts. To run them by hand, or to check them afterwards:
 
 ```bash
 docker compose -f infra/docker/docker-compose.yml --env-file .env exec backend npm run migrate
@@ -54,6 +57,8 @@ docker compose -f infra/docker/docker-compose.yml --env-file .env exec backend n
 
 - **004** repairs election and candidate text that was saved HTML-escaped (`O&#x27;Brien` becomes `O'Brien`).
 - **005** widens the audit hash columns and keeps milliseconds. Until it has run, MySQL refuses new `audit_logs` and `admin_audit_logs` rows: requests still work, but those events are only in the backend's console log.
+- **006** adds `users.password_changed_at` (password change and reset) and widens `otp_codes.institution_id` to 64 characters for the `RESET:<ID>` key. Until it has run, every authenticated request fails, because the auth middleware reads the new column. If you start the backend without the compose files, run the migrations first.
+- **007** adds `admin_audit_logs.previous_hash`, which links each admin audit row to the one before it. Until it has run, MySQL refuses new `admin_audit_logs` rows. Rows written before it stay as they are (unlinked); they are accepted only before the first linked row.
 
 Audit rows written before the upgrade show as "cannot be checked". `NULLIFIER_SECRET` now also keys the audit hashes, so changing it makes every existing row fail the check. Do not go back to an older version and then forward again: unkeyed rows after keyed ones count as tampering.
 

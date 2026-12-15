@@ -74,16 +74,19 @@ csrf_token() {
 
 # Build a signed vote package for the logged-in voter.
 # Usage: build_vote_package <cookie-jar> <electionId> <candidateId> <electionPublicKey> <institutionId>
-# Fetches the server-issued nullifier first. If the server refuses (e.g. admin
-# accounts get 403), a random well-formed nullifier is used so negative tests
-# still send a structurally valid package.
+# Fetches the server-issued nullifier and server time first. If the server
+# refuses (e.g. admin accounts get 403), a random well-formed nullifier and the
+# local time are used so negative tests still send a structurally valid package.
 build_vote_package() {
-  local jar="$1" eid="$2" cid="$3" epk="$4" iid="$5" nullifier
-  nullifier=$(curl -s -b "$jar" "$BACKEND_URL/elections/$eid/nullifier" | "$JQ_CMD" -r '.nullifier // empty' 2>/dev/null)
+  local jar="$1" eid="$2" cid="$3" epk="$4" iid="$5" issued nullifier server_time
+  issued=$(curl -s -b "$jar" "$BACKEND_URL/elections/$eid/nullifier")
+  nullifier=$(echo "$issued" | "$JQ_CMD" -r '.nullifier // empty' 2>/dev/null)
+  server_time=$(echo "$issued" | "$JQ_CMD" -r '.serverTime // empty' 2>/dev/null)
   if [ -z "$nullifier" ]; then
     nullifier=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
   fi
-  node "$VOTE_PACKAGE_HELPER" "$eid" "$cid" "$epk" "$nullifier" "$iid"
+  [ -n "$server_time" ] || server_time=$(node -e "process.stdout.write(String(Date.now()))")
+  node "$VOTE_PACKAGE_HELPER" "$eid" "$cid" "$epk" "$nullifier" "$server_time" "$iid"
 }
 
 node_get() {
@@ -118,13 +121,20 @@ node_has_vote() {
 
 # True when every node reports the same value for <function> (e.g. node_tip)
 nodes_agree() {
-  local fn="$1" port first="" value
-  for port in "${BLOCKCHAIN_PORTS[@]}"; do
-    value=$("$fn" "$port")
-    [ -n "$value" ] || return 1
-    [ -z "$first" ] && first="$value"
-    [ "$value" = "$first" ] || return 1
+  local fn="$1" port first value i
+  # Votes are mined in the background after the reply, so allow a short wait
+  for i in $(seq 1 10); do
+    first=""
+    for port in "${BLOCKCHAIN_PORTS[@]}"; do
+      value=$("$fn" "$port")
+      if [ -z "$value" ]; then first=""; break; fi
+      [ -z "$first" ] && first="$value"
+      if [ "$value" != "$first" ]; then first=""; break; fi
+    done
+    [ -n "$first" ] && return 0
+    sleep 1
   done
+  return 1
 }
 
 # Helper assert

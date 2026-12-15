@@ -37,5 +37,5 @@ See [deployment/setup.md](deployment/setup.md) for full guide.
 - **Blockchain Nodes**: Express + LevelDB (ports 3001-3004)
 - **Institution API**: Express 4 + MySQL (port 4000)
 - **Crypto**: ECDSA P-256 (signatures), RSA-OAEP 2048-bit (encryption), SHA-256 (nullifiers, tx hashes)
-- **Database**: MySQL 8.0, database name `voting_db`
+- **Database**: MySQL 8.4, database name `voting_db`
 - **Testing**: Integration-only via shell scripts, isolated test Docker stack

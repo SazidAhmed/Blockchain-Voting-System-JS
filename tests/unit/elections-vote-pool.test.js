@@ -125,7 +125,7 @@ test("repeat votes from several accounts do not exhaust the connection pool", as
   app.use(express.json());
   app.use("/e", require(path.join(backend, "routes/elections/voting")));
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, () => resolve(s));
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
   t.after(() => {
     server.close();

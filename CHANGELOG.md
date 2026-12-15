@@ -6,15 +6,34 @@ All notable changes to this project are recorded here.
 
 ### Upgrade notes
 
-- **Run `npm run migrate` in the backend right after starting this version** on
-  an existing database (migrations 004 and 005). Until then MySQL refuses new
-  audit rows; requests still work. See `docs/deployment/setup.md`.
+- **Back up before you start this version.** MySQL moves from 8.0 to 8.4 and
+  upgrades its data on the first start. It cannot go back to 8.0. See
+  `docs/deployment/docker.md`.
+- **An existing database needs migrations 004 to 007.** The compose files run
+  `npm run migrate` before the backend starts. If you start the backend another
+  way, run it first: without 006 every logged-in request fails. See
+  `docs/deployment/setup.md`.
+- **Production needs `SMTP_*` in `.env`**, or no voter can register or reset a
+  password.
+- **A new production directory is empty.** Add the real members in the admin
+  panel before voters register.
 - `NULLIFIER_SECRET` now also keys the audit log hashes. Do not change it.
 - Run `bash infra/scripts/generate-secrets.sh .env` to add
   `BLOCKCHAIN_NODE1_PRIVATE_KEY`. A node that already has data keeps its stored
   key, so for existing installations the volume backup stays the key backup.
 
 ### Added
+
+- Voters can reset a forgotten password with an 8-digit code sent by email
+  ("Forgot password?" on the login page). Afterwards they set up the device
+  again before voting. Admin accounts cannot be reset by email.
+- Admin panel: "Change password". `POST /api/users/change-password` also works
+  for voters. A change or reset ends every older session.
+- Node endpoint `GET /elections/:id/vote-count`: the number of mined votes
+  without the votes.
+- Unit tests for suspended accounts, password change and reset, the vote repair
+  path, background mining, the real browser vote code, election create and
+  delete, the linked admin log, the tally count and peer health.
 
 - `npm run admin:create` creates the first admin in production. It deletes
   nothing and prints a random password once.
@@ -45,6 +64,21 @@ All notable changes to this project are recorded here.
   by email (`POST /api/users/me/signing-key/code`).
 
 ### Changed
+
+- Docker images and CI use Node 24, MySQL 8.4 LTS and nginx 1.30. Node 20 and
+  MySQL 8.0 no longer get security fixes. The new images are not built or run
+  yet.
+- Votes are confirmed as soon as they are saved. Mining runs afterwards, one run
+  at a time. Before, voters waited for it, and slow mining could turn an
+  accepted vote into an error.
+- Login counts only failed tries, 30 per 15 minutes (was 10 tries of any kind).
+  New-device codes are limited per user.
+- Admin log rows are linked to each other, so a removed or changed row is found.
+  Removing the newest rows still cannot be detected.
+- Results ask the node for the vote count first and download the votes only when
+  the count changed.
+- `docs/security/operations.md`: every command now matches the real services,
+  routes, limits and backup files.
 
 - An active election becomes `completed` within a minute of its end date, and
   its results are released. The voter app offers a ballot only between the
@@ -139,6 +173,15 @@ All notable changes to this project are recorded here.
 
 ### Removed
 
+- Node security monitor with `/security/status` and `/security/report`. It cut
+  off honest nodes whose clock was 1 to 2 minutes fast until they were
+  restarted. Every block and vote from a peer is still fully validated.
+- Node metrics that always showed 0 (Byzantine attacks, transaction latency,
+  network latency, transaction counts), their dashboard panels and
+  `GET /metrics/transactions`.
+- `cors` in the blockchain node and institution-api. Only the backend is called
+  by browsers and reads `CORS_ALLOWED_ORIGINS`.
+
 - `generate-election-keys.js` (it replaced the public key of every election and
   made later votes unreadable), `create-test-election.js`,
   `create-receipt-test-election.js/.sql` and `second-user-reference.js`.
@@ -177,6 +220,24 @@ All notable changes to this project are recorded here.
   debug globals.
 
 ### Fixed
+
+- Production did not pass the email settings to the backend, so nobody could
+  register.
+- Production filled an empty voter directory with 500 sample members.
+- A suspended account could still log in and vote. It is now refused everywhere,
+  also with a session that is already open.
+- A voter whose device clock was 2 minutes fast or 15 minutes slow could never
+  vote. Votes now carry the server's time.
+- Anyone who knew an ID could use up that voter's new-device code.
+- A locked election could be deleted.
+- A failure while creating an election could leave it without candidates.
+- `npm run migrate:status` showed finished `.js` migrations as pending.
+- `TRUSTED_VALIDATORS` and `NODE_VOTE_RATE_LIMIT` in `.env` never reached the
+  nodes.
+- `blockchain_unhealthy_peers` stayed above 0 after a peer recovered, so its
+  alert kept firing. The average block time was wrong.
+- Directory values longer than their column gave a server error; the form and
+  both APIs now name the limit.
 
 - Repeat votes could freeze the backend: the vote route held a database
   connection while it waited for a second one for the audit log.

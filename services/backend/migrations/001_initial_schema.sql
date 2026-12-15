@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     last_login TIMESTAMP NULL,
+    -- Epoch milliseconds of the last password change or reset; sessions issued
+    -- before it are refused (existing databases get this from migration 006)
+    password_changed_at BIGINT NULL,
     
     INDEX idx_registration_status (registration_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Registered voters and administrators';
@@ -236,6 +239,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     resource_id INT,
     changes MEDIUMTEXT,
     change_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of the whole row',
+    previous_hash VARCHAR(72) NULL COMMENT 'change_hash of the row before this one (NULL on rows written before the link)',
     action_signature VARCHAR(64),
     reason VARCHAR(500),
     ip_address VARCHAR(45),
@@ -290,7 +294,8 @@ CREATE TABLE IF NOT EXISTS admin_security_logs (
 -- =====================================================
 CREATE TABLE IF NOT EXISTS otp_codes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institution_id VARCHAR(50) UNIQUE NOT NULL,
+    -- institution ID, or RESET:<ID> for a password reset code (migration 006)
+    institution_id VARCHAR(64) UNIQUE NOT NULL,
     code VARCHAR(10) NOT NULL,
     email VARCHAR(255) NOT NULL,
     expires_at BIGINT NOT NULL,

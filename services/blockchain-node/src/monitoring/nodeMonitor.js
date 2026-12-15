@@ -14,10 +14,8 @@ class NodeMonitor extends EventEmitter {
     this.stats = {
       blocksProduced: 0,
       votesProcessed: 0,
-      transactionsProcessed: 0,
       lastBlockTime: null,
       chainHeight: 0,
-      networkLatency: {},
     };
     this.blockTimes = [];
     this.maxBlockTimes = 100;
@@ -75,14 +73,6 @@ class NodeMonitor extends EventEmitter {
    */
   getNodeStatus() {
     const uptime = Date.now() - this.startTime;
-    const averageBlockTime =
-      this.blockTimes.length > 0
-        ? this.blockTimes.reduce(
-            (sum, bt) =>
-              sum + (bt.timestamp - (this.blockTimes[0]?.timestamp || 0)),
-            0,
-          ) / this.blockTimes.length
-        : 0;
 
     return {
       nodeId: this.nodeId,
@@ -91,15 +81,22 @@ class NodeMonitor extends EventEmitter {
       chainHeight: this.stats.chainHeight,
       blocksProduced: this.stats.blocksProduced,
       votesProcessed: this.stats.votesProcessed,
-      transactionsProcessed: this.stats.transactionsProcessed,
       lastBlockTime: this.stats.lastBlockTime,
       uptime: uptime,
       uptimeFormatted: this.formatUptime(uptime),
-      averageBlockTime: Math.round(averageBlockTime),
-      networkLatency: this.stats.networkLatency,
-      averageNetworkLatency: this.calculateAverageLatency(),
+      averageBlockTime: this.averageBlockInterval(),
       timestamp: Date.now(),
     };
+  }
+
+  /**
+   * Average time between consecutive blocks in ms (0 with fewer than two).
+   * The mean of the gaps is the span divided by the number of gaps.
+   */
+  averageBlockInterval(samples = this.blockTimes) {
+    if (samples.length < 2) return 0;
+    const span = samples[samples.length - 1].timestamp - samples[0].timestamp;
+    return Math.round(span / (samples.length - 1));
   }
 
   /**
@@ -108,14 +105,6 @@ class NodeMonitor extends EventEmitter {
   getNetworkStatus(peerManager, blockchain) {
     const peerStats = peerManager.getStats();
     const chainHeight = blockchain ? blockchain.chain.length : 0;
-    const blockTimes = this.blockTimes.slice(-10); // Last 10 blocks
-    const averageBlockTime =
-      blockTimes.length > 0
-        ? blockTimes.reduce((sum, bt, idx) => {
-            if (idx === 0) return 0;
-            return sum + (bt.timestamp - blockTimes[idx - 1].timestamp);
-          }, 0) / Math.max(blockTimes.length - 1, 1)
-        : 0;
 
     return {
       nodeId: this.nodeId,
@@ -126,9 +115,7 @@ class NodeMonitor extends EventEmitter {
       chainHeight: chainHeight,
       blocksProduced: this.stats.blocksProduced,
       votesProcessed: this.stats.votesProcessed,
-      averageBlockTime: Math.round(averageBlockTime),
-      totalTransactions: this.stats.transactionsProcessed,
-      networkLatency: this.calculateAverageLatency(),
+      averageBlockTime: this.averageBlockInterval(this.blockTimes.slice(-10)),
       peers: peerStats.peers,
       timestamp: Date.now(),
     };
@@ -150,15 +137,6 @@ class NodeMonitor extends EventEmitter {
     } else {
       return "offline";
     }
-  }
-
-  /**
-   * Calculate average network latency
-   */
-  calculateAverageLatency() {
-    const latencies = Object.values(this.stats.networkLatency);
-    if (latencies.length === 0) return 0;
-    return Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
   }
 
   /**
@@ -196,36 +174,13 @@ class NodeMonitor extends EventEmitter {
       );
     }
 
-    const averageBlockTime =
-      blockTimes.length > 0
-        ? blockTimes.reduce((a, b) => a + b, 0) / blockTimes.length
-        : 0;
-
     return {
       totalBlocksProduced: this.stats.blocksProduced,
       blockIntervals: blockTimes.slice(-10), // Last 10 intervals
-      averageBlockTime: Math.round(averageBlockTime),
+      averageBlockTime: this.averageBlockInterval(),
       minBlockTime: blockTimes.length > 0 ? Math.min(...blockTimes) : 0,
       maxBlockTime: blockTimes.length > 0 ? Math.max(...blockTimes) : 0,
       lastBlockTime: this.stats.lastBlockTime,
-    };
-  }
-
-  /**
-   * Get transaction metrics
-   */
-  getTransactionMetrics() {
-    return {
-      totalTransactionsProcessed: this.stats.transactionsProcessed,
-      totalVotesProcessed: this.stats.votesProcessed,
-      transactionPercentage:
-        this.stats.transactionsProcessed > 0
-          ? Math.round(
-              (this.stats.votesProcessed / this.stats.transactionsProcessed) *
-                100,
-            )
-          : 0,
-      uptime: Date.now() - this.startTime,
     };
   }
 }

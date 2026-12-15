@@ -4,6 +4,25 @@ const { apiKeyAuth } = require("../middleware/auth");
 
 const router = Router();
 
+// Column sizes of institution_members (migrations/000_institution_db.sh)
+const LIMITS = {
+  institution_id: 20,
+  full_name: 100,
+  email: 120,
+  department: 100,
+  year_level: 20,
+};
+
+function tooLong(fields) {
+  return Object.keys(fields).find(
+    (k) => fields[k] != null && String(fields[k]).length > LIMITS[k],
+  );
+}
+
+function lengthMessage(field) {
+  return `${field} must be at most ${LIMITS[field]} characters.`;
+}
+
 router.patch(
   "/api/members/:institutionId/voter",
   apiKeyAuth,
@@ -35,6 +54,8 @@ router.post("/api/members", apiKeyAuth, async (req, res) => {
           "institution_id, full_name, email, role and department are required.",
       });
     }
+    const long = tooLong({ institution_id, full_name, email, department, year_level });
+    if (long) return res.status(400).json({ message: lengthMessage(long) });
     const validRoles = ["student", "teacher", "staff"];
     if (!validRoles.includes(role))
       return res
@@ -80,6 +101,8 @@ router.put("/api/members/:institutionId", apiKeyAuth, async (req, res) => {
         message: "full_name, email, role and department are required.",
       });
     }
+    const long = tooLong({ full_name, email, department, year_level });
+    if (long) return res.status(400).json({ message: lengthMessage(long) });
     const validRoles = ["student", "teacher", "staff"];
     if (!validRoles.includes(role))
       return res

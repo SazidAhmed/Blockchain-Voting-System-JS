@@ -2,7 +2,7 @@
 # Multi-stage build: build toolchain only in builder, lean runtime image
 
 # Stage 1: Install dependencies (native modules may need build tools)
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ COPY package*.json ./
 RUN apk add --no-cache python3 make g++ && npm ci --omit=dev
 
 # Stage 2: Runtime
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

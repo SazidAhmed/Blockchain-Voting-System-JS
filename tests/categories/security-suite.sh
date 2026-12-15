@@ -69,7 +69,7 @@ check "s5b" "Nullifier reuse blocked: ${DV_MSG:0:40}" [ "$DV_PASS" = "1" ]
 # S4: Repeated logins on one account (login limit is per address + account)
 echo -e "\n${BLUE}[S4] Rate limiting${NC}"
 R429=0
-for i in $(seq 1 20); do
+for i in $(seq 1 40); do
   RC=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$BACKEND_URL/users/login" \
     -H "Content-Type: application/json" -d '{"institutionId":"FAKE","password":"x"}')
   [ "$RC" = "429" ] && { R429=1; break; }
@@ -81,7 +81,7 @@ echo -e "\n${BLUE}[S6] Key-only routes without API key${NC}"
 NULLIFIER_HEX=$(printf 'a%.0s' $(seq 1 64))
 for route in "GET /chain" "GET /node" "GET /node/status" "GET /network/status" \
   "GET /peers" "GET /peers/discovery-status" "GET /elections/1/results" \
-  "GET /nullifier/$NULLIFIER_HEX" "GET /security/status" "GET /merkle/stats" \
+  "GET /nullifier/$NULLIFIER_HEX" "GET /merkle/stats" \
   "POST /vote" "POST /mine"; do
   method="${route%% *}"; path="${route#* }"
   code=$(curl -s -o /dev/null -w "%{http_code}" -X "$method" "$BLOCKCHAIN_URL$path" \

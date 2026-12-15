@@ -23,10 +23,10 @@ ECDSA uses P-256 (secp256r1) curve. RSA-OAEP uses SHA-256 as hash function with 
 
 ### Voting
 
-`CryptoService.createVotePackage()` in `services/frontend/src/services/crypto.js:435`:
+`CryptoService.createVotePackage()` in `services/frontend/src/services/crypto.js`:
 
-1. Fetch the voter's nullifier from `GET /api/elections/:id/nullifier` (server-derived HMAC, see [vote-integrity.md](./vote-integrity.md))
-2. Create ballot `{candidateId, timestamp, electionId}`
+1. Fetch the voter's nullifier and the server time from `GET /api/elections/:id/nullifier` (server-derived HMAC, see [vote-integrity.md](./vote-integrity.md))
+2. Create ballot `{candidateId, timestamp, electionId}`, with the server time as `timestamp` (the device clock is never used)
 3. Encrypt ballot with election's RSA public key via RSA-OAEP
 4. Build vote package `{encryptedBallot, nullifier, electionId, timestamp}`
 5. Sign package with ECDSA private key
@@ -93,7 +93,7 @@ What this does **not** give:
   trusting the operator. Removing that trust needs blind signatures or
   anonymous credentials plus threshold decryption — see
   [vote-integrity.md](./vote-integrity.md) → Residual risks.
-- Votes are mined right after submission, so the time of a request and the time
+- Votes are mined right after the reply, so the time of a request and the time
   of a block can be matched.
 
 ## Client-Side Key Manager
@@ -108,7 +108,7 @@ What this does **not** give:
 | `getCurrentKeys()`                                                       | Return in-memory keys (null if not loaded)                                                                                                             |
 | `clearKeys()`                                                            | Wipe keys from memory (on logout)                                                                                                                      |
 | `hasStoredKeys(userId)`                                                  | Check if IndexedDB has keys for user                                                                                                                   |
-| `generateVote(voteData, electionId, electionPublicKey, serverNullifier)` | Create encrypted, signed vote package via `CryptoService`, using the nullifier issued by the server                                                    |
+| `generateVote(voteData, electionId, electionPublicKey, serverNullifier, serverTime)` | Create encrypted, signed vote package via `CryptoService`, using the nullifier and time issued by the server |
 
 Keys are held in memory as `CryptoKey` objects for the session lifetime. `clearKeys()` must be called on logout to prevent stale key access.
 

@@ -146,7 +146,7 @@ Test categories: smoke-test, integration-test, detection-test, attack-test, secu
 - **Frontend**: Vue.js 3 + Vite + Vuex + Web Crypto API
 - **Admin Panel**: Vue.js 3 + Vite + Pinia
 - **Backend**: Node.js + Express 5 + JWT + ECDSA verification
-- **Database**: MySQL 8.0 with encrypted ballot storage
+- **Database**: MySQL 8.4 with encrypted ballot storage
 - **Blockchain**: Custom PoW with LevelDB persistence, 4-node peer consensus
 - **Institution API**: Express 4 + MySQL (mock directory)
 - **Monitoring**: Prometheus + Grafana + cAdvisor + Loki

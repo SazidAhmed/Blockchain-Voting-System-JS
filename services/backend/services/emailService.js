@@ -17,6 +17,29 @@ require("dotenv").config();
 const INSTITUTIONAL_DOMAINS =
   /@(university\.edu|faculty\.university\.edu|staff\.university\.edu)$/i;
 
+// Wording per kind of code. "reset" must never read like a registration code.
+const MAIL_COPY = {
+  registration: {
+    subject: "🔐 Your Voting Registration Verification Code",
+    label: "Email Verification",
+    plainIntro: "Your verification code for Voting System registration is:",
+    htmlIntro:
+      "Enter the following code to verify your identity and complete your voter registration:",
+    ignore:
+      "If you did not request this code, please ignore this email.",
+  },
+  reset: {
+    subject: "🔐 Your Password Reset Code",
+    label: "Password Reset",
+    plainIntro:
+      "Someone asked to reset the password of your Voting System account. Your reset code is:",
+    htmlIntro:
+      "Someone asked to reset the password of your voting account. Enter the following code, with your new password, to finish the reset:",
+    ignore:
+      "If you did not ask for this, ignore this email: your password stays as it is. Anyone who knows this code can take over your account, so never share it.",
+  },
+};
+
 class EmailService {
   constructor() {
     this.smtpTransporter = null;
@@ -116,9 +139,11 @@ class EmailService {
    * @param {string} otp - The OTP code
    * @param {string} fullName - Recipient's full name
    * @param {string} institutionId - The institution ID being verified
+   * @param {"registration"|"reset"} [purpose] - Selects the wording
    * @returns {Promise<{success: boolean, messageId?: string, previewUrl?: string}>}
    */
-  async sendOTPEmail(to, otp, fullName, institutionId) {
+  async sendOTPEmail(to, otp, fullName, institutionId, purpose = "registration") {
+    const copy = MAIL_COPY[purpose];
     const isProduction = process.env.NODE_ENV === "production";
     // OTPs are printed only on explicit opt-in, and never in production
     const debugOtp = !isProduction && process.env.DEV_OTP_DEBUG === "true";
@@ -149,9 +174,9 @@ class EmailService {
     const mailOptions = {
       from: `"${fromName}" <${fromEmail}>`,
       to: to,
-      subject: `🔐 Your Voting Registration Verification Code`,
-      text: this.getPlainTextEmail(otp, fullName, institutionId),
-      html: this.getHTMLEmail(otp, fullName, institutionId),
+      subject: copy.subject,
+      text: this.getPlainTextEmail(otp, fullName, institutionId, copy),
+      html: this.getHTMLEmail(otp, fullName, institutionId, copy),
     };
 
     try {
@@ -191,11 +216,11 @@ class EmailService {
   /**
    * Generate plain text email content
    */
-  getPlainTextEmail(otp, fullName, institutionId) {
+  getPlainTextEmail(otp, fullName, institutionId, copy = MAIL_COPY.registration) {
     return `
 Hello ${fullName},
 
-Your verification code for Voting System registration is:
+${copy.plainIntro}
 
 ${otp}
 
@@ -203,7 +228,7 @@ This code is valid for 10 minutes. Do not share this code with anyone.
 
 Institution ID: ${institutionId}
 
-If you did not request this code, please ignore this email.
+${copy.ignore}
 
 — University Voting System
     `.trim();
@@ -212,7 +237,7 @@ If you did not request this code, please ignore this email.
   /**
    * Generate HTML email content
    */
-  getHTMLEmail(otp, rawFullName, rawInstitutionId) {
+  getHTMLEmail(otp, rawFullName, rawInstitutionId, copy = MAIL_COPY.registration) {
     // Directory values are interpolated into HTML: escape them
     const esc = (v) =>
       String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -234,7 +259,7 @@ If you did not request this code, please ignore this email.
           <tr>
             <td style="background:linear-gradient(135deg,#3498db,#2c3e50);padding:30px 40px;text-align:center;">
               <h1 style="color:#ffffff;margin:0;font-size:22px;">🗳️ University Voting System</h1>
-              <p style="color:#d4e6f1;margin:8px 0 0;font-size:14px;">Email Verification</p>
+              <p style="color:#d4e6f1;margin:8px 0 0;font-size:14px;">${copy.label}</p>
             </td>
           </tr>
           <!-- Body -->
@@ -242,7 +267,7 @@ If you did not request this code, please ignore this email.
             <td style="padding:30px 40px;">
               <p style="color:#2c3e50;font-size:16px;margin:0 0 20px;">Hello <strong>${fullName}</strong>,</p>
               <p style="color:#555;font-size:14px;margin:0 0 25px;">
-                Enter the following code to verify your identity and complete your voter registration:
+                ${copy.htmlIntro}
               </p>
               <!-- OTP Code -->
               <div style="background:#f0f7ff;border:2px dashed #3498db;border-radius:8px;padding:20px;text-align:center;margin:0 0 25px;">
@@ -252,7 +277,7 @@ If you did not request this code, please ignore this email.
               <p style="color:#888;font-size:13px;margin:0 0 20px;">🆔 Institution ID: <strong>${institutionId}</strong></p>
               <hr style="border:none;border-top:1px solid #eee;margin:20px 0;">
               <p style="color:#e74c3c;font-size:13px;margin:0;">
-                ⚠️ If you did not request this code, please ignore this email. Never share your verification code with anyone.
+                ⚠️ ${copy.ignore} Never share your verification code with anyone.
               </p>
             </td>
           </tr>

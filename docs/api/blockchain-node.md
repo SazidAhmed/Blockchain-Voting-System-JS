@@ -20,19 +20,14 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 - `/merkle/verify` — Merkle proof verification (C-06)
 - `/vote` — vote submission
 - All Merkle endpoints except health
-- `/elections/:electionId/results`, `/nullifier/:nullifier` — votes and nullifier lookups
+- `/elections/:electionId/results`, `/elections/:electionId/vote-count`, `/nullifier/:nullifier` — votes and nullifier lookups
 - `/peers`, `/peers/discovery-status` — peer addresses and health
-- `/security/status`, `/security/report` — security monitor state
 
 **Public endpoints (no auth):**
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
-- `/metrics`, `/metrics/json`, `/metrics/blocks`, `/metrics/transactions` — counters scraped by Prometheus
-
-## CORS
-
-Restricted to `BACKEND_URL`, `FRONTEND_URL` env vars, and `localhost:5174` fallback. No browser origins permitted in production.
+- `/metrics`, `/metrics/json`, `/metrics/blocks` — counters scraped by Prometheus
 
 ## Rate Limiting
 
@@ -223,6 +218,14 @@ Get all encrypted votes for an election.
 }
 ```
 
+### `GET /elections/:electionId/vote-count`
+
+Number of mined votes for an election, without the votes. It counts the same set of votes as `/results` (`voteCount` is always equal to the length of `votes` there). The backend asks for it before every tally refresh and downloads the votes only when the count is new or changed. An unchanged count means an unchanged set of votes: a vote hash is a hash of its content, and the node refuses a replacement chain that drops a vote it holds.
+
+**Auth:** API key required (`x-api-key` header)
+
+**Response 200:** `{ "electionId": "1", "voteCount": 42 }`
+
 ### `GET /nullifier/:nullifier`
 
 Check if a nullifier has been used (double-vote prevention).
@@ -285,26 +288,6 @@ Same metrics in JSON format.
 ### `GET /metrics/blocks`
 
 Block production metrics.
-
-### `GET /metrics/transactions`
-
-Transaction processing metrics.
-
----
-
-## Security
-
-### `GET /security/status`
-
-Security monitor state: behavioral metrics, quarantined peers, BFT metrics, recovery status.
-
-**Auth:** API key required (`x-api-key` header)
-
-### `GET /security/report`
-
-Full security report.
-
-**Auth:** API key required (`x-api-key` header)
 
 ---
 

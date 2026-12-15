@@ -15,10 +15,12 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
 ## Flow
 
 1. The voter app calls `GET /api/elections/:id/nullifier`. The backend returns
-   `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:<electionId>:<userId>")`.
+   `HMAC-SHA256(NULLIFIER_SECRET, "vote-nullifier:v1:<electionId>:<userId>")` and its own clock as `serverTime`.
    The value is deterministic per (voter, election) and cannot be linked to the user without the secret.
 2. The browser encrypts `{candidateId, timestamp, electionId}` with the election key, builds
    `{encryptedBallot, nullifier, electionId, timestamp}` and signs it with the voter's ECDSA key.
+   Both timestamps are the `serverTime` from step 1; the device clock is never used, so a voter whose clock is
+   wrong can still vote.
 3. `POST /api/elections/:id/vote`. The backend checks, in order:
    - the account role may vote (`admin` and `board_member` may not);
    - the timestamp is within 15 minutes in the past / 2 minutes in the future;
@@ -32,6 +34,9 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
    Only after the node accepts does it insert `votes_meta`, mark the registration `voted` and commit.
 5. The node verifies the authority signature and the transaction hash, rejects a nullifier it has already seen,
    and queues the transaction for the next block.
+6. The backend answers the voter once the vote is committed and the participation audit entry is written, then
+   mines in the background: one mining loop per process, and votes that arrive during a round get one more round.
+   Pending votes are stored on disk by the node, and the tally mines before it counts, so an unmined vote is not lost.
 
 ## Guarantees
 
@@ -47,7 +52,7 @@ How a vote is authorised, made unique, and recorded without putting the voter's 
 
 - The backend operator holds `NULLIFIER_SECRET` and can recompute which nullifier belongs to which user.
   Removing that requires blind signatures or anonymous credentials.
-- Votes are mined one per block right after submission, so timing still correlates a voter's request with a block.
+- Votes are mined right after the reply, so timing still correlates a voter's request with a block.
   Batching or mixing would reduce this.
 - The backend still holds the election private keys (encrypted at rest, see below). Threshold decryption would remove this single point of trust.
 

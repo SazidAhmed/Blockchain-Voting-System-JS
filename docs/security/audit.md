@@ -27,10 +27,7 @@
 
 | Feature                | Implementation                                                          | Status     |
 | ---------------------- | ----------------------------------------------------------------------- | ---------- |
-| Peer behavior tracking | SecurityMonitor tracks violations per peer                              | Integrated |
-| Anomaly detection      | Block/vote analysis (future timestamps, invalid hashes, oversized data) | Verified   |
-| Quarantine management  | Auto-isolation at 5 violations, released by restarting the node          | Verified   |
-| Evidence collection    | Violation history with full metadata                                    | Verified   |
+| Peer validation        | Every peer block and vote fully validated; the SecurityMonitor and quarantine were removed (they cut off honest nodes with clocks up to 2 minutes ahead) | Verified   |
 
 ## Vulnerabilities Found and Fixed
 
@@ -70,7 +67,9 @@
 
 Hashes are HMAC-SHA256 with a key derived from `NULLIFIER_SECRET` (`utils/auditHash.js`), cover every meaningful column and start with `v2:`. Someone who can write to the database but does not have the secret cannot recompute them. `audit_logs` rows also cover the previous row's hash and are written one at a time, with a retry on deadlock.
 
-Limits: removing the **newest** rows leaves no trace, because nothing after them points back. Rows from before this change have a plain hash and are reported as legacy.
+`admin_audit_logs` rows are linked the same way (`previous_hash`, migration 007) and share the write queue; success and failed rows are in one chain. Rows from before the link have no `previous_hash` and are accepted only before the first linked row; an unlinked row after a linked one is reported as tampering. `verifyAuditIntegrity()` walks both chains.
+
+Limits: removing the **newest** rows of `audit_logs` or `admin_audit_logs` leaves no trace, because nothing after them points back. Rows from before this change have a plain hash and are reported as legacy.
 
 ## Security Test Coverage
 
