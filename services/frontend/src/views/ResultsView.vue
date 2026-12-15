@@ -224,8 +224,12 @@ export default {
       await this.$store.dispatch("fetchElections", { silent: true });
 
       if (this.elections.length > 0) {
-        const active = this.elections.find((e) => e.status === "active");
-        this.selectedId = active ? active.id : this.elections[0].id;
+        // A pending election has no results to show, so prefer an ended one
+        const first =
+          this.elections.find((e) => e.status === "active") ||
+          this.elections.find((e) => e.status === "completed") ||
+          this.elections[0];
+        this.selectedId = first.id;
         await this.loadElection();
       }
     } catch (e) {

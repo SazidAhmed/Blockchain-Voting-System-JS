@@ -302,8 +302,12 @@ export default {
         this.markVoted(response.receipt);
       } catch (error) {
         const { status, data } = error.response || {};
-        // 409: the vote is already recorded, show it as done
-        if (status === 409) {
+        // The vote is already recorded, show it as done. The other 409 ("already
+        // being processed") is not a recorded vote and stays an error.
+        if (
+          status === 409 &&
+          data?.message === "Your vote has already been recorded"
+        ) {
           this.markVoted(data?.receipt);
           return;
         }
