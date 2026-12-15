@@ -24,6 +24,7 @@ fs.mkdirSync("data");
 const root = path.resolve(__dirname, "../..");
 const Blockchain = require(path.join(root, "services/blockchain-node/src/core/blockchain"));
 const Block = require(path.join(root, "services/blockchain-node/src/core/block"));
+const NodeMonitor = require(path.join(root, "services/blockchain-node/src/monitoring/nodeMonitor"));
 const PrometheusMetrics = require(
   path.join(root, "services/blockchain-node/src/monitoring/prometheusMetrics"),
 );
@@ -220,4 +221,23 @@ test("a block 90 s ahead of our clock is accepted, one 3 min ahead refused", asy
     node.validateBlock(await withTimestamp(Date.now() + 180_000), previous, new Set()),
     /invalid timestamp/,
   );
+});
+
+test("average block time is the mean gap between consecutive blocks", () => {
+  const monitor = new NodeMonitor("timing");
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    for (const offset of [0, 2000, 6000]) {
+      now = 1_000_000 + offset;
+      monitor.recordBlockProduced({ index: 1 });
+    }
+  } finally {
+    Date.now = realNow;
+  }
+  const peers = { getStats: () => ({ totalPeers: 0, healthyPeers: 0, unhealthyPeers: 0, peers: [] }) };
+  assert.strictEqual(monitor.getNodeStatus().averageBlockTime, 3000);
+  assert.strictEqual(monitor.getNetworkStatus(peers, null).averageBlockTime, 3000);
+  assert.strictEqual(monitor.getBlockProductionMetrics().averageBlockTime, 3000);
 });

@@ -151,28 +151,31 @@ function nodeIdentity() {
   };
 }
 
-// Listen for peer manager events
-peerManager.on("peer_connected", (data) => {
-  console.log(`[PEER] Connected: ${data.nodeId}`);
+// Peer counts in /metrics; called on every change in peer state
+function refreshPeerMetrics() {
   const stats = peerManager.getStats();
   metrics.updatePeerMetrics(
     stats.peers || [],
     stats.healthyPeers,
     stats.unhealthyPeers,
   );
+}
+
+// Listen for peer manager events
+peerManager.on("peer_connected", (data) => {
+  console.log(`[PEER] Connected: ${data.nodeId}`);
+  refreshPeerMetrics();
 });
 
 peerManager.on("peer_message", (data) => receive(data.nodeId, data.message));
 
 peerManager.on("peer_unhealthy", (data) => {
   console.warn(`[PEER] Unhealthy: ${data.nodeId} - ${data.reason}`);
-  const stats = peerManager.getStats();
-  metrics.updatePeerMetrics(
-    stats.peers || [],
-    stats.healthyPeers,
-    stats.unhealthyPeers,
-  );
+  refreshPeerMetrics();
 });
+
+peerManager.on("peer_healthy", refreshPeerMetrics);
+peerManager.on("peer_disconnected", refreshPeerMetrics);
 
 // Socket.io connection handling
 io.use((socket, next) => {

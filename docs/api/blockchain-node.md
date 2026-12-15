@@ -27,7 +27,7 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
-- `/metrics`, `/metrics/json`, `/metrics/blocks`, `/metrics/transactions` — counters scraped by Prometheus
+- `/metrics`, `/metrics/json`, `/metrics/blocks` — counters scraped by Prometheus
 
 ## CORS
 
@@ -284,10 +284,6 @@ Same metrics in JSON format.
 ### `GET /metrics/blocks`
 
 Block production metrics.
-
-### `GET /metrics/transactions`
-
-Transaction processing metrics.
 
 ---
 
