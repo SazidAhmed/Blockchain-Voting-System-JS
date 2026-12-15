@@ -23,7 +23,8 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 
 - **ECDSA P-256 signatures**: Every vote signed client-side via Web Crypto API. Backend verifies signature before acceptance.
 - **RSA-OAEP 2048-bit encryption**: Ballot encrypted with election public key. Only authorized tally decrypts.
-- **SHA-256 nullifiers**: Client-side hash of `privateKey || "||" || electionId` prevents double-vote. Nullifier checked for uniqueness on submission.
+- **Server-derived nullifiers**: `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`; the backend rejects any other value, and a row lock plus `UNIQUE(nullifier_hash)` stop concurrent double votes.
+- **Vote-authority signatures**: nodes accept only vote transactions signed by the backend authority key; the ledger holds no voter identity.
 - **Transaction hashes**: SHA-256 of `{electionId, nullifier, encryptedBallot, timestamp}` — tamper-evident chain.
 
 ### Application Security
@@ -40,15 +41,15 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 
 ### Audit Trail
 
-- `admin_audit_logs` table: All admin actions logged with SHA-256 change hash, IP, user-agent, timestamp.
+- `admin_audit_logs` table: All admin actions logged with a keyed hash (HMAC-SHA256), IP, user-agent, timestamp.
 - `admin_security_logs` table: Security events classified LOW/MEDIUM/HIGH/CRITICAL.
-- Integrity verification endpoint recalculates hash to detect tampering.
+- Integrity verification endpoint recalculates the row's hash and checks the `audit_logs` chain ([details and limits](audit.md)).
 
 ### Blockchain Node Security
 
 - SecurityMonitor module: real-time peer behavior tracking, anomaly detection (replay, sybil, eclipse).
-- Quarantine mechanism: peer auto-isolated after 5 violations. Manual review required for release.
-- Byzantine fault tolerance: 5-node network tolerates 1 faulty node.
+- Quarantine mechanism: peer auto-isolated after 5 violations. After review, restart the node to release it.
+- Peer validation: nodes accept only fully validated blocks signed by known validators, with authority-signed votes and unique nullifiers; chain replacement may not drop recorded votes. This is not BFT consensus (see `docs/architecture/blockchain.md`).
 
 ## Trust Boundaries
 

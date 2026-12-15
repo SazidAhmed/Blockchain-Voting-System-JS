@@ -5,14 +5,11 @@ const crypto = require("crypto");
 const http = require("http");
 const socketIo = require("socket.io");
 const Blockchain = require("./src/core/blockchain");
-const Block = require("./src/core/block");
-const { MerkleTree } = require("./src/core/merkleTree");
 const { PeerManager, MessageTypes } = require("./src/network/peerManager");
 const NodeMonitor = require("./src/monitoring/nodeMonitor");
 const PrometheusMetrics = require("./src/monitoring/prometheusMetrics");
 const SecurityMonitor = require("./src/security/securityMonitor");
 const { apiKeyAuth } = require("./middleware/auth");
-const { sha256 } = require("./src/core/signature");
 
 const createChainRoutes = require("./src/routes/chain");
 const createVotesRoutes = require("./src/routes/votes");
@@ -21,6 +18,32 @@ const createSecurityRoutes = require("./src/routes/security");
 const createMetricsRoutes = require("./src/routes/metrics");
 
 // Get node ID from environment or use default
+// Refuse to start with a missing or placeholder API key (the .env.example value is public)
+{
+  const key = process.env.BLOCKCHAIN_API_KEY || "";
+  if (!key || /change[-_]?me/i.test(key) || key.length < 16) {
+    console.error(
+      "FATAL: BLOCKCHAIN_API_KEY is missing, too short (<16), or a placeholder.",
+    );
+    console.error(
+      "Run `bash infra/scripts/generate-secrets.sh .env` to generate secrets.",
+    );
+    process.exit(1);
+  }
+  try {
+    require("./src/core/voteAuthority").assertConfigured();
+  } catch (err) {
+    console.error(`FATAL: ${err.message} (base64 SPKI DER, P-256)`);
+    process.exit(1);
+  }
+  try {
+    Blockchain.nodePrivateKeyFromEnv();
+  } catch (err) {
+    console.error(`FATAL: ${err.message}`);
+    process.exit(1);
+  }
+}
+
 const nodeId = process.env.NODE_ID || "node1";
 const nodeType = process.env.NODE_TYPE || "validator";
 const PORT = process.env.PORT || 3001;
@@ -46,7 +69,6 @@ if (process.env.NODE_ENV !== "production") {
         metrics: "/metrics",
         vote: "/vote",
         mine: "/mine",
-        transactions: "/transactions/new",
         merkle: "/merkle/stats",
         elections: "/elections/:electionId/results",
         nullifier: "/nullifier/:nullifier",
@@ -87,6 +109,9 @@ const server = http.createServer(app);
 
 // Initialize Socket.io for P2P communication
 const io = socketIo(server, {
+  // A full-chain message easily exceeds the 1 MB default, which closes the
+  // link. Peers are authenticated by API key.
+  maxHttpBufferSize: 100 * 1024 * 1024,
   cors: {
     origin: process.env.PEERS ? process.env.PEERS.split(",") : [],
     methods: ["GET", "POST"],
@@ -103,23 +128,34 @@ const peerManager = new PeerManager(nodeId, nodeType);
 const nodeMonitor = new NodeMonitor(nodeId, nodeType);
 
 // Initialize Prometheus Metrics
-const metrics = new PrometheusMetrics(nodeId, nodeType);
+const metrics = new PrometheusMetrics(nodeId, nodeType, blockchain);
 
 // Initialize Security Modules
 const securityMonitor = new SecurityMonitor({ nodeId });
 
 // Load or create persistent node keypair (C-02 — never regenerate on restart)
 let nodeKeyPair;
-blockchain
+const nodeReady = blockchain
   .getOrCreateNodeKey()
   .then((kp) => {
     nodeKeyPair = kp;
     blockchain.registerValidator(nodeId, kp.publicKey);
+    peerManager.setIdentity({ publicKey: kp.publicKey });
   })
   .catch((err) => {
-    console.error("FATAL: failed to load/create node keypair:", err.message);
+    console.error("FATAL: failed to initialise node:", err.message);
     process.exit(1);
   });
+
+// Identity announced to peers; the public key lets them verify our blocks
+function nodeIdentity() {
+  return {
+    nodeId,
+    nodeType,
+    publicKey: nodeKeyPair && nodeKeyPair.publicKey,
+    timestamp: Date.now(),
+  };
+}
 
 // Listen for peer manager events
 peerManager.on("peer_connected", (data) => {
@@ -132,11 +168,7 @@ peerManager.on("peer_connected", (data) => {
   );
 });
 
-peerManager.on("peer_message", (data) => {
-  handlePeerMessage(data.nodeId, data.message).catch((err) =>
-    console.error("Error handling peer message:", err.message),
-  );
-});
+peerManager.on("peer_message", (data) => receive(data.nodeId, data.message));
 
 peerManager.on("peer_unhealthy", (data) => {
   console.warn(`[PEER] Unhealthy: ${data.nodeId} - ${data.reason}`);
@@ -169,18 +201,55 @@ io.on("connection", (socket) => {
   console.log("New peer connected");
 
   socket.on("message", (message) => {
-    console.log("Received message:", message);
-    handleMessage(socket, message).catch((err) =>
-      console.error("Error handling socket message:", err.message),
-    );
+    console.log(`Received message: ${message && message.type}`);
+    receive(socket, message);
   });
 
   socket.on("disconnect", () => {
     console.log("Peer disconnected");
+    chainRequestDeadline.delete(socket);
   });
 
+  // Identity first, so the peer can verify our blocks before it sees the chain
+  socket.emit("message", { type: MessageTypes.NODE_JOIN, data: nodeIdentity() });
   socket.emit("message", { type: "CHAIN", data: blockchain.chain });
 });
+
+// Chain, vote, block and join messages are handled strictly one after another:
+// two blocks arriving together must not both be compared with the old tip.
+// Heartbeats skip the queue. A failing message never stops the queue.
+let inbox = Promise.resolve();
+function receive(senderId, message) {
+  const run = () =>
+    handleMessage(senderId, message).catch((err) =>
+      console.error("Error handling peer message:", err.message),
+    );
+  const type = message && message.type;
+  if (type === MessageTypes.HEARTBEAT || type === MessageTypes.HEARTBEAT_RESPONSE) {
+    run();
+  } else {
+    inbox = inbox.then(run);
+  }
+}
+
+// senderId is a node id for links we dialled and a socket for incoming links
+function reply(senderId, message) {
+  if (senderId && typeof senderId.emit === "function") {
+    senderId.emit("message", message);
+  } else {
+    peerManager.sendToPeer(senderId, message);
+  }
+}
+
+// One outstanding chain request per peer. If the answer never comes, the
+// request may be repeated after the deadline.
+const CHAIN_REQUEST_TIMEOUT_MS = 15000;
+const chainRequestDeadline = new Map();
+function requestChain(senderId) {
+  if (chainRequestDeadline.get(senderId) > Date.now()) return;
+  chainRequestDeadline.set(senderId, Date.now() + CHAIN_REQUEST_TIMEOUT_MS);
+  reply(senderId, { type: MessageTypes.CHAIN_REQUEST, timestamp: Date.now() });
+}
 
 // Handle messages from peers and socket connections
 async function handleMessage(senderId, message) {
@@ -195,9 +264,19 @@ async function handleMessage(senderId, message) {
   }
 
   switch (message.type) {
-    case MessageTypes.NODE_JOIN:
-      console.log(`[MSG] Node join: ${message.data.nodeId}`);
-      if (message.data.nodeId && typeof senderId === "object") {
+    case MessageTypes.NODE_JOIN: {
+      const joinId = message.data && message.data.nodeId;
+      console.log(`[MSG] Node join: ${joinId}`);
+      if (joinId && joinId !== nodeId && message.data.publicKey) {
+        if (blockchain.registerValidator(joinId, message.data.publicKey)) {
+          console.log(`[MSG] Validator key trusted for ${joinId}`);
+        } else {
+          console.warn(
+            `[SECURITY] Refused validator key for ${joinId} (not pinned, or differs from the trusted key)`,
+          );
+        }
+      }
+      if (joinId && typeof senderId === "object") {
         if (
           !peerManager.peers.has(message.data.nodeId) ||
           !peerManager.peers.get(message.data.nodeId)?.socket?.connected
@@ -209,31 +288,27 @@ async function handleMessage(senderId, message) {
         }
       }
       break;
+    }
 
     case "CHAIN":
-      validateAndAcceptChain(message.data);
+    case MessageTypes.CHAIN_RESPONSE:
+      chainRequestDeadline.delete(senderId);
+      await acceptPeerChain(message.data);
       break;
 
     case MessageTypes.CHAIN_REQUEST:
-      peerManager.sendChainToPeer(senderId, blockchain.chain);
-      break;
-
-    case MessageTypes.CHAIN_RESPONSE:
-      validateAndAcceptChain(message.data);
+      reply(senderId, {
+        type: MessageTypes.CHAIN_RESPONSE,
+        data: blockchain.chain,
+        timestamp: Date.now(),
+      });
       break;
 
     case MessageTypes.HEARTBEAT:
-      if (senderId && typeof senderId.emit === "function") {
-        senderId.emit("message", {
-          type: MessageTypes.HEARTBEAT_RESPONSE,
-          timestamp: Date.now(),
-        });
-      } else {
-        peerManager.sendToPeer(senderId, {
-          type: MessageTypes.HEARTBEAT_RESPONSE,
-          timestamp: Date.now(),
-        });
-      }
+      reply(senderId, {
+        type: MessageTypes.HEARTBEAT_RESPONSE,
+        timestamp: Date.now(),
+      });
       break;
 
     case MessageTypes.HEARTBEAT_RESPONSE:
@@ -264,10 +339,11 @@ async function handleMessage(senderId, message) {
         break;
       }
       try {
-        blockchain.addVoteTransaction(message.data);
+        const { transaction } = blockchain.addVoteTransaction(message.data);
+        await blockchain.savePending();
         nodeMonitor.recordVoteProcessed();
         metrics.recordVoteProcessed();
-        peerManager.broadcastVote(message.data);
+        peerManager.broadcastVote(transaction);
       } catch (error) {
         console.error("Error adding vote:", error.message);
       }
@@ -287,12 +363,15 @@ async function handleMessage(senderId, message) {
         break;
       }
       if (
-        await blockchain.addBlock(
-          receivedBlock,
-          receivedBlock.validator,
-          receivedBlock.signature,
-        )
+        receivedBlock &&
+        Number.isSafeInteger(receivedBlock.index) &&
+        receivedBlock.index > blockchain.getLatestBlock().index + 1
       ) {
+        // We are behind: ask the sender for its full chain (validated on receipt)
+        requestChain(senderId);
+        break;
+      }
+      if (await blockchain.addBlock(receivedBlock)) {
         nodeMonitor.recordBlockProduced(receivedBlock);
         nodeMonitor.updateChainHeight(blockchain.chain.length);
         metrics.recordBlockReceived(receivedBlock);
@@ -301,108 +380,21 @@ async function handleMessage(senderId, message) {
       }
       break;
 
-    case "TRANSACTION":
-      console.log("[MSG] Received transaction");
-      try {
-        blockchain.addTransaction(message.data);
-        nodeMonitor.recordTransactionProcessed();
-        metrics.recordTransactionProcessed(0);
-        peerManager.broadcastMessage(message);
-      } catch (error) {
-        console.error("Error adding transaction:", error.message);
-      }
-      break;
-
-    case "MINE":
-      console.log("[MSG] Received mining request");
-      try {
-        const { block: minedBlock, pendingSnapshot: minedSnapshot } =
-          await blockchain.createBlock(nodeId);
-        minedBlock.signBlock(nodeKeyPair.privateKey);
-
-        if (
-          await blockchain.addBlock(minedBlock, nodeId, minedBlock.signature)
-        ) {
-          blockchain.commitBlock(minedBlock, minedSnapshot);
-          nodeMonitor.recordBlockProduced(minedBlock);
-          nodeMonitor.updateChainHeight(blockchain.chain.length);
-          metrics.recordBlockCreated(minedBlock);
-          peerManager.broadcastBlock(minedBlock);
-          console.log("New block mined and added to chain");
-        }
-      } catch (error) {
-        console.error("Error mining block:", error.message);
-      }
-      break;
-
     default:
       console.log(`[MSG] Unknown message type: ${message.type}`);
   }
 }
 
-async function handlePeerMessage(peerId, message) {
-  return handleMessage(peerId, message);
-}
-
-async function validateAndAcceptChain(receivedChain) {
-  if (!receivedChain || receivedChain.length <= blockchain.chain.length) {
-    return;
-  }
-  console.log("[MSG] Received longer chain. Validating...");
-
-  let chainValid = true;
-  for (let i = 0; i < receivedChain.length; i++) {
-    const block = receivedChain[i];
-
-    if (block.index !== i) {
-      console.log(
-        `[MSG] Chain invalid: block index ${block.index} expected ${i}`,
-      );
-      chainValid = false;
-      break;
-    }
-
-    if (i > 0 && block.previousHash !== receivedChain[i - 1].hash) {
-      console.log(`[MSG] Chain invalid: broken link at block ${i}`);
-      chainValid = false;
-      break;
-    }
-
-    const tempBlock = new Block(
-      block.index,
-      block.timestamp,
-      block.data,
-      block.previousHash,
-    );
-    tempBlock.nonce = block.nonce;
-    tempBlock.merkleRoot = block.merkleRoot;
-    if (tempBlock.calculateHash() !== block.hash) {
-      console.log(`[MSG] Chain invalid: hash mismatch at block ${i}`);
-      chainValid = false;
-      break;
-    }
-
-    if (block.signature && block.validator) {
-      const validatorKey = blockchain.validators.get(block.validator);
-      if (validatorKey) {
-        tempBlock.signature = block.signature;
-        if (!tempBlock.verifySignature(validatorKey)) {
-          console.log(`[MSG] Chain invalid: bad signature at block ${i}`);
-          chainValid = false;
-          break;
-        }
-      }
-    }
-  }
-
-  if (chainValid) {
-    blockchain.chain = receivedChain;
-    blockchain.rebuildVoteIndex();
-    await blockchain.saveChain();
-    nodeMonitor.updateChainHeight(receivedChain.length);
+// Accept a peer's chain only if it is longer, fully valid (genesis, linkage,
+// hashes, proof of work, validator signatures, vote-authority signatures,
+// unique nullifiers) and keeps every vote we already hold.
+async function acceptPeerChain(receivedChain) {
+  const { accepted, reason } = await blockchain.replaceChain(receivedChain);
+  if (accepted) {
+    nodeMonitor.updateChainHeight(blockchain.chain.length);
     console.log("Chain synchronized");
-  } else {
-    console.log("[MSG] Rejected invalid chain from peer");
+  } else if (reason !== "not longer than local chain") {
+    console.warn(`[SECURITY] Rejected peer chain: ${reason}`);
   }
 }
 
@@ -425,11 +417,14 @@ app.use("/", createMetricsRoutes(nodeMonitor, metrics));
 
 // ==================== REMAINING ROUTES ====================
 
-app.get("/peers", (req, res) => {
+// Only /health, / and the Prometheus metrics are open. Everything else,
+// including read-only views of votes and peers, needs the API key: the
+// backend is the only client.
+app.get("/peers", apiKeyAuth, (req, res) => {
   res.json(peerManager.getStats());
 });
 
-app.get("/peers/discovery-status", (req, res) => {
+app.get("/peers/discovery-status", apiKeyAuth, (req, res) => {
   const stats = peerManager.getStats();
   const peersEnv = process.env.PEERS
     ? process.env.PEERS.split(",").filter((p) => p.trim())
@@ -447,55 +442,12 @@ app.get("/peers/discovery-status", (req, res) => {
   });
 });
 
-app.post("/nodes/register", apiKeyAuth, (req, res) => {
-  const nodes = req.body.nodes || [];
-
-  if (nodes.length === 0) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply a valid list of nodes" });
-  }
-
-  const validNodes = nodes.filter((n) => {
-    try {
-      new URL(n);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-
-  validNodes.forEach((node) => {
-    blockchain.registerNode(node);
-  });
-
-  res.json({
-    message: "New nodes have been added",
-    total: validNodes.length,
-    totalNodes: Array.from(blockchain.nodes),
-  });
-});
-
-app.post("/validators/register", apiKeyAuth, (req, res) => {
-  const { validatorId, publicKey } = req.body;
-
-  if (!validatorId || !publicKey) {
-    return res
-      .status(400)
-      .json({ message: "Error: Please supply validator ID and public key" });
-  }
-
-  blockchain.registerValidator(validatorId, publicKey);
-
-  res.json({
-    message: "New validator has been registered",
-    validators: Array.from(blockchain.validators.keys()),
-  });
-});
-
-app.get("/elections/:electionId/results", (req, res) => {
+app.get("/elections/:electionId/results", apiKeyAuth, (req, res) => {
   const electionId = req.params.electionId;
-  const votes = blockchain.getElectionVotes(electionId);
+  // Strip any identity fields that legacy (pre-authority) transactions carried
+  const votes = blockchain
+    .getElectionVotes(electionId)
+    .map(({ voterId, publicKey, signature, ...safe }) => safe);
 
   res.json({
     electionId: electionId,
@@ -504,7 +456,7 @@ app.get("/elections/:electionId/results", (req, res) => {
   });
 });
 
-app.get("/nullifier/:nullifier", (req, res) => {
+app.get("/nullifier/:nullifier", apiKeyAuth, (req, res) => {
   const nullifier = req.params.nullifier;
   const isUsed = blockchain.isNullifierUsed(nullifier);
 
@@ -527,7 +479,6 @@ app.use((req, res) => {
       "GET /peers",
       "POST /mine",
       "POST /vote",
-      "POST /transactions/new",
       "GET /elections/:electionId/results",
     ],
   });
@@ -542,6 +493,9 @@ app.use((err, req, res, next) => {
   });
 });
 
+// Start serving and dialling peers only once the node key is loaded,
+// so every handshake can announce our block-signing key.
+nodeReady.then(() => {
 // Start the server
 const serverInstance = server.listen(PORT, () => {
   console.log(`
@@ -634,9 +588,15 @@ if (process.env.PEERS) {
 }
 
 // Graceful shutdown
-process.on("SIGINT", async () => {
+});
+
+// Docker stops containers with SIGTERM; Ctrl+C sends SIGINT
+async function shutdown() {
   console.log("\nShutting down gracefully...");
-  await blockchain.saveChain();
+  // Blocks are written when they are added; only the pending pool is saved here
+  await blockchain
+    .savePending()
+    .catch((err) => console.error("Error saving pending pool:", err.message));
   peerManager.shutdown();
   securityMonitor.destroy();
   const forceExit = setTimeout(() => {
@@ -648,6 +608,8 @@ process.on("SIGINT", async () => {
     console.log("Server closed");
     process.exit(0);
   });
-});
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 module.exports = { app, server, blockchain, peerManager, nodeMonitor };

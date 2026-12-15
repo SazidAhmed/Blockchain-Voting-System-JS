@@ -99,8 +99,8 @@ full_reset() {
     fi
     sleep 2
   done
-  docker compose -f "$COMPOSE_FILE" exec -T backend node scripts/seed.js 2>/dev/null
-  bash "$PROJECT_DIR/infra/scripts/seed-test-data.sh" 2>/dev/null
+  docker compose -f "$COMPOSE_FILE" exec -T backend node scripts/seed.js
+  bash "$PROJECT_DIR/infra/scripts/seed-test-data.sh"
   echo -e "${GREEN}✓ Stack ready${NC}"
 }
 

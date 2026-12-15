@@ -4,12 +4,21 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const axios = require("axios");
 const { pool } = require("../config/db");
-const { auth } = require("../middleware/auth");
+const {
+  auth,
+  isAdminRole,
+  sessionCookieName,
+} = require("../middleware/auth");
 const {
   registerLimiter,
   loginLimiter,
   otpLimiter,
+  lookupLimiter,
 } = require("../middleware/rateLimiter");
+const {
+  normalizeInstitutionId,
+  maskEmail,
+} = require("../utils/institutionId");
 const {
   validateRegistration,
   validateLogin,
@@ -27,42 +36,75 @@ const INSTITUTION_API_URL =
   process.env.INSTITUTION_API_URL || "http://localhost:4000";
 const INSTITUTION_API_KEY = process.env.INSTITUTION_API_KEY || "";
 
-// Helper: look up a member in the institutional directory
+const INVALID_ID_MESSAGE =
+  "Institution ID can only contain letters, numbers, hyphens, and underscores (3-50 characters).";
+
+// Helper: look up a member in the institutional directory.
+// `institutionId` must already be normalised by normalizeInstitutionId().
 async function lookupInstitutionMember(institutionId) {
+  if (!normalizeInstitutionId(institutionId)) return null;
+  let response;
   try {
-    const response = await axios.get(
-      `${INSTITUTION_API_URL}/api/lookup/${institutionId}`,
+    response = await axios.get(
+      `${INSTITUTION_API_URL}/api/lookup/${encodeURIComponent(institutionId)}`,
       {
         timeout: 5000,
+        maxRedirects: 0,
         headers: INSTITUTION_API_KEY
           ? { "x-api-key": INSTITUTION_API_KEY }
           : {},
       },
     );
-    return response.data;
   } catch (err) {
     if (err.response && err.response.status === 404) return null;
     throw new Error(
       "Institutional directory is currently unavailable. Please try again later.",
     );
   }
+
+  // Only accept the expected record shape for the requested ID
+  const m = response.data;
+  if (
+    !m ||
+    typeof m !== "object" ||
+    typeof m.fullName !== "string" ||
+    typeof m.email !== "string" ||
+    typeof m.role !== "string" ||
+    String(m.institutionId || "").toUpperCase() !== institutionId
+  ) {
+    throw new Error(
+      "Institutional directory returned an unexpected response. Please try again later.",
+    );
+  }
+  return m;
 }
 
 // @route   GET /api/users/institution-lookup/:institutionId
 // @desc    Look up a member in the institutional directory (proxy)
-// @access  Public
-router.get("/institution-lookup/:institutionId", async (req, res) => {
+// @access  Public — returns only what the registration form displays,
+//          with the email masked
+router.get("/institution-lookup/:institutionId", lookupLimiter, async (req, res) => {
+  const institutionId = normalizeInstitutionId(req.params.institutionId);
+  if (!institutionId) {
+    return res.status(400).json({ message: INVALID_ID_MESSAGE });
+  }
   try {
-    const member = await lookupInstitutionMember(
-      req.params.institutionId.toUpperCase(),
-    );
+    const member = await lookupInstitutionMember(institutionId);
     if (!member) {
       return res.status(404).json({
         message:
           "Institution ID not found. Please check your ID and try again.",
       });
     }
-    res.json(member);
+    res.json({
+      institutionId,
+      fullName: member.fullName,
+      email: maskEmail(member.email),
+      role: member.role,
+      department: member.department || "",
+      year: member.year || "",
+      isVoter: !!member.isVoter,
+    });
   } catch (err) {
     res.status(503).json({ message: err.message });
   }
@@ -73,16 +115,16 @@ router.get("/institution-lookup/:institutionId", async (req, res) => {
 // @access  Public
 router.post("/send-otp", otpLimiter, async (req, res) => {
   try {
-    const { institutionId } = req.body;
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
 
     if (!institutionId) {
-      return res.status(400).json({ message: "Institution ID is required." });
+      return res.status(400).json({ message: INVALID_ID_MESSAGE });
     }
 
     // Look up the member in the institutional directory
     let member;
     try {
-      member = await lookupInstitutionMember(institutionId.toUpperCase());
+      member = await lookupInstitutionMember(institutionId);
     } catch (err) {
       return res.status(503).json({ message: err.message });
     }
@@ -94,7 +136,7 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
     // Check if already registered as a voter
     const [existingUsers] = await pool.query(
       "SELECT id FROM users WHERE institution_id = ?",
-      [institutionId.toUpperCase()],
+      [institutionId],
     );
     if (existingUsers.length > 0) {
       return res.status(400).json({
@@ -115,11 +157,11 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
       member.email,
       otpData.code,
       member.fullName,
-      institutionId.toUpperCase(),
+      institutionId,
     );
 
     console.log(
-      `📧 OTP sent to ${otpData.maskedEmail} for ${institutionId.toUpperCase()}`,
+      `📧 OTP sent to ${otpData.maskedEmail} for ${institutionId}`,
     );
 
     res.json({
@@ -140,7 +182,8 @@ router.post("/send-otp", otpLimiter, async (req, res) => {
 // @access  Public
 router.post("/verify-otp", otpLimiter, async (req, res) => {
   try {
-    const { institutionId, code } = req.body;
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
+    const code = req.body.code;
 
     if (!institutionId || !code) {
       return res.status(400).json({
@@ -154,7 +197,12 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
       return res.status(400).json({ message: result.message });
     }
 
-    res.json({ message: result.message, verified: true });
+    // Single-use token that must accompany /register from this client
+    res.json({
+      message: result.message,
+      verified: true,
+      registrationToken: result.registrationToken,
+    });
   } catch (err) {
     console.error("OTP verify error:", err);
     res.status(500).json({ message: "Verification failed. Please try again." });
@@ -170,11 +218,16 @@ router.post(
   validateRegistration,
   async (req, res) => {
     try {
-      const { institutionId, password, publicKey, encryptionPublicKey } =
-        req.body;
+      const { password, publicKey } = req.body;
+      const institutionId = normalizeInstitutionId(req.body.institutionId);
+      if (!institutionId) {
+        return res.status(400).json({ message: INVALID_ID_MESSAGE });
+      }
 
-      // ✅ Verify that email OTP was completed for this institution ID
-      if (!(await otpService.isVerified(institutionId))) {
+      // ✅ Verify that email OTP was completed for this institution ID BY THIS
+      // CLIENT: the registration token from /verify-otp is required
+      const { registrationToken } = req.body;
+      if (!(await otpService.isVerified(institutionId, registrationToken))) {
         return res.status(403).json({
           message:
             "Email verification required. Please verify your email before registering.",
@@ -185,7 +238,7 @@ router.post(
       // Verify institution ID against the institutional directory
       let member;
       try {
-        member = await lookupInstitutionMember(institutionId.toUpperCase());
+        member = await lookupInstitutionMember(institutionId);
       } catch (err) {
         return res.status(503).json({ message: err.message });
       }
@@ -216,7 +269,7 @@ router.post(
       const hashedPassword = await hashPassword(password);
 
       // Require client-side key generation
-      if (!publicKey || !encryptionPublicKey) {
+      if (!publicKey) {
         return res.status(400).json({
           message:
             "Client-side key generation required. Please generate keys in your browser.",
@@ -224,27 +277,20 @@ router.post(
       }
 
       const userPublicKey = publicKey;
-      const userEncryptionPublicKey = encryptionPublicKey;
 
-      // Generate pseudonym ID (deterministic hash of institution ID for privacy)
-      const pseudonymId = crypto
-        .createHash("sha256")
-        .update(institutionId)
-        .digest("hex");
+      // Consume the verification atomically: exactly one request can use it
+      if (!(await otpService.consumeVerification(institutionId, registrationToken))) {
+        return res.status(403).json({
+          message:
+            "Email verification is no longer valid. Please verify your email again.",
+          requiresOTP: true,
+        });
+      }
 
       // Insert user into database
       const [result] = await pool.query(
-        "INSERT INTO users (institution_id, username, password, role, email, public_key, pseudonym_id, encryption_public_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [
-          institutionId,
-          username,
-          hashedPassword,
-          role,
-          email,
-          userPublicKey,
-          pseudonymId,
-          userEncryptionPublicKey,
-        ],
+        "INSERT INTO users (institution_id, username, password, role, email, public_key) VALUES (?, ?, ?, ?, ?, ?)",
+        [institutionId, username, hashedPassword, role, email, userPublicKey],
       );
 
       const userId = result.insertId;
@@ -288,7 +334,6 @@ router.post(
           role,
           email,
           publicKey: userPublicKey,
-          encryptionPublicKey: userEncryptionPublicKey,
         },
         electionsRegistered: electionsRegisteredCount,
         ...(regError ? { registrationWarning: regError.message } : {}),
@@ -317,7 +362,7 @@ router.post(
           patchHeaders.headers = { "x-api-key": institutionApiKey };
         }
         await axios.patch(
-          `${INSTITUTION_API_URL}/api/members/${institutionId.toUpperCase()}/voter`,
+          `${INSTITUTION_API_URL}/api/members/${encodeURIComponent(institutionId)}/voter`,
           { is_voter: true },
           patchHeaders,
         );
@@ -328,9 +373,6 @@ router.post(
           markErr.message,
         );
       }
-
-      // Consume the OTP verification (one-time use)
-      await otpService.consumeVerification(institutionId);
 
       res.status(201).json(response);
     } catch (err) {
@@ -358,13 +400,18 @@ router.post(
 // @access  Public
 router.post("/login", loginLimiter, validateLogin, async (req, res) => {
   try {
-    const { institutionId, password } = req.body;
-
-    // Input is already validated by middleware
+    const { password } = req.body;
+    // Only the canonical spelling may reach the password check: MySQL treats
+    // "É" and "E" as equal, so accent variants of one ID would otherwise each
+    // get their own per-account attempt budget
+    const institutionId = normalizeInstitutionId(req.body.institutionId);
+    if (!institutionId) {
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
 
     // Check if user exists
     const [users] = await pool.query(
-      "SELECT id, institution_id, username, role, email, password, public_key, encryption_public_key, registration_status, mfa_enabled, mfa_secret FROM users WHERE institution_id = ?",
+      "SELECT id, institution_id, username, role, email, password, public_key, registration_status FROM users WHERE institution_id = ?",
       [institutionId],
     );
 
@@ -426,10 +473,7 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
 
     // Set httpOnly cookie with lax sameSite for better compatibility
     // Use different cookie names for admin vs voter to prevent session conflicts
-    const cookieName =
-      user.role === "admin" || user.role === "board_member"
-        ? "admin_token"
-        : "voter_token";
+    const cookieName = isAdminRole(user.role) ? "admin_token" : "voter_token";
 
     res.cookie(cookieName, token, {
       httpOnly: true,
@@ -456,7 +500,6 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
         role: user.role,
         email: user.email,
         publicKey: user.public_key,
-        encryptionPublicKey: user.encryption_public_key,
       },
     });
   } catch (err) {
@@ -490,7 +533,7 @@ router.post("/login", loginLimiter, validateLogin, async (req, res) => {
 router.get("/me", auth, async (req, res) => {
   try {
     const [users] = await pool.query(
-      "SELECT id, institution_id, username, role, email, public_key, encryption_public_key, created_at FROM users WHERE id = ?",
+      "SELECT id, institution_id, username, role, email, public_key, created_at FROM users WHERE id = ?",
       [req.user.id],
     );
 
@@ -506,11 +549,140 @@ router.get("/me", auth, async (req, res) => {
       role: user.role,
       email: user.email,
       publicKey: user.public_key,
-      encryptionPublicKey: user.encryption_public_key,
       createdAt: user.created_at,
     });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+function isP256PublicKey(base64Spki) {
+  try {
+    const key = crypto.createPublicKey({
+      key: Buffer.from(String(base64Spki), "base64"),
+      format: "der",
+      type: "spki",
+    });
+    return (
+      key.asymmetricKeyType === "ec" &&
+      key.asymmetricKeyDetails?.namedCurve === "prime256v1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+// @route   POST /api/users/me/signing-key/code
+// @desc    Email a code to the logged-in voter, needed to replace the
+//          signing key (new device, or browser storage was cleared)
+// @access  Private
+router.post("/me/signing-key/code", auth, otpLimiter, async (req, res) => {
+  try {
+    const [users] = await pool.query(
+      "SELECT institution_id, username, email FROM users WHERE id = ?",
+      [req.user.id],
+    );
+    if (users.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const user = users[0];
+
+    let otpData;
+    try {
+      otpData = await otpService.createOTP(user.institution_id, user.email);
+    } catch (err) {
+      return res.status(429).json({ message: err.message });
+    }
+    await emailService.sendOTPEmail(
+      user.email,
+      otpData.code,
+      user.username,
+      user.institution_id,
+    );
+
+    res.json({
+      message: "Verification code sent to your institutional email.",
+      maskedEmail: otpData.maskedEmail,
+      expiresInMinutes: otpData.expiresInMinutes,
+    });
+  } catch (err) {
+    console.error("Signing key code error:", err.message);
+    res
+      .status(500)
+      .json({ message: "Failed to send verification code. Please try again." });
+  }
+});
+
+// @route   PUT /api/users/me/signing-key
+// @desc    Replace the voter's signing key. Needs the account password and
+//          the emailed code, because the key is what ties a vote to a device.
+//          The nullifier is derived from the user ID, so a new key cannot be
+//          used to vote twice.
+// @access  Private
+router.put("/me/signing-key", auth, otpLimiter, async (req, res) => {
+  try {
+    const { password, code, publicKey } = req.body;
+    if (
+      typeof password !== "string" ||
+      !password ||
+      !code ||
+      typeof publicKey !== "string" ||
+      publicKey.length > 1024 ||
+      !isP256PublicKey(publicKey)
+    ) {
+      return res.status(400).json({
+        message: "Password, verification code and a P-256 public key are required.",
+      });
+    }
+
+    const [users] = await pool.query(
+      "SELECT institution_id, password FROM users WHERE id = ?",
+      [req.user.id],
+    );
+    if (users.length === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const user = users[0];
+
+    if (!(await comparePassword(password, user.password))) {
+      return res.status(400).json({ message: "Invalid password" });
+    }
+
+    const result = await otpService.verifyOTP(user.institution_id, code);
+    if (
+      !result.valid ||
+      !(await otpService.consumeVerification(
+        user.institution_id,
+        result.registrationToken,
+      ))
+    ) {
+      return res.status(400).json({
+        message: result.valid
+          ? "Verification is no longer valid. Please request a new code."
+          : result.message,
+      });
+    }
+
+    await pool.query("UPDATE users SET public_key = ? WHERE id = ?", [
+      publicKey,
+      req.user.id,
+    ]);
+
+    await auditLogger.log({
+      type: "SIGNING_KEY_REPLACED",
+      category: "auth",
+      userId: req.user.id,
+      ipAddress: req.ip,
+      userAgent: req.get("user-agent"),
+      targetType: "user",
+      targetId: user.institution_id,
+      severity: "warning",
+    });
+
+    res.json({ message: "Signing key replaced", publicKey });
+  } catch (err) {
+    console.error("Signing key replace error:", err.message);
     res.status(500).json({ message: "Server error" });
   }
 });
@@ -522,10 +694,8 @@ const logoutHandler = async (req, res) => {
   if (req.user.jti) {
     await tokenBlacklist.add(req.user.jti, req.user.exp * 1000);
   }
-  // Clear both admin and voter cookies to ensure proper logout
-  res.clearCookie("admin_token");
-  res.clearCookie("voter_token");
-  res.clearCookie("token"); // Legacy support
+  // Only this app's cookie: logging out of one app must not end the other's session
+  res.clearCookie(sessionCookieName(req));
   res.json({ message: "Logged out" });
 };
 router.post("/logout", auth, logoutHandler);

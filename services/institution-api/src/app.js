@@ -1,34 +1,15 @@
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
 
 const healthRoute = require("./routes/health");
 const membersRoute = require("./routes/members");
 const lookupRoute = require("./routes/lookup");
-const voterPickerRoute = require("./routes/voter-picker");
 const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
 app.disable("x-powered-by");
 app.use(helmet({ hsts: false }));
-
-const generalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    message: "Too many requests from this IP, please try again later",
-  },
-});
-const lookupLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { message: "Too many lookups from this IP, please try again later" },
-});
 
 const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || "")
   .split(",")
@@ -63,20 +44,17 @@ if (process.env.NODE_ENV !== "production") {
         health: "/api/health",
         members: "/api/members",
         lookup: "/api/lookup",
-        voterPicker: "/api/voter-picker",
       },
     });
   });
 }
 
 app.use(healthRoute);
-app.use("/api", generalLimiter);
-app.use("/api/members", lookupLimiter);
-app.use("/api/lookup", lookupLimiter);
-app.use("/api/search", lookupLimiter);
+// No rate limit here: the backend is the only caller (API key required), so a
+// per-address limit would count every voter as one client. The backend limits
+// each user and network itself.
 app.use(membersRoute);
 app.use(lookupRoute);
-app.use(voterPickerRoute);
 
 // 404 handler
 app.use((req, res) => {
@@ -88,7 +66,6 @@ app.use((req, res) => {
       "GET /health",
       "GET /members",
       "GET /lookup",
-      "GET /voter-picker",
     ],
   });
 });

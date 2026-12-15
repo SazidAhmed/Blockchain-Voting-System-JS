@@ -1,52 +1,13 @@
 const express = require("express");
 const router = express.Router();
-const crypto = require("crypto");
+const { computeElectionTally } = require("../../services/tally");
 const { pool } = require("../../config/db");
 const { auth, adminAuth } = require("../../middleware/auth");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
+const { withAdminAudit } = require("../../middleware/auditMiddleware");
+const { getClientIp } = require("./clientIp");
 
 const adminLogger = new AdminAuditLogger(pool);
-
-function getClientIp(req) {
-  return (
-    req.headers["x-forwarded-for"]?.split(",")[0] ||
-    req.connection.remoteAddress ||
-    "unknown"
-  );
-}
-
-function computeTally(election, votes) {
-  const tally = {};
-  let corruptCount = 0;
-  for (const v of votes) {
-    try {
-      let ballot;
-      if (election.tally_key) {
-        // M-17: never fall back to unencrypted decode — skip corrupt ballots
-        const decrypted = crypto.privateDecrypt(
-          { key: election.tally_key, oaepHash: "sha256" },
-          Buffer.from(v.encrypted_ballot, "base64"),
-        );
-        ballot = JSON.parse(decrypted.toString("utf8"));
-      } else {
-        ballot = JSON.parse(
-          Buffer.from(v.encrypted_ballot, "base64").toString("utf8"),
-        );
-      }
-      const cid = ballot.candidateId;
-      if (cid) tally[cid] = (tally[cid] || 0) + 1;
-    } catch (err) {
-      corruptCount++;
-      console.warn("Ballot tally error (skipped):", err.message);
-    }
-  }
-  if (corruptCount > 0) {
-    console.warn(
-      `Tally: ${corruptCount} corrupt/undecryptable ballots skipped (M-17)`,
-    );
-  }
-  return tally;
-}
 
 // @route   GET /api/elections/admin
 // @desc    Get all elections with stats (admin only)
@@ -54,7 +15,11 @@ function computeTally(election, votes) {
 router.get("/admin/all", auth, adminAuth, async (req, res) => {
   try {
     const [elections] = await pool.query(
-      "SELECT e.*, COUNT(DISTINCT c.id) as candidates_count, COUNT(DISTINCT vr.id) as registrations_count, COUNT(DISTINCT vm.id) as votes_count FROM elections e LEFT JOIN candidates c ON e.id = c.election_id LEFT JOIN voter_registrations vr ON e.id = vr.election_id LEFT JOIN votes_meta vm ON e.id = vm.election_id GROUP BY e.id ORDER BY e.created_at DESC",
+      `SELECT e.*,
+        (SELECT COUNT(*) FROM candidates c WHERE c.election_id = e.id) AS candidates_count,
+        (SELECT COUNT(*) FROM voter_registrations vr WHERE vr.election_id = e.id) AS registrations_count,
+        (SELECT COUNT(*) FROM votes_meta vm WHERE vm.election_id = e.id) AS votes_count
+       FROM elections e ORDER BY e.created_at DESC`,
     );
 
     // Get candidates + tally votes per candidate by decoding encrypted ballots
@@ -66,14 +31,6 @@ router.get("/admin/all", auth, adminAuth, async (req, res) => {
             [electionIds],
           )
         : [[]];
-    const [allVotes] =
-      electionIds.length > 0
-        ? await pool.query(
-            "SELECT election_id, encrypted_ballot FROM votes_meta WHERE election_id IN (?)",
-            [electionIds],
-          )
-        : [[]];
-
     const candidatesByElection = new Map();
     for (const c of allCandidates) {
       if (!candidatesByElection.has(c.election_id)) {
@@ -84,23 +41,25 @@ router.get("/admin/all", auth, adminAuth, async (req, res) => {
 
     for (const election of elections) {
       const candidates = candidatesByElection.get(election.id) || [];
-      const votes = allVotes.filter((v) => v.election_id === election.id);
-      const tally = computeTally(election, votes);
+      election.resultsReleased = !!election.results_released;
 
-      if (election.results_released) {
-        // Plaintext tally
+      // No tally exposed or even computed before release (H-17, M-44)
+      if (!election.results_released) {
+        election.candidates = candidates.map((c) => ({ ...c, votes_count: null }));
+        continue;
+      }
+
+      try {
+        const result = await computeElectionTally(election, candidates);
         election.candidates = candidates.map((c) => ({
           ...c,
-          votes_count: tally[c.id] || 0,
+          votes_count: result.tally[String(c.id)] || 0,
         }));
-        election.resultsReleased = true;
-      } else {
-        // No tally exposed before release (H-17, M-44)
-        election.candidates = candidates.map((c) => ({
-          ...c,
-          votes_count: null,
-        }));
-        election.resultsReleased = false;
+        election.integrity = result.integrity;
+      } catch (tallyErr) {
+        console.error(`Tally for election #${election.id} failed:`, tallyErr.message);
+        election.candidates = candidates.map((c) => ({ ...c, votes_count: null }));
+        election.tallyError = "Ledger unreachable";
       }
     }
 
@@ -195,12 +154,14 @@ router.post(
 // @route   POST /api/elections/:id/release
 // @desc    Release election results (decrypt tally)
 // @access  Admin only
-router.post("/:id/release", auth, adminAuth, async (req, res) => {
+const auditRelease = withAdminAudit("RELEASE_RESULTS", "elections");
+
+router.post("/:id/release", auth, adminAuth, auditRelease, async (req, res) => {
   try {
     const electionId = req.params.id;
 
     const [elections] = await pool.query(
-      "SELECT id, results_released FROM elections WHERE id = ?",
+      "SELECT id, results_released, status, end_date FROM elections WHERE id = ?",
       [electionId],
     );
 
@@ -210,6 +171,17 @@ router.post("/:id/release", auth, adminAuth, async (req, res) => {
 
     if (elections[0].results_released) {
       return res.status(400).json({ message: "Results already released" });
+    }
+
+    // Releasing results while voting is still open would let partial
+    // results influence the remaining voters
+    const ended =
+      elections[0].status === "completed" ||
+      new Date(elections[0].end_date) < new Date();
+    if (!ended) {
+      return res.status(403).json({
+        message: "Results can only be released after voting has ended",
+      });
     }
 
     await pool.query(

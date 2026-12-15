@@ -1,6 +1,32 @@
 # Running Tests
 
-## Prerequisites
+## Unit Tests (no Docker)
+
+```bash
+(cd services/blockchain-node && npm ci)
+(cd services/backend && npm ci)
+node --test tests/unit/
+```
+
+Uses Node's built-in test runner.
+
+- `blockchain-persistence.test.js` — a pending vote survives a node restart and
+  is then mined; per-block storage, conversion of old ledgers, chain replacement.
+- `vote-authority.test.js` — the backend and the node agree on the vote signing
+  format: a vote signed by the backend verifies on the node, a changed one does not.
+- `node-network.test.js` — starts real node processes: a burst of votes, catching
+  up over 1 MB, and node 1 recovering its ledger after losing its data.
+- `node-chain.test.js` — forged, shortened or tampered chains are rejected.
+- `ballot-count.test.js` — the tally counting rules.
+- `elections-*.test.js` — repeat votes must not use up the database connections;
+  election list, `my-votes` and admin list routes.
+- `accounts-*.test.js`, `auth-cookie.test.js`, `otp-service.test.js`,
+  `audit-hmac.test.js` — text stored as typed, first admin, session per app,
+  email-code limits, tampered audit rows.
+
+The backend tests use a stand-in for the database, not MySQL.
+
+## Integration Tests: Prerequisites
 
 - Docker and Docker Compose installed
 - Test Docker stack running on offset ports (no interference with dev)
@@ -72,10 +98,4 @@ Output saved to `tests/results/` with timestamped log files.
 
 | Seed Script                              | Contents                                             |
 | ---------------------------------------- | ---------------------------------------------------- |
-| `infra/scripts/seed-test-data.sh`        | Comprehensive — 3 elections, 15 candidates, 6 voters |
-| `infra/scripts/seed-test-smoke.sh`       | 1 active election, 3 candidates, 1 voter             |
-| `infra/scripts/seed-test-integration.sh` | 1 active election, 5 candidates, 2 voters            |
-| `infra/scripts/seed-test-attack.sh`      | Tampered chain data, malicious voter records         |
-| `infra/scripts/seed-test-detection.sh`   | Byzantine configs, suspicious activity logs          |
-| `infra/scripts/seed-test-resilience.sh`  | Multi-node state, partition scenario data            |
-| `infra/scripts/seed-test-security.sh`    | Security test scenarios, rate limit test data        |
+| `infra/scripts/seed-test-data.sh`        | Comprehensive — 3 elections, 15 candidates, 6 voters; dates are relative to today |

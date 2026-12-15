@@ -24,8 +24,11 @@ if ! docker compose -f $COMPOSE_FILE --env-file $ENV_FILE ps | grep -q "voting-b
     exit 1
 fi
 
+echo -e "${RED}WARNING: this DELETES all users, votes, receipts and audit logs first.${NC}"
+echo "  (Refused automatically if NODE_ENV=production or votes are recorded.)"
+echo ""
 echo "This will seed:"
-echo "  - Admin user (ADMIN001 / admin123)"
+echo "  - Admin user ADMIN001 (random password printed once, or \$SEED_ADMIN_PASSWORD)"
 echo "  - Validator nodes (3 validators + 1 observer)"
 echo "  - System configuration"
 echo ""
@@ -49,5 +52,6 @@ fi
 echo ""
 echo -e "${GREEN}===========================================${NC}"
 echo -e "${GREEN}Bootstrap complete${NC}"
-echo -e "${GREEN}Login: ADMIN001 / admin123${NC}"
+echo -e "${GREEN}Login: ADMIN001 with the password printed above (or \$SEED_ADMIN_PASSWORD)${NC}"
+echo -e "${GREEN}Production: do not seed; create an admin with 'npm run admin:create' in services/backend${NC}"
 echo -e "${GREEN}===========================================${NC}"

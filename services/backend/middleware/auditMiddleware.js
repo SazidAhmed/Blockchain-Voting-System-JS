@@ -3,18 +3,27 @@ const { pool } = require("../config/db");
 
 const adminLogger = new AdminAuditLogger(pool);
 
-function withAdminAudit(actionType, resourceType) {
+// actionType is a name, or a function of the request that returns one
+function withAdminAudit(action, resourceType) {
   return (req, res, next) => {
     res.on("finish", () => {
+      const actionType = typeof action === "function" ? action(req) : action;
       const adminId = req.user?.id;
-      const clientIp =
-        req.headers["x-forwarded-for"]?.split(",")[0] ||
-        req.connection?.remoteAddress ||
-        "unknown";
-      const resourceId = req.params.id
-        ? Number(req.params.id)
-        : res.locals.body?.electionId || null;
-      const body = res.locals.body || req.body || {};
+      // req.ip honours the configured trust-proxy setting; the raw
+      // X-Forwarded-For header is client-controlled and must not be logged as fact
+      const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
+      const numericId = Number(req.params.id);
+      const resourceId =
+        req.params.id && Number.isSafeInteger(numericId)
+          ? numericId
+          : res.locals.body?.electionId || null;
+      const body = {
+        ...(res.locals.body || req.body || {}),
+        // Non-numeric resource keys (e.g. institution IDs) go into the details
+        ...(req.params.id && !Number.isSafeInteger(numericId)
+          ? { resourceKey: String(req.params.id) }
+          : {}),
+      };
       if (res.statusCode < 400) {
         adminLogger.logAdminAction(
           adminId,
@@ -30,7 +39,7 @@ function withAdminAudit(actionType, resourceType) {
           actionType,
           resourceType,
           resourceId,
-          body,
+          `HTTP ${res.statusCode}: ${JSON.stringify(body)}`.slice(0, 500),
           { ipAddress: clientIp },
         );
       }

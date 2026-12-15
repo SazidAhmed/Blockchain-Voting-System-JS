@@ -3,19 +3,16 @@
  *
  * Implements secure cryptographic operations using the Web Crypto API
  * for the blockchain voting system. This module handles:
- * - Ed25519 keypair generation (voting keys)
- * - RSA keypair generation (encryption keys)
- * - Ballot encryption
+ * - ECDSA P-256 keypair generation (the voter's signing key)
+ * - Ballot encryption with the election's RSA-OAEP public key
  * - Digital signatures
- * - Nullifier generation (privacy-preserving voter anonymity)
- * - Key export/import for storage
+ * - Key export/import and password-encrypted storage in IndexedDB
  */
 
 class CryptoService {
   constructor() {
     this.crypto = window.crypto.subtle;
     this.encoder = new TextEncoder();
-    this.decoder = new TextDecoder();
     this._idb = null;
   }
 
@@ -53,18 +50,8 @@ class CryptoService {
     });
   }
 
-  async idbDelete(key) {
-    const db = await this.idb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction("keys", "readwrite");
-      tx.objectStore("keys").delete(key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
   /**
-   * Generate an Ed25519 keypair for digital signatures
+   * Generate an ECDSA P-256 keypair for digital signatures
    * This is used for signing votes to ensure authenticity
    *
    * @returns {Promise<{publicKey: CryptoKey, privateKey: CryptoKey}>}
@@ -74,7 +61,7 @@ class CryptoService {
       const keypair = await this.crypto.generateKey(
         {
           name: "ECDSA",
-          namedCurve: "P-256", // WebCrypto doesn't support Ed25519 yet, using P-256 as alternative
+          namedCurve: "P-256",
         },
         true, // extractable
         ["sign", "verify"],
@@ -88,43 +75,12 @@ class CryptoService {
   }
 
   /**
-   * Generate an RSA keypair for encryption
-   * This is used for encrypting sensitive ballot data
+   * Generate the keys a voter needs: one signing keypair.
    *
-   * @returns {Promise<{publicKey: CryptoKey, privateKey: CryptoKey}>}
-   */
-  async generateEncryptionKeypair() {
-    try {
-      const keypair = await this.crypto.generateKey(
-        {
-          name: "RSA-OAEP",
-          modulusLength: 2048,
-          publicExponent: new Uint8Array([1, 0, 1]),
-          hash: "SHA-256",
-        },
-        true, // extractable
-        ["encrypt", "decrypt"],
-      );
-
-      return keypair;
-    } catch (error) {
-      console.error("Failed to generate encryption keypair:", error);
-      throw new Error("Encryption keypair generation failed");
-    }
-  }
-
-  /**
-   * Generate both signing and encryption keypairs for a user
-   *
-   * @returns {Promise<{signing: Object, encryption: Object}>}
+   * @returns {Promise<{signing: Object}>}
    */
   async generateUserKeypairs() {
-    const [signing, encryption] = await Promise.all([
-      this.generateSigningKeypair(),
-      this.generateEncryptionKeypair(),
-    ]);
-
-    return { signing, encryption };
+    return { signing: await this.generateSigningKeypair() };
   }
 
   /**
@@ -310,107 +266,6 @@ class CryptoService {
   }
 
   /**
-   * Verify a signature
-   *
-   * @param {string} signature - Base64-encoded signature
-   * @param {string|Object} data - Original data
-   * @param {CryptoKey|string} publicKey - Public verification key
-   * @returns {Promise<boolean>} True if signature is valid
-   */
-  async verifySignature(signature, data, publicKey) {
-    try {
-      // If the key is a string, import it first
-      if (typeof publicKey === "string") {
-        publicKey = await this.importPublicKey(publicKey, "ECDSA", ["verify"]);
-      }
-
-      // Convert data to bytes
-      const dataString = typeof data === "string" ? data : JSON.stringify(data);
-      const dataBytes = this.encoder.encode(dataString);
-
-      // Convert signature to ArrayBuffer
-      const signatureBuffer = this.base64ToArrayBuffer(signature);
-
-      // Verify using ECDSA
-      const isValid = await this.crypto.verify(
-        {
-          name: "ECDSA",
-          hash: { name: "SHA-256" },
-        },
-        publicKey,
-        signatureBuffer,
-        dataBytes,
-      );
-
-      return isValid;
-    } catch (error) {
-      console.error("Failed to verify signature:", error);
-      return false;
-    }
-  }
-
-  /**
-   * Generate a privacy-preserving nullifier
-   *
-   * A nullifier is a unique identifier for a vote that prevents double-voting
-   * while preserving voter anonymity. It's derived from:
-   * - The voter's private key
-   * - The election ID
-   *
-   * @param {CryptoKey|string} privateKey - Voter's private signing key
-   * @param {string} electionId - The election identifier
-   * @returns {Promise<string>} Hex-encoded nullifier hash
-   */
-  async generateNullifier(privateKey, electionId) {
-    try {
-      // Export private key to get deterministic seed
-      let privateKeyData;
-      if (typeof privateKey === "string") {
-        privateKeyData = privateKey;
-      } else {
-        privateKeyData = await this.exportPrivateKey(privateKey);
-      }
-
-      // Combine private key and election ID
-      const combined = privateKeyData + "||" + electionId;
-      const combinedBytes = this.encoder.encode(combined);
-
-      // Hash to create nullifier
-      const hashBuffer = await this.crypto.digest("SHA-256", combinedBytes);
-
-      // Convert to hex
-      return this.arrayBufferToHex(hashBuffer);
-    } catch (error) {
-      console.error("Failed to generate nullifier:", error);
-      throw new Error("Nullifier generation failed");
-    }
-  }
-
-  /**
-   * Generate a random pseudonym for voter anonymity
-   *
-   * @returns {Promise<string>} Base64-encoded random pseudonym
-   */
-  async generatePseudonym() {
-    const randomBytes = new Uint8Array(32);
-    window.crypto.getRandomValues(randomBytes);
-    return this.arrayBufferToBase64(randomBytes.buffer);
-  }
-
-  /**
-   * Hash data using SHA-256
-   *
-   * @param {string|Object} data - Data to hash
-   * @returns {Promise<string>} Hex-encoded hash
-   */
-  async hash(data) {
-    const dataString = typeof data === "string" ? data : JSON.stringify(data);
-    const dataBytes = this.encoder.encode(dataString);
-    const hashBuffer = await this.crypto.digest("SHA-256", dataBytes);
-    return this.arrayBufferToHex(hashBuffer);
-  }
-
-  /**
    * Store keypair in IndexedDB (encrypted with password)
    *
    * @param {Object} keypairs - User keypairs
@@ -451,12 +306,6 @@ class CryptoService {
         signing: {
           publicKey: await this.exportPublicKey(keypairs.signing.publicKey),
           privateKey: await this.exportPrivateKey(keypairs.signing.privateKey),
-        },
-        encryption: {
-          publicKey: await this.exportPublicKey(keypairs.encryption.publicKey),
-          privateKey: await this.exportPrivateKey(
-            keypairs.encryption.privateKey,
-          ),
         },
       };
 
@@ -542,7 +391,8 @@ class CryptoService {
       );
       const exported = JSON.parse(new TextDecoder().decode(decrypted));
 
-      // Re-import keys
+      // Re-import keys. Blobs stored by older versions also hold an unused
+      // "encryption" keypair; it is ignored.
       const keypairs = {
         signing: {
           publicKey: await this.importPublicKey(
@@ -554,18 +404,6 @@ class CryptoService {
             exported.signing.privateKey,
             "ECDSA",
             ["sign"],
-          ),
-        },
-        encryption: {
-          publicKey: await this.importPublicKey(
-            exported.encryption.publicKey,
-            "RSA-OAEP",
-            ["encrypt"],
-          ),
-          privateKey: await this.importPrivateKey(
-            exported.encryption.privateKey,
-            "RSA-OAEP",
-            ["decrypt"],
           ),
         },
       };
@@ -584,15 +422,23 @@ class CryptoService {
    * @param {string} electionId - Election identifier
    * @param {Object} voterKeys - Voter's keypairs
    * @param {CryptoKey|string} electionPublicKey - Election's public encryption key
+   * @param {string} serverNullifier - Nullifier issued by the backend for this voter/election
    * @returns {Promise<Object>} Complete vote package
    */
-  async createVotePackage(voteData, electionId, voterKeys, electionPublicKey) {
+  async createVotePackage(
+    voteData,
+    electionId,
+    voterKeys,
+    electionPublicKey,
+    serverNullifier,
+  ) {
     try {
-      // 1. Generate nullifier
-      const nullifier = await this.generateNullifier(
-        voterKeys.signing.privateKey,
-        electionId,
-      );
+      // 1. Nullifier is derived by the server (GET /elections/:id/nullifier);
+      //    the backend rejects any other value
+      if (!/^[0-9a-f]{64}$/.test(serverNullifier || "")) {
+        throw new Error("Missing or invalid nullifier from server");
+      }
+      const nullifier = serverNullifier;
 
       // 2. Create ballot data
       const ballot = {
@@ -682,20 +528,6 @@ class CryptoService {
     return bytes.buffer;
   }
 
-  arrayBufferToHex(buffer) {
-    const bytes = new Uint8Array(buffer);
-    return Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-
-  hexToArrayBuffer(hex) {
-    const bytes = new Uint8Array(hex.length / 2);
-    for (let i = 0; i < hex.length; i += 2) {
-      bytes[i / 2] = parseInt(hex.substr(i, 2), 16);
-    }
-    return bytes.buffer;
-  }
 }
 
 // Export singleton instance

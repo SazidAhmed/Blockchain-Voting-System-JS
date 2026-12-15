@@ -36,26 +36,22 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # Cast vote (client-side encrypted package)
 echo -e "\n${BLUE}→ Cast vote${NC}"
-VOTE_PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+VOTE_PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00002)
 VOTE=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$VOTE_PKG")
 TXHASH=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty')
 check "tx" "Transaction hash" [ -n "$TXHASH" ]
 
-# Wait for blockchain
-sleep 2
-
-# Verify blockchain propagation
+# The vote must be in a mined block on every node, and the nodes must agree
 echo -e "\n${BLUE}→ Blockchain verification${NC}"
 for port in "${BLOCKCHAIN_PORTS[@]}"; do
-  H=$(curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$port/chain" 2>/dev/null | "$JQ_CMD" -r '.chain | length // 0')
-  check "bh-n$port" "Node $port height: $H" [ "$H" -ge 0 ]
+  check "bh-n$port" "Node $port holds the vote" node_has_vote "$port" "$EID" "$TXHASH"
 done
+check "bh-tip" "All nodes have the same newest block" nodes_agree node_tip
 
 # Reject double vote
 echo -e "\n${BLUE}→ Double-vote check${NC}"
 DV=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" -d "$VOTE_PKG")
 DV_MSG=$(echo "$DV" | "$JQ_CMD" -r '.message // ""' | tr '[:upper:]' '[:lower:]')
-# ponytail: check function can't pipe, use case instead
 case "$DV_MSG" in
   *already*|*duplicate*|*voted*) DV_PASS=1 ;;
   *) DV_PASS=0 ;;

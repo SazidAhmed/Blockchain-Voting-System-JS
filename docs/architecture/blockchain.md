@@ -2,7 +2,19 @@
 
 ## Consensus
 
-Development uses simplified **Proof of Work** (difficulty 2, leading zeros). `Block.mineBlock()` in `services/blockchain-node/src/core/block.js:59` increments nonce until hash meets difficulty target. Production path is BFT consensus (Byzantine Fault Tolerance) — `ByzantineValidator` module exists but PoW remains default.
+Blocks use a light **Proof of Work** (difficulty 2, leading zeros) plus a **validator signature**. Every node starts from the same fixed genesis block (`Block.genesis()`); a node holding a ledger with a different genesis or the old hash format refuses to start until its data is reset.
+
+Every block received from a peer — singly (`BLOCK_BROADCAST`) or as a whole chain (`CHAIN`) — is fully validated (`Blockchain.validateBlock` / `validateChain`):
+
+- index and `previousHash` linkage, non-decreasing timestamp, not more than 2 minutes in the future
+- Merkle root and block hash recomputed from the contents (supplied values are never trusted)
+- proof-of-work target
+- signature by a **known validator** (see *Validator keys* in the [API doc](../api/blockchain-node.md#node-identity))
+- every vote transaction: hash, vote-authority signature, and a nullifier not already on the chain
+
+A longer chain replaces the local one only if it is valid **and still contains every vote the node already holds**, so a fork can never drop recorded votes.
+
+This is not Byzantine fault tolerant consensus. A node holding the shared API key can still join, and without `TRUSTED_VALIDATORS` it can register a new validator identity and extend the chain with empty blocks. It cannot add, alter, replay or drop votes. Use `TRUSTED_VALIDATORS` in production.
 
 ## Peer Network
 
@@ -40,7 +52,9 @@ Each vote is stored as a pending transaction. When a block is mined, pending tra
 
 Nullifiers enforce single-vote-per-election. `Blockchain.isNullifierUsed()` in `src/core/blockchain.js:174` scans all blocks and pending transactions. A matching nullifier rejects the vote.
 
-**Client-supplied nullifiers (C-05):** Nullifiers are generated client-side only using `SHA-256(privateKey + "||" + electionId)`. The server never derives nullifiers from user credentials, preventing nullifier collision attacks from ambiguous string concatenation.
+**Server-derived nullifiers:** Nullifiers are `HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)`, issued by the backend; client-chosen values are rejected. The node rebuilds its used-nullifier set from the chain on load, block add and chain replacement, so a restart does not forget which nullifiers voted.
+
+**Vote-authority signatures:** Vote transactions carry no voter identity. Each is signed by the backend's `VOTE_AUTHORITY_PRIVATE_KEY`; nodes verify it with `VOTE_AUTHORITY_PUBLIC_KEY` and reject unsigned or mis-signed votes. See [vote-integrity.md](./vote-integrity.md).
 
 **TOCTOU protection (H-06):** A UNIQUE constraint on `votes_meta.nullifier_hash` plus transaction isolation with `ER_DUP_ENTRY` handling prevents race conditions during concurrent vote submissions.
 
@@ -68,11 +82,11 @@ Genesis block is created at index 0 with message "Genesis Block" and empty trans
 
 ## Mining Flow
 
-1. `POST /mine` or `MINE` message: create block from pending transactions
+1. `POST /mine`: create block from pending transactions
 2. `mineBlock(difficulty)`: increment nonce until hash starts with `difficulty` zeros
 3. `signBlock(privateKey)`: ECDSA P-256 signature using node's persistent keypair (from LevelDB)
 4. `addBlock()`: validate index, previousHash, hash, validator, and verify block signature against registered validator key (H-18)
-5. `await saveChain()`: persist chain to LevelDB before returning (C-04)
+5. `await saveBlocks(tip)`: persist the new block to LevelDB before returning (C-04)
 6. `commitBlock()`: remove mined transactions from pending, rebuild vote index
 7. Broadcast to peers via Socket.IO `BLOCK_BROADCAST`
 
@@ -87,7 +101,7 @@ On receiving a longer chain (`CHAIN_RESPONSE` message), the node validates:
 
 Uses longest-chain rule for conflict resolution.
 
-**Canonical JSON (H-03):** All signature operations use `canonicalJson()` from `signature.js` — object keys sorted alphabetically before stringification. Ensures deterministic serialization across client and server, preventing signature verification failures from key-order differences.
+**Order of messages:** a node handles chain, vote, block and join messages strictly one after another, so two blocks that arrive together are both added. A node that sees a gap asks the sender for its chain on the same link (one open request per peer, repeated after 15 s). Peer messages may be up to 100 MB, because a full chain passes 1 MB at about 900 one-vote blocks.
 
 ## Merkle Tree Integration
 
@@ -102,11 +116,13 @@ API endpoints serve Merkle roots per block/election, generate proofs per vote, a
 
 ## Persistence
 
-LevelDB stores the full chain at `./data/{nodeId}`. `Blockchain.saveChain()` serializes all blocks, `loadChain()` reconstructs them with `Block` constructors on startup. No chain history is pruned — the full ledger persists.
+LevelDB stores the full chain at `./data/{nodeId}`, one key per block (`block:<12-digit index>`) plus `height`. `Blockchain.saveBlocks(fromIndex)` writes only the blocks from that index on, so adding a block writes one block. `loadChain()` reconstructs blocks with `Block` constructors on startup; a ledger written by an older version (whole chain under the key `chain`) is converted on first start. A read error stops the node instead of starting from genesis. No chain history is pruned — the full ledger persists.
+
+**Pending pool:** votes waiting for a block are stored under the LevelDB key `pending` (`savePending()`), written before `POST /vote` answers and after every block. `loadPending()` restores them at start and re-checks each one. The backend records a voter as "voted" on that answer, so a pool kept only in memory would lose votes on a restart. The node handles `SIGTERM` (Docker stop) the same as `SIGINT`.
 
 **Genesis block guard (C-03):** `init()` checks `this.chain.length` before creating genesis block — prevents duplicate genesis blocks on restart when chain is loaded from DB.
 
-**Async persistence (C-04):** `addBlock()` awaits `saveChain()` to ensure blocks are persisted before returning. Chain is never lost on process exit.
+**Async persistence (C-04):** `addBlock()` awaits `saveBlocks()` to ensure blocks are persisted before returning; if the write fails the block is dropped from memory too. Chain is never lost on process exit. Blocks, the pending pool and the node key are written with `sync: true`, so a confirmed vote also survives a power cut.
 
 **Election vote index (M-12):** `rebuildVoteIndex()` builds an in-memory `electionId → [votes]` map on startup, avoiding O(n) chain scans per query.
 
@@ -118,13 +134,13 @@ Each node generates an ECDSA P-256 keypair on first boot and **persists it to Le
 - **Block signature continuity** — blocks signed by a node can always be attributed to the same validator
 - **Peer authentication** — nodes identify each other via persistent public keys (H-29)
 
-If the LevelDB volume is destroyed, a new identity is created. Keypairs are never regenerated during normal operation.
+If the LevelDB volume is destroyed, the node uses `NODE_PRIVATE_KEY` when it is set and gets its ledger back from the other nodes. Without it, the node creates a new identity and rejects the blocks it signed before. A stored key always wins over `NODE_PRIVATE_KEY`. Keypairs are never regenerated during normal operation.
 
 ## Network Recovery & Byzantine Tolerance
 
-`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations; manual review required for release. Chain sync uses longest-chain rule with block index, previousHash, hash integrity, and validator signature validation.
+`SecurityMonitor` (`services/blockchain-node/src/security/securityMonitor.js`) handles peer behavior tracking, anomaly detection, and quarantine. Peers are auto-isolated after 5 violations. The list is kept in memory: after review, restart the node to release a peer. Chain sync uses the longest-valid-chain rule described under [Consensus](#consensus); a node that receives a block ahead of its tip requests the sender's chain.
 
-The 4-node network tolerates faults via peer health monitoring and quarantine — a quarantined node is excluded from consensus until manually released. Full BFT consensus (PBFT) is a documented production target but not yet implemented.
+Quarantine excludes misbehaving peers until the node restarts. Full BFT consensus (PBFT) is a production target and is not implemented.
 
 ## Further Reading
 

@@ -49,20 +49,18 @@ VOTER_CSRF=$(csrf_token "$VOTER_COOKIE")
 
 # T6: Cast vote (client-side encrypted package)
 echo -e "\n${BLUE}[T6] Vote casting${NC}"
-VOTE_PKG=$(node "$VOTE_PACKAGE_HELPER" "$EID" "$CID" "$PUBKEY")
+VOTE_PKG=$(build_vote_package "$VOTER_COOKIE" "$EID" "$CID" "$PUBKEY" STU00001)
 VOTE=$(curl -s -b "$VOTER_COOKIE" -X POST "$BACKEND_URL/elections/$EID/vote" -H "Content-Type: application/json" -H "x-csrf-token: $VOTER_CSRF" \
   -d "$VOTE_PKG")
 TXHASH=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.transactionHash // .transactionHash // empty' 2>/dev/null)
 RECEIPT_ID=$(echo "$VOTE" | "$JQ_CMD" -r '.receipt.receiptId // empty' 2>/dev/null)
 check "6a" "Transaction hash: ${TXHASH:0:20}..." [ -n "$TXHASH" ]
 check "6b" "Opaque receipt id: ${RECEIPT_ID:0:20}..." [ -n "$RECEIPT_ID" ]
-sleep 3
 
-# T7: Blockchain verification
+# T7: The vote is in a mined block on every node
 echo -e "\n${BLUE}[T7] Blockchain nodes${NC}"
 for port in "${BLOCKCHAIN_PORTS[@]}"; do
-  H=$(curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$port/chain" 2>/dev/null | "$JQ_CMD" -r '.chain | length // 0' 2>/dev/null)
-  check "7a-n$port" "Node $port height: $H" [ "$H" -ge 0 ]
+  check "7a-n$port" "Node $port holds the vote" node_has_vote "$port" "$EID" "$TXHASH"
 done
 
 # T8: Double-vote prevention

@@ -27,6 +27,14 @@
             {{ e.title }} ({{ formatStatus(e.status) }})
           </option>
         </select>
+        <button
+          v-if="hasMoreElections"
+          class="btn btn-secondary"
+          :disabled="loadingMore"
+          @click="loadMore"
+        >
+          {{ loadingMore ? "Loading..." : "Load older elections" }}
+        </button>
       </div>
 
       <div v-if="current" class="results-card card glass">
@@ -44,7 +52,7 @@
           <div class="stat-box glass">
             <PhCheckSquare :size="18" color="var(--accent)" />
             <span class="stat-label">Total Votes</span>
-            <span class="stat-value gradient-text">{{ totalVotes }}</span>
+            <span class="stat-value gradient-text">{{ displayCount(totalVotes) }}</span>
           </div>
           <div class="stat-box glass">
             <PhUsers :size="18" color="var(--accent)" />
@@ -81,9 +89,13 @@
             <PhLock :size="48" color="var(--text-muted)" />
             <h3>Results Not Yet Released</h3>
             <p>
-              Vote totals are shown live, but candidate breakdown stays hidden
-              until the admin releases the results.
+              Vote totals and the candidate breakdown stay hidden until the
+              admin releases the results.
             </p>
+          </div>
+
+          <div v-else-if="current.tallyError" class="alert alert-danger">
+            {{ current.tallyError }}
           </div>
 
           <template
@@ -105,16 +117,16 @@
                 >
                 <span class="cname">{{ candidate.name }}</span>
                 <span class="vcount"
-                  >{{ candidate.votes_count || 0 }} votes</span
+                  >{{ displayCount(candidate.votes_count) }} votes</span
                 >
               </div>
               <div class="bar-track">
                 <div
                   class="bar-fill"
-                  :style="{ width: pct(candidate) + '%' }"
+                  :style="{ width: candidatePercent(candidate, totalVotes) + '%' }"
                 ></div>
               </div>
-              <div class="bar-pct">{{ pct(candidate) }}%</div>
+              <div class="bar-pct">{{ candidatePercent(candidate, totalVotes) }}%</div>
             </div>
           </template>
         </div>
@@ -128,7 +140,16 @@
 </template>
 
 <script>
+import { mapGetters } from "vuex";
 import api from "@/services/api";
+import {
+  formatDate,
+  formatStatus,
+  electionTotalVotes,
+  sortCandidates,
+  displayCount,
+  candidatePercent,
+} from "@/utils/electionFormat";
 import {
   PhChartBar,
   PhCheckSquare,
@@ -142,7 +163,7 @@ export default {
   components: { PhChartBar, PhCheckSquare, PhUsers, PhCalendarCheck, PhLock },
   data() {
     return {
-      elections: [],
+      loadingMore: false,
       selectedId: null,
       current: null,
       loading: true,
@@ -152,46 +173,31 @@ export default {
     };
   },
   computed: {
+    ...mapGetters({
+      elections: "getElections",
+      hasMoreElections: "hasMoreElections",
+    }),
     totalVotes() {
-      if (!this.current) return 0;
-      if (typeof this.current.totalVotes === "number")
-        return this.current.totalVotes;
-      if (!this.current.candidates) return 0;
-      return this.current.candidates.reduce(
-        (s, c) => s + (c.votes_count || 0),
-        0,
-      );
+      return electionTotalVotes(this.current);
     },
     sortedCandidates() {
-      if (!this.current || !this.current.candidates) return [];
-      return [...this.current.candidates].sort(
-        (a, b) => (b.votes_count || 0) - (a.votes_count || 0),
-      );
+      return sortCandidates(this.current);
     },
   },
   methods: {
-    pct(candidate) {
-      if (!this.totalVotes) return 0;
-      return Math.round(((candidate.votes_count || 0) / this.totalVotes) * 100);
-    },
-    formatStatus(s) {
-      return (
-        {
-          pending: "Upcoming",
-          active: "Active",
-          completed: "Completed",
-          cancelled: "Cancelled",
-        }[s] || s
-      );
-    },
-    formatDate(d) {
-      return new Date(d).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+    formatDate,
+    formatStatus,
+    displayCount,
+    candidatePercent,
+    async loadMore() {
+      this.loadingMore = true;
+      try {
+        await this.$store.dispatch("loadMoreElections");
+      } catch (e) {
+        this.error = e.displayMessage || "Failed to load more elections.";
+      } finally {
+        this.loadingMore = false;
+      }
     },
     async loadElection() {
       if (!this.selectedId) return;
@@ -215,12 +221,15 @@ export default {
   },
   async mounted() {
     try {
-      const res = await api.get("/elections");
-      this.elections = res.data;
+      await this.$store.dispatch("fetchElections", { silent: true });
 
       if (this.elections.length > 0) {
-        const active = this.elections.find((e) => e.status === "active");
-        this.selectedId = active ? active.id : this.elections[0].id;
+        // A pending election has no results to show, so prefer an ended one
+        const first =
+          this.elections.find((e) => e.status === "active") ||
+          this.elections.find((e) => e.status === "completed") ||
+          this.elections[0];
+        this.selectedId = first.id;
         await this.loadElection();
       }
     } catch (e) {

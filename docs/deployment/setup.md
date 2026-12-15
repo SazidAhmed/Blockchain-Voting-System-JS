@@ -32,7 +32,30 @@ Edit `.env` to change secrets (JWT_SECRET, DB passwords, BLOCKCHAIN_API_KEY, INS
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-First build takes 2-3 minutes. Backend runs migrations automatically on boot.
+First build takes 2-3 minutes. A fresh MySQL volume is initialised from the `.sql` files in `services/backend/migrations/`; to upgrade an existing database run `npm run migrate` in `services/backend` (the backend does not migrate on boot).
+
+### Upgrading an existing installation (security hardening)
+
+These changes are not backward compatible with existing data. On an existing checkout:
+
+1. **Regenerate secrets.** Run `bash infra/scripts/generate-secrets.sh .env`. It replaces every `change-me` placeholder and adds `NULLIFIER_SECRET`, `TALLY_KEY_ENCRYPTION_KEY` and the `VOTE_AUTHORITY_*` key pair. Services now refuse to start with placeholder secrets. Remove `VITE_BLOCKCHAIN_API_KEY` and `VITE_INSTITUTION_API_KEY` from `.env`; browsers no longer receive any API key.
+2. **Reset ledger data.** The genesis block and the block-hash format changed, and vote transactions now need a vote-authority signature. A node with old data refuses to start. Run `docker compose -f infra/docker/docker-compose.yml down -v` (this also resets MySQL; if MySQL passwords were regenerated, it is required anyway).
+3. **If you keep an existing database**, run `npm run migrate` in `services/backend` (adds `otp_codes.verification_token_hash`), then `node scripts/wrap-election-keys.js --apply` to encrypt stored election private keys.
+4. **Seed an admin** with `bash infra/scripts/docker-bootstrap.sh`. The admin password is now random and printed once, unless `SEED_ADMIN_PASSWORD` is set.
+5. **In production**, keep `TRUST_PROXY=1` only behind the provided nginx (it overwrites `X-Forwarded-For`), and pin node keys with `TRUSTED_VALIDATORS` (each node's key is returned by `GET /node`).
+
+### Upgrading to keyed audit hashes
+
+Run this once, right after starting the new version on an existing database:
+
+```bash
+docker compose -f infra/docker/docker-compose.yml --env-file .env exec backend npm run migrate
+```
+
+- **004** repairs election and candidate text that was saved HTML-escaped (`O&#x27;Brien` becomes `O'Brien`).
+- **005** widens the audit hash columns and keeps milliseconds. Until it has run, MySQL refuses new `audit_logs` and `admin_audit_logs` rows: requests still work, but those events are only in the backend's console log.
+
+Audit rows written before the upgrade show as "cannot be checked". `NULLIFIER_SECRET` now also keys the audit hashes, so changing it makes every existing row fail the check. Do not go back to an older version and then forward again: unkeyed rows after keyed ones count as tampering.
 
 ### 4. Verify
 
@@ -103,6 +126,13 @@ Listens on port 3001. LevelDB data in `./data/`. Requires `BLOCKCHAIN_API_KEY` e
 cp .env.example .env
 # Edit ALL secrets and URLs in .env (no defaults for production)
 docker compose -f infra/docker/docker-compose.prod.yml up --build -d
+```
+
+Create the first admin. The seed script refuses to run in production; this one deletes nothing and prints a random password once:
+
+```bash
+docker compose -f infra/docker/docker-compose.prod.yml --env-file .env exec \
+  -e ADMIN_ID=ADMIN001 -e ADMIN_EMAIL=admin@example.edu backend npm run admin:create
 ```
 
 Create `infra/docker/nginx/ssl/` and place SSL certs there. Frontend uses `Dockerfile.prod` (static build). Only Nginx ports (80, 443) are exposed.

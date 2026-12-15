@@ -206,10 +206,10 @@ class SecurityMonitor extends EventEmitter {
 
     // Check required fields
     if (
-      !vote.voterId ||
       !vote.electionId ||
       !vote.encryptedBallot ||
-      !vote.nullifier
+      !vote.nullifier ||
+      !vote.authoritySignature
     ) {
       anomalies.push({
         type: "INCOMPLETE_VOTE",
@@ -221,23 +221,14 @@ class SecurityMonitor extends EventEmitter {
     }
 
     // Check timestamp
-    if (!vote.timestamp || vote.timestamp > Date.now() + 30000) {
+    // Same 2-minute clock-skew allowance as the backend
+    if (!vote.timestamp || vote.timestamp > Date.now() + 120000) {
       anomalies.push({
         type: "INVALID_VOTE_TIMESTAMP",
         severity: "medium",
         message: "Vote has invalid or future timestamp",
       });
       this.trackPeerBehavior(fromPeerId, "INVALID_VOTE_TIMESTAMP", "medium");
-    }
-
-    // Check voter ID format
-    if (typeof vote.voterId !== "string" || vote.voterId.length === 0) {
-      anomalies.push({
-        type: "INVALID_VOTER_ID",
-        severity: "medium",
-        message: "Invalid voter ID format",
-      });
-      this.trackPeerBehavior(fromPeerId, "INVALID_VOTER_ID", "medium");
     }
 
     return anomalies;
@@ -267,52 +258,6 @@ class SecurityMonitor extends EventEmitter {
   }
 
   /**
-   * Release peer from quarantine
-   */
-  releasePeerFromQuarantine(peerId) {
-    if (!this.quarantinedPeers.has(peerId)) {
-      return false;
-    }
-
-    this.quarantinedPeers.delete(peerId);
-
-    const peer = this.peerBehavior.get(peerId);
-    if (peer) {
-      peer.isQuarantined = false;
-      peer.violations = 0;
-      peer.reputation = 0;
-    }
-
-    this.emit("peer_released", {
-      peerId,
-      timestamp: Date.now(),
-    });
-
-    return true;
-  }
-
-  /**
-   * Get peer status
-   */
-  getPeerStatus(peerId) {
-    const peer = this.peerBehavior.get(peerId);
-
-    if (!peer) {
-      return null;
-    }
-
-    return {
-      peerId,
-      violations: peer.violations,
-      reputation: peer.reputation,
-      isQuarantined: peer.isQuarantined,
-      lastSeen: peer.lastSeen,
-      behaviorCount: peer.behaviors.length,
-      recentBehaviors: peer.behaviors.slice(-5),
-    };
-  }
-
-  /**
    * Get all quarantined peers
    */
   getQuarantinedPeers() {
@@ -324,16 +269,6 @@ class SecurityMonitor extends EventEmitter {
    */
   isQuarantined(peerId) {
     return this.quarantinedPeers.has(peerId);
-  }
-
-  /**
-   * Get violation history (evidence)
-   */
-  getViolationHistory(peerId = null) {
-    if (peerId) {
-      return this.violationHistory.filter((v) => v.peerId === peerId);
-    }
-    return this.violationHistory;
   }
 
   /**

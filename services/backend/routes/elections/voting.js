@@ -6,6 +6,11 @@ const { auth } = require("../../middleware/auth");
 const { voteLimiter } = require("../../middleware/rateLimiter");
 const { validateVote } = require("../../middleware/validation");
 const { generateToken, verifyECDSASignature } = require("../../utils/signing");
+const { deriveNullifier, nullifiersEqual } = require("../../utils/nullifier");
+const {
+  signVoteTransaction,
+  computeTransactionHash,
+} = require("../../utils/voteAuthority");
 const AuditLogger = require("../../utils/auditLogger");
 const auditLogger = new AuditLogger(pool);
 const axios = require("axios");
@@ -13,6 +18,7 @@ require("dotenv").config();
 
 const blockchainApi = axios.create({
   baseURL: process.env.BLOCKCHAIN_NODE_URL,
+  timeout: 15000,
 });
 
 // Attach API key for blockchain-node requests when configured
@@ -20,6 +26,13 @@ const blockchainApiKey = process.env.BLOCKCHAIN_API_KEY;
 if (blockchainApiKey) {
   blockchainApi.defaults.headers.common["x-api-key"] = blockchainApiKey;
 }
+
+// Roles that administer elections may not also vote in them
+const NON_VOTING_ROLES = new Set(["admin", "board_member"]);
+
+// Accepted clock skew for the client-signed timestamp
+const MAX_TIMESTAMP_AGE_MS = 15 * 60 * 1000;
+const MAX_TIMESTAMP_SKEW_MS = 2 * 60 * 1000;
 
 async function mineWithRetry(maxRetries = 3, delay = 1000) {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -46,6 +59,38 @@ async function mineWithRetry(maxRetries = 3, delay = 1000) {
       }
     }
   }
+}
+
+// The vote the ledger holds for this nullifier, or null. Pending votes are
+// not listed until mined, so mine first.
+async function findLedgerVote(electionId, nullifier) {
+  try {
+    await mineWithRetry();
+    const { data } = await blockchainApi.get(
+      `/elections/${encodeURIComponent(electionId)}/results`,
+    );
+    return (data.votes || []).find((v) => v.nullifier === nullifier) || null;
+  } catch (err) {
+    console.error("Could not read the vote back from the ledger:", err.message);
+    return null;
+  }
+}
+
+async function insertIfNew(connection, sql, params) {
+  try {
+    await connection.query(sql, params);
+  } catch (err) {
+    if (err.code !== "ER_DUP_ENTRY") throw err;
+  }
+}
+
+// Opaque receipt ID — never expose the nullifier (H-02)
+function receiptIdFor(transactionHash) {
+  return crypto
+    .createHash("sha256")
+    .update(transactionHash)
+    .digest("hex")
+    .substring(0, 16);
 }
 
 // @route   POST /api/elections/:id/register
@@ -125,25 +170,81 @@ router.get("/:id/registration-status", auth, async (req, res) => {
   }
 });
 
+// @route   GET /api/elections/:id/nullifier
+// @desc    The caller's nullifier for this election. The client must sign
+//          its vote package over exactly this value.
+// @access  Private
+router.get("/:id/nullifier", auth, async (req, res) => {
+  const electionId = String(req.params.id);
+  if (!/^[1-9][0-9]*$/.test(electionId)) {
+    return res.status(400).json({ message: "Invalid election ID" });
+  }
+  if (NON_VOTING_ROLES.has(req.user.role)) {
+    return res
+      .status(403)
+      .json({ message: "Election administrators cannot vote" });
+  }
+  try {
+    res.json({ nullifier: deriveNullifier(req.user.id, electionId) });
+  } catch (err) {
+    console.error("Nullifier derivation failed:", err.message);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // @route   POST /api/elections/:id/vote
 // @desc    Cast a vote in an election
 // @access  Private
-router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
+router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
+  const electionId = String(req.params.id);
+  const userId = req.user.id;
+  let connection;
+  // Ends the transaction and returns the connection to the pool before any
+  // audit logging, which needs a pooled connection of its own.
+  const finish = async (action) => {
+    const conn = connection;
+    connection = null;
+    try {
+      await conn[action]();
+    } finally {
+      conn.release();
+    }
+  };
   try {
-    const electionId = req.params.id;
-    const userId = req.user.id;
+    if (NON_VOTING_ROLES.has(req.user.role)) {
+      return res
+        .status(403)
+        .json({ message: "Election administrators cannot vote" });
+    }
+
     const {
       encryptedBallot,
       nullifier: clientNullifier,
       signature,
       publicKey,
-      timestamp,
     } = req.body;
+    const timestamp = Number(req.body.timestamp);
 
-    if (!encryptedBallot || !clientNullifier || !signature || !publicKey) {
+    if (
+      !encryptedBallot ||
+      !clientNullifier ||
+      !signature ||
+      !publicKey ||
+      !Number.isSafeInteger(timestamp)
+    ) {
       return res
         .status(400)
         .json({ message: "Please provide encrypted vote package" });
+    }
+
+    const now = Date.now();
+    if (
+      timestamp < now - MAX_TIMESTAMP_AGE_MS ||
+      timestamp > now + MAX_TIMESTAMP_SKEW_MS
+    ) {
+      return res.status(400).json({
+        message: "Vote package timestamp is out of range. Please try again.",
+      });
     }
 
     let decoded;
@@ -159,9 +260,9 @@ router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
       // Not JSON — it's encrypted, proceed
     }
 
-    // Check if election exists and is active
+    // Check if election exists and is open
     const [elections] = await pool.query(
-      "SELECT id, status, end_date, public_key FROM elections WHERE id = ?",
+      "SELECT id, status, start_date, end_date FROM elections WHERE id = ?",
       [electionId],
     );
 
@@ -170,60 +271,54 @@ router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
     }
 
     const election = elections[0];
+    const nowDate = new Date(now);
 
-    // Check if election has ended
-    const now = new Date();
-    const endDate = new Date(election.end_date);
-
-    if (now > endDate) {
+    if (nowDate > new Date(election.end_date)) {
       return res.status(403).json({
         message: "Voting has closed for this election",
         reason: "The election end date has passed",
       });
     }
 
-    if (election.status !== "active") {
+    if (
+      election.status !== "active" ||
+      nowDate < new Date(election.start_date)
+    ) {
       return res
         .status(400)
         .json({ message: "Voting is not currently open for this election" });
     }
 
-    // Check if user is registered; will auto-register inside the vote transaction if not
-    const [registrations] = await pool.query(
-      "SELECT id, status, registration_token FROM voter_registrations WHERE user_id = ? AND election_id = ?",
-      [userId, electionId],
+    // The vote must be signed with the key registered for this account
+    const [users] = await pool.query(
+      "SELECT public_key FROM users WHERE id = ?",
+      [userId],
     );
-
-    const registration = registrations[0] || null;
-
-    if (registration && registration.status === "voted") {
-      await auditLogger.logDoubleVoteAttempt(
-        userId,
-        electionId,
-        { reason: "User already voted", registrationStatus: "voted" },
-        req,
-      );
+    if (users.length === 0 || !users[0].public_key) {
       return res
-        .status(400)
-        .json({ message: "You have already voted in this election" });
+        .status(403)
+        .json({ message: "No signing key is registered for this account" });
+    }
+    if (users[0].public_key !== publicKey) {
+      return res.status(400).json({
+        message:
+          "Vote was not signed with your registered key. Set up this device again from the vote page.",
+      });
     }
 
-    if (registration && registration.status === "revoked") {
-      return res
-        .status(400)
-        .json({ message: "Your registration has been revoked" });
+    // The nullifier is derived by the server, never chosen by the client
+    const expectedNullifier = deriveNullifier(userId, electionId);
+    if (!nullifiersEqual(clientNullifier, expectedNullifier)) {
+      return res.status(400).json({ message: "Invalid vote nullifier" });
     }
 
-    // Verify the signature
-    // IMPORTANT: Use the same data structure as was signed on the client
-    // The client signs electionId as a string (from route param), not an integer
+    // Verify the voter's signature over the package exactly as the client signed it
     const voteData = {
       encryptedBallot,
       nullifier: clientNullifier,
-      electionId: electionId, // Keep as string to match frontend signature
+      electionId: electionId, // string, as signed by the client
       timestamp,
     };
-
     const isValidSignature = verifyECDSASignature(
       publicKey,
       signature,
@@ -234,37 +329,133 @@ router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
       userId,
       electionId,
       isValidSignature,
-      {
-        signatureLength: signature?.length,
-        publicKeyLength: publicKey?.length,
-        nullifierPreview: clientNullifier?.substring(0, 16),
-      },
+      {},
       req,
     );
 
     if (!isValidSignature) {
-      console.error("Invalid signature for vote");
       return res.status(400).json({ message: "Invalid vote signature" });
     }
 
-    const voteTimestamp = timestamp || Date.now();
+    // Record the vote atomically. The registration row lock serialises
+    // concurrent requests from the same voter, and the deterministic
+    // nullifier + UNIQUE(votes_meta.nullifier_hash) make a second vote
+    // impossible even if the lock were bypassed.
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
 
-    // Submit vote to blockchain — fail closed if the node is unreachable (H-09)
-    let blockchainResponse;
+    const [registrations] = await connection.query(
+      "SELECT id, status FROM voter_registrations WHERE user_id = ? AND election_id = ? FOR UPDATE",
+      [userId, electionId],
+    );
+    let registration = registrations[0] || null;
+
+    if (!registration) {
+      try {
+        const [insertResult] = await connection.query(
+          "INSERT INTO voter_registrations (user_id, election_id, registration_token, status) VALUES (?, ?, ?, ?)",
+          [
+            userId,
+            electionId,
+            crypto.randomBytes(32).toString("hex"),
+            "registered",
+          ],
+        );
+        registration = { id: insertResult.insertId, status: "registered" };
+      } catch (insertErr) {
+        if (insertErr.code === "ER_DUP_ENTRY") {
+          await finish("rollback");
+          return res.status(409).json({
+            message: "A vote for this account is already being processed",
+          });
+        }
+        throw insertErr;
+      }
+    }
+
+    if (registration.status === "voted") {
+      await finish("rollback");
+      await auditLogger.logDoubleVoteAttempt(
+        userId,
+        electionId,
+        { reason: "User already voted" },
+        req,
+      );
+      return res
+        .status(400)
+        .json({ message: "You have already voted in this election" });
+    }
+
+    if (registration.status === "revoked") {
+      await finish("rollback");
+      return res
+        .status(400)
+        .json({ message: "Your registration has been revoked" });
+    }
+
+    // Ledger transaction: no voter identity, signed by the vote authority
+    const ledgerTx = {
+      electionId,
+      encryptedBallot,
+      nullifier: expectedNullifier,
+      timestamp,
+    };
+    const transactionHash = computeTransactionHash(ledgerTx);
+    const authoritySignature = signVoteTransaction(ledgerTx);
+
+    // Submit to the blockchain while holding the lock — fail closed (H-09)
+    let receipt;
     try {
       const response = await blockchainApi.post("/vote", {
-        voterId: userId,
-        electionId,
-        encryptedBallot,
-        nullifier: clientNullifier,
-        signature,
-        publicKey,
-        timestamp: voteTimestamp,
+        ...ledgerTx,
+        authoritySignature,
       });
-      blockchainResponse = response;
+      receipt = response.data.receipt || {};
     } catch (blockchainError) {
+      const status = blockchainError.response?.status;
+      const message = String(blockchainError.response?.data?.message || "");
+      if (status === 400 && /nullifier has already been used/i.test(message)) {
+        // The ledger already holds this voter's vote: an earlier request
+        // reached the node but its DB commit failed. Copy the ledger's
+        // version into the DB — this request's package is a different one
+        // (new timestamp and ciphertext) and is not the vote that counts.
+        const onChain = await findLedgerVote(electionId, expectedNullifier);
+        if (onChain) {
+          await insertIfNew(
+            connection,
+            "INSERT INTO votes_meta (tx_hash, block_index, election_id, nullifier_hash, encrypted_ballot) VALUES (?, ?, ?, ?, ?)",
+            [
+              onChain.transactionHash,
+              0, // the node does not report which block holds the vote
+              electionId,
+              expectedNullifier,
+              onChain.encryptedBallot,
+            ],
+          );
+        } else {
+          console.error(
+            `Election ${electionId}: a vote is on the ledger but could not be copied to votes_meta`,
+          );
+        }
+        await connection.query(
+          "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
+          [registration.id],
+        );
+        await finish("commit");
+        return res.status(409).json({
+          message: "Your vote has already been recorded",
+          ...(onChain && {
+            receipt: {
+              receiptId: receiptIdFor(onChain.transactionHash),
+              transactionHash: onChain.transactionHash,
+              timestamp: onChain.timestamp,
+            },
+          }),
+        });
+      }
+      await finish("rollback");
       console.error(
-        "Blockchain node unreachable, rejecting vote:",
+        "Blockchain node rejected or unreachable, vote not recorded:",
         blockchainError.message,
       );
       return res.status(503).json({
@@ -272,121 +463,86 @@ router.post("/:id/vote", voteLimiter, auth, validateVote, async (req, res) => {
       });
     }
 
-    const receipt = blockchainResponse.data.receipt || {};
-    const transactionHash = receipt.transactionHash;
+    if (receipt.transactionHash && receipt.transactionHash !== transactionHash) {
+      console.error(
+        "Transaction hash mismatch between backend and node; using node value",
+      );
+    }
+    const finalTransactionHash = receipt.transactionHash || transactionHash;
     const blockIndex = receipt.blockIndex || 0;
 
-    const connection = await pool.getConnection();
-    let finalTransactionHash = transactionHash;
     try {
-      await connection.beginTransaction();
-
-      let registrationId = registration?.id;
-      if (!registrationId) {
-        const registrationToken = crypto.randomBytes(32).toString("hex");
-        const [insertResult] = await connection.query(
-          "INSERT INTO voter_registrations (user_id, election_id, registration_token, status) VALUES (?, ?, ?, ?)",
-          [userId, electionId, registrationToken, "registered"],
-        );
-        registrationId = insertResult.insertId;
-      }
-
+      // Only what the tally and receipt lookup need — no voter signature or
+      // public key, which would link the ballot back to the account
       await connection.query(
-        "UPDATE voter_registrations SET status = ? WHERE id = ?",
-        ["voted", registrationId],
+        "INSERT INTO votes_meta (tx_hash, block_index, election_id, nullifier_hash, encrypted_ballot) VALUES (?, ?, ?, ?, ?)",
+        [
+          finalTransactionHash,
+          blockIndex,
+          electionId,
+          expectedNullifier,
+          encryptedBallot,
+        ],
       );
-
-      try {
+    } catch (insertErr) {
+      if (insertErr.code === "ER_DUP_ENTRY") {
         await connection.query(
-          "INSERT INTO votes_meta (tx_hash, block_index, election_id, nullifier_hash, encrypted_ballot, signature, voter_public_key) VALUES (?, ?, ?, ?, ?, ?, ?)",
-          [
-            transactionHash,
-            blockIndex,
-            electionId,
-            clientNullifier,
-            encryptedBallot,
-            signature,
-            publicKey,
-          ],
+          "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
+          [registration.id],
         );
-      } catch (insertErr) {
-        if (insertErr.code === "ER_DUP_ENTRY") {
-          await connection.rollback();
-          await auditLogger.logDoubleVoteAttempt(
-            userId,
-            electionId,
-            {
-              reason: "Duplicate nullifier detected",
-              nullifier: clientNullifier.substring(0, 16) + "...",
-            },
-            req,
-          );
-          return res.status(400).json({
-            message:
-              "This nullifier has already been used (possible double-vote attempt)",
-          });
-        }
-        throw insertErr;
+        await finish("commit");
+        await auditLogger.logDoubleVoteAttempt(
+          userId,
+          electionId,
+          { reason: "Duplicate nullifier" },
+          req,
+        );
+        return res
+          .status(400)
+          .json({ message: "You have already voted in this election" });
       }
-
-      await connection.query(
-        "INSERT INTO vote_receipts (election_id, nullifier_hash, transaction_hash) VALUES (?, ?, ?)",
-        [electionId, clientNullifier, transactionHash],
-      );
-
-      await connection.commit();
-    } catch (txErr) {
-      await connection.rollback();
-      throw txErr;
-    } finally {
-      connection.release();
+      throw insertErr;
     }
 
-    // Auto-mine the pending vote into a block immediately (L-01)
+    await connection.query(
+      "UPDATE voter_registrations SET status = 'voted' WHERE id = ?",
+      [registration.id],
+    );
+
+    await finish("commit");
+
+    // Auto-mine the pending vote into a block (L-01)
     await mineWithRetry();
 
-    // Log successful vote
+    // Participation is logged; nothing that links to the ballot is
     await auditLogger.logVote(
       userId,
       electionId,
       true,
-      {
-        transactionHash: transactionHash.substring(0, 16) + "...",
-        blockIndex,
-        nullifier: clientNullifier.substring(0, 16) + "...",
-        encryptionUsed: "client-side",
-      },
+      { encryptionUsed: "client-side" },
       req,
     );
-
-    // Return an opaque receipt ID — never expose the nullifier (H-02)
-    const receiptId = crypto
-      .createHash("sha256")
-      .update(transactionHash)
-      .digest("hex")
-      .substring(0, 16);
 
     res.json({
       message: "Vote cast successfully",
       receipt: {
-        receiptId,
-        transactionHash,
+        receiptId: receiptIdFor(finalTransactionHash),
+        transactionHash: finalTransactionHash,
         blockIndex,
-        timestamp: receipt.timestamp || voteTimestamp,
+        timestamp: receipt.timestamp || timestamp,
       },
     });
   } catch (err) {
     console.error(err);
+    if (connection) {
+      await finish("rollback").catch(() => {});
+    }
 
-    // Log failed vote attempt
     await auditLogger.logVote(
       req.user?.id,
       req.params.id,
       false,
-      {
-        error: err.message,
-        errorType: err.code || "UNKNOWN",
-      },
+      { errorType: err.code || "UNKNOWN" },
       req,
     );
 

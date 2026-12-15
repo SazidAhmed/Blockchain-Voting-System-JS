@@ -26,7 +26,7 @@
         <label class="auto-refresh-toggle">
           <input type="checkbox" v-model="autoRefresh" class="toggle-input" />
           <span class="toggle-track" aria-hidden="true"></span>
-          <span class="toggle-text">Auto-refresh 10s</span>
+          <span class="toggle-text">Auto-refresh 30s</span>
         </label>
       </div>
     </div>
@@ -43,7 +43,7 @@
       </div>
       <div class="stat-card">
         <div class="stat-label">Chain Height</div>
-        <div class="stat-value">{{ chain.length }}</div>
+        <div class="stat-value">{{ chainHeight }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-label">Total Votes</div>
@@ -322,6 +322,20 @@
           </select>
         </div>
       </div>
+
+      <!-- Only the newest blocks are loaded; older ones on request -->
+      <div v-if="chain.length < chainHeight" class="pagination">
+        <div class="pagination-info">
+          Loaded the newest {{ chain.length }} of {{ chainHeight }} blocks.
+        </div>
+        <button
+          class="btn-refresh"
+          @click="loadOlder"
+          :disabled="loading || blockWindow >= maxBlockWindow"
+        >
+          Load older blocks
+        </button>
+      </div>
     </div>
 
     <!-- Loading skeleton -->
@@ -339,7 +353,7 @@
 </template>
 
 <script>
-import axios from "axios";
+import api from "@/services/api";
 import {
   PhLink,
   PhCheckCircle,
@@ -351,12 +365,8 @@ import {
   PhMagnifyingGlass,
 } from "@phosphor-icons/vue";
 
-const BLOCKCHAIN_URL =
-  import.meta.env.VITE_BLOCKCHAIN_URL || "http://localhost:3001";
-
-const blockchainHeaders = import.meta.env.VITE_BLOCKCHAIN_API_KEY
-  ? { "x-api-key": import.meta.env.VITE_BLOCKCHAIN_API_KEY }
-  : {};
+// Ledger data comes from the backend (/api/blockchain/*); browsers never
+// hold a blockchain-node API key.
 
 export default {
   name: "BlockchainExplorer",
@@ -375,6 +385,11 @@ export default {
   data() {
     return {
       chain: [],
+      // The backend sends the newest `blockWindow` blocks plus chain totals
+      chainHeight: 0,
+      chainVotes: 0,
+      blockWindow: 200,
+      maxBlockWindow: 2000,
       nodeStatus: {},
       networkStatus: {},
       loading: false,
@@ -393,10 +408,7 @@ export default {
 
   computed: {
     totalVotes() {
-      return this.chain.reduce((sum, b) => {
-        const txs = b.data?.transactions || [];
-        return sum + txs.filter((t) => t.type === "VOTE").length;
-      }, 0);
+      return this.chainVotes;
     },
 
     lastBlockAge() {
@@ -469,22 +481,25 @@ export default {
       this.error = null;
       try {
         const [chainRes, statusRes, networkRes] = await Promise.all([
-          axios.get(`${BLOCKCHAIN_URL}/chain`, { headers: blockchainHeaders }),
-          axios.get(`${BLOCKCHAIN_URL}/node/status`, {
-            headers: blockchainHeaders,
-          }),
-          axios.get(`${BLOCKCHAIN_URL}/network/status`, {
-            headers: blockchainHeaders,
-          }),
+          api.get("/blockchain/chain", { params: { last: this.blockWindow } }),
+          api.get("/blockchain/node-status"),
+          api.get("/blockchain/network-status"),
         ]);
         this.chain = chainRes.data.chain || [];
+        this.chainHeight = chainRes.data.length ?? this.chain.length;
+        this.chainVotes = chainRes.data.totalVotes ?? 0;
         this.nodeStatus = statusRes.data || {};
         this.networkStatus = networkRes.data || {};
       } catch (e) {
-        this.error = `Cannot connect to blockchain node at ${BLOCKCHAIN_URL} — is it running?`;
+        this.error = "Cannot load blockchain data — is the blockchain node running?";
       } finally {
         this.loading = false;
       }
+    },
+
+    loadOlder() {
+      this.blockWindow = Math.min(this.blockWindow + 200, this.maxBlockWindow);
+      this.loadAll();
     },
 
     toggleBlock(index) {
@@ -563,7 +578,13 @@ export default {
 
     startAutoRefresh() {
       this.stopAutoRefresh();
-      this.refreshTimer = setInterval(this.loadAll, 10000);
+      // 3 requests per refresh: keep it slow and skip hidden tabs, so an
+      // open explorer does not use up the address's API rate limit
+      this.refreshTimer = setInterval(() => {
+        if (document.visibilityState === "visible" && !this.loading) {
+          this.loadAll();
+        }
+      }, 30000);
     },
 
     stopAutoRefresh() {

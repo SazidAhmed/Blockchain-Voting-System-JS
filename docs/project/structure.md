@@ -86,7 +86,6 @@
             └── 📁nginx
                 ├── nginx.conf
             ├── docker-compose.monitoring.yml
-            ├── docker-compose.multi-node.yml
             ├── docker-compose.prod.yml
             ├── docker-compose.test.yml
             ├── docker-compose.yml
@@ -119,21 +118,12 @@
             ├── docker-start.bat
             ├── docker-start.sh
             ├── generate-secrets.sh
-            ├── seed-test-attack.sh
             ├── seed-test-data.sh
-            ├── seed-test-detection.sh
             ├── seed-test-expected-values.sh
-            ├── seed-test-integration.sh
-            ├── seed-test-resilience.sh
-            ├── seed-test-security.sh
-            ├── seed-test-smoke.sh
-            ├── start-multi-node.sh
-            ├── verify-multi-node.sh
     └── 📁scripts
         ├── check-branch-name.sh
         ├── check-commit-msg.sh
         ├── check-console-logs.sh
-        ├── check-docker.sh
         ├── check-env-example.sh
         ├── check-secrets.sh
         ├── check-syntax.sh
@@ -146,7 +136,6 @@
                     ├── tokens.css
                 └── 📁components
                     ├── AdminAuditLogs.vue
-                    ├── AdminBlockchainExplorer.vue
                     ├── AdminInstituteMembersTab.vue
                     ├── AdminNavBar.vue
                 └── 📁router
@@ -154,7 +143,6 @@
                 └── 📁services
                     ├── api.js
                 └── 📁store
-                    ├── audit.js
                     ├── auth.js
                     ├── elections.js
                 └── 📁views
@@ -186,9 +174,14 @@
                 ├── validation.js
             └── 📁migrations
                 ├── 001_initial_schema.sql
+                ├── 002_otp_registration_token.js
+                ├── 003_drop_unused_schema.js
+                ├── 004_decode_escaped_text.js
+                ├── 005_audit_hmac_columns.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js
+                    ├── clientIp.js
                     ├── crud.js
                     ├── results.js
                     ├── voting.js
@@ -197,37 +190,18 @@
             └── 📁scripts
                 └── 📁check
                     ├── check-elections.js
-                    ├── check-schema.js
                     ├── check-users.js
-                    ├── check-vote.js
-                ├── create-receipt-test-election.js
-                ├── create-receipt-test-election.sql
-                ├── create-test-election.js
-                ├── generate-election-keys.js
+                ├── create-admin.js
                 ├── migrate.js
-                ├── monitor-votes.js
-                ├── second-user-reference.js
                 ├── seed.js
             └── 📁services
                 ├── emailService.js
                 ├── otpService.js
-            └── 📁tests
-                ├── test-audit-logging.js
-                ├── test-blockchain.js
-                ├── test-crypto-integration.js
-                ├── test-db.js
-                ├── test-ecdsa-verification.js
-                ├── test-encrypted-voting.js
-                ├── test-multiple-users.js
-                ├── test-mysql-connection.js
-                ├── test-rate-limiting.js
-                ├── test-receipt-ui.js
-                ├── test-security.js
-                ├── test-smtp.js
-                ├── test.js
             └── 📁utils
                 ├── adminAuditLogger.js
+                ├── auditHash.js
                 ├── auditLogger.js
+                ├── htmlEntities.js
                 ├── password.js
                 ├── signing.js
                 ├── tallyEncryption.js
@@ -250,7 +224,6 @@
                     ├── block.js
                     ├── blockchain.js
                     ├── merkleTree.js
-                    ├── signature.js
                 └── 📁monitoring
                     ├── nodeMonitor.js
                     ├── prometheusMetrics.js
@@ -264,9 +237,6 @@
                     ├── votes.js
                 └── 📁security
                     ├── securityMonitor.js
-            └── 📁tests
-                ├── test-merkle.js
-                ├── test-start.js
             ├── .dockerignore
             ├── .gitignore
             ├── Dockerfile
@@ -277,7 +247,6 @@
         └── 📁frontend
             └── 📁public
                 ├── favicon.ico
-                ├── test-script.js
             └── 📁src
                 └── 📁assets
                     ├── tokens.css
@@ -327,7 +296,6 @@
                     ├── health.js
                     ├── lookup.js
                     ├── members.js
-                    ├── voter-picker.js
                 ├── app.js
                 ├── server.js
             ├── .dockerignore
@@ -351,6 +319,9 @@
             ├── run-comprehensive-tests.sh
         └── 📁helpers
             ├── vote-package.js
+        ├── 📁unit
+            ├── blockchain-persistence.test.js
+            └── vote-authority.test.js
         ├── run-tests.sh
         ├── test-config.sh
     ├── .env.example

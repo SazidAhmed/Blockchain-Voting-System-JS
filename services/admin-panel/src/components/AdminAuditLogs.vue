@@ -8,12 +8,14 @@
         <select v-model="selectedAction" id="logFilter" class="form-input">
           <option value="">All Actions</option>
           <option value="CREATE_ELECTION">Create Election</option>
+          <option value="UPDATE_ELECTION">Update Election</option>
           <option value="ADD_CANDIDATE">Add Candidate</option>
           <option value="DELETE_CANDIDATE">Delete Candidate</option>
           <option value="ACTIVATE_ELECTION">Activate Election</option>
           <option value="DEACTIVATE_ELECTION">Deactivate Election</option>
           <option value="LOCK_ELECTION">Lock Election</option>
           <option value="DELETE_ELECTION">Delete Election</option>
+          <option value="RELEASE_RESULTS">Release Results</option>
         </select>
       </div>
 
@@ -189,6 +191,10 @@ export default {
 
         if (result.valid) {
           alert(`✓ Audit log #${logId} integrity verified - Hash matches`);
+        } else if (result.legacy) {
+          alert(
+            `Audit log #${logId} cannot be checked - written before tamper checks existed`,
+          );
         } else {
           alert(
             `✗ Audit log #${logId} integrity check failed - ${result.reason}`,

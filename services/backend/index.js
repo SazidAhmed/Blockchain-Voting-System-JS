@@ -1,32 +1,9 @@
 const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
 
-// Environment validation (M-55): run at startup, not at module scope
-function validateEnv() {
-  if (!process.env.NULLIFIER_SECRET) {
-    console.error("FATAL: NULLIFIER_SECRET environment variable is required");
-    process.exit(1);
-  }
-
-  // M-02: require a strong JWT secret (>=32 chars), reject known-weak values
-  const jwtSecret = process.env.JWT_SECRET || "";
-  if (jwtSecret.length < 32) {
-    console.error(
-      "CRITICAL: JWT_SECRET must be at least 32 characters. Generate a random secret and update .env",
-    );
-    process.exit(1);
-  }
-  if (
-    process.env.NODE_ENV === "production" &&
-    jwtSecret ===
-      "your-super-secret-jwt-key-change-in-production-minimum-32-chars"
-  ) {
-    console.error(
-      "CRITICAL: Default JWT_SECRET detected. Generate a random secret and update .env",
-    );
-    process.exit(1);
-  }
-}
+// Environment validation (M-55): run at startup, not at module scope.
+// Rejects missing, short, and placeholder secrets in every NODE_ENV.
+const { validateEnv } = require("./config/env");
 
 const express = require("express");
 const cors = require("cors");
@@ -46,8 +23,16 @@ const emailService = require("./services/emailService");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Trust proxy (required for correct IP behind reverse proxy / load balancer)
-app.set("trust proxy", 1);
+// Trust X-Forwarded-For only when a reverse proxy really is in front
+// (TRUST_PROXY=1 behind nginx in docker-compose.prod.yml). Trusting it while
+// the backend is reachable directly lets any client spoof its IP and bypass
+// every per-IP rate limit (login, OTP, registration, votes).
+function parseTrustProxy(value) {
+  if (value === undefined || value === "" || value === "false") return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value; // e.g. "loopback, 10.0.0.0/8"
+}
+app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
 
 // Health check endpoint (before CORS so Docker healthcheck without Origin header works)
 app.get("/health", (req, res) => {
@@ -130,6 +115,7 @@ const corsOptions = {
     "Authorization",
     "x-auth-token",
     "x-csrf-token",
+    "x-client-app",
   ],
 };
 app.use(cors(corsOptions));
@@ -162,6 +148,10 @@ app.disable("x-powered-by");
 // Routes
 app.use("/api/users", userRoutes);
 app.use("/api/elections", electionRoutes);
+// Read-only, sanitised ledger view for the explorers (node key stays server-side)
+app.use("/api/blockchain", require("./routes/blockchain"));
+// Admin directory management (institution key stays server-side)
+app.use("/api/admin/institution", require("./routes/adminInstitution"));
 
 // 404 handler
 app.use((req, res) => {
@@ -172,28 +162,32 @@ app.use((req, res) => {
   });
 });
 
-// Auto-release results scheduler — checks every 60s
+// Closes elections whose end date passed and releases their results — checks every 60s
 const autoReleaseInterval = setInterval(async () => {
   try {
-    const [expired] = await pool.query(
-      `SELECT id FROM elections 
-       WHERE status = 'active' AND results_released = FALSE AND end_date < NOW()`,
+    // Compare with this process's clock (not MySQL NOW()): election dates are
+    // written and checked from here, so one clock decides when voting ends.
+    // Also completes elections that were released early but are still 'active'.
+    const [result] = await pool.query(
+      `UPDATE elections
+       SET status = 'completed', results_released = TRUE,
+           results_released_at = COALESCE(results_released_at, NOW())
+       WHERE status = 'active' AND end_date < ?`,
+      [new Date()],
     );
-    for (const election of expired) {
-      await pool.query(
-        "UPDATE elections SET results_released = TRUE, results_released_at = NOW() WHERE id = ?",
-        [election.id],
+    if (result.affectedRows > 0) {
+      console.log(
+        `🔓 Completed ${result.affectedRows} ended election(s) and released their results`,
       );
-      console.log(`🔓 Auto-released results for election #${election.id}`);
     }
   } catch (err) {
-    console.error("Auto-release scheduler error:", err.message);
+    console.error("Election end scheduler error:", err.message);
   }
 }, 60000);
 
 function shutdown() {
   clearInterval(autoReleaseInterval);
-  console.log("Auto-release scheduler stopped");
+  console.log("Election end scheduler stopped");
   pool.end().catch((err) => console.error("Error closing pool:", err));
 }
 process.on("SIGINT", () => {

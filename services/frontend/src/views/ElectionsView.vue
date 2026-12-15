@@ -67,17 +67,29 @@
             <PhChecks :size="16" /> Already Voted
           </span>
           <router-link
-            v-else-if="election.status === 'active'"
+            v-else-if="votingWindow(election, now) === 'open'"
             :to="`/elections/${election.id}/vote`"
             class="btn btn-primary"
           >
             <PhCheckSquare :size="16" /> Cast Your Vote
           </router-link>
           <span v-else class="btn btn-ghost" style="cursor: default">
-            {{ formatStatus(election.status) }}
+            {{
+              votingWindowLabel(election, now) || formatStatus(election.status)
+            }}
           </span>
         </div>
       </div>
+    </div>
+
+    <div v-if="hasMoreElections && !loading && !error" class="load-more">
+      <button
+        class="btn btn-secondary"
+        :disabled="loadingMore"
+        @click="loadMore"
+      >
+        {{ loadingMore ? "Loading..." : "Load more" }}
+      </button>
     </div>
   </div>
 </template>
@@ -85,6 +97,13 @@
 <script>
 import { mapGetters } from "vuex";
 import api from "@/services/api";
+import {
+  formatDate,
+  formatStatus,
+  votingWindow,
+  votingWindowLabel,
+  nowTicker,
+} from "@/utils/electionFormat";
 import {
   PhArchive,
   PhCheckCircle,
@@ -97,6 +116,7 @@ import {
 
 export default {
   name: "ElectionsView",
+  mixins: [nowTicker],
   components: {
     PhArchive,
     PhCheckCircle,
@@ -107,12 +127,16 @@ export default {
     PhCheckSquare,
   },
   computed: {
-    ...mapGetters(["getElections", "isLoading", "getError"]),
+    ...mapGetters([
+      "getElections",
+      "hasMoreElections",
+      "isAuthenticated",
+      "isLoading",
+      "getError",
+    ]),
+    // The backend already orders the list: active, pending, then the rest
     elections() {
-      const order = { active: 0, pending: 1, completed: 2, cancelled: 3 };
-      return [...this.getElections].sort(
-        (a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9),
-      );
+      return this.getElections;
     },
     loading() {
       return this.isLoading;
@@ -125,48 +149,43 @@ export default {
     return {
       voteStatusMap: {},
       refreshTimer: null,
+      loadingMore: false,
     };
   },
   methods: {
     isElectionVoted(electionId) {
       return !!this.voteStatusMap[electionId];
     },
-    formatDate(dateString) {
-      const options = {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      };
-      return new Date(dateString).toLocaleDateString(undefined, options);
-    },
-    formatStatus(status) {
-      const statusMap = {
-        pending: "Upcoming",
-        active: "Active",
-        completed: "Completed",
-        cancelled: "Cancelled",
-      };
-      return statusMap[status] || status;
+    formatDate,
+    formatStatus,
+    votingWindow,
+    votingWindowLabel,
+    async loadMore() {
+      this.loadingMore = true;
+      try {
+        await this.$store.dispatch("loadMoreElections");
+        await this.checkVoteStatuses();
+      } catch {
+        /* the store shows the error */
+      } finally {
+        this.loadingMore = false;
+      }
     },
     async loadElections({ silent = false } = {}) {
       await this.$store.dispatch("fetchElections", { silent });
       await this.checkVoteStatuses();
     },
     async checkVoteStatuses() {
-      const votedMap = {};
-      for (const election of [...this.getElections]) {
-        try {
-          const { data } = await api.get(`/elections/${election.id}/registration-status`);
-          if (data.status === "voted") {
-            votedMap[election.id] = true;
-          }
-        } catch (e) {
-          /* silent */
-        }
+      if (!this.isAuthenticated) return;
+      try {
+        const { data } = await api.get("/elections/my-votes");
+        const votedMap = {};
+        for (const id of data.electionIds) votedMap[id] = true;
+        this.voteStatusMap = votedMap;
+      } catch {
+        // Keep the last known statuses: an error must not turn "Already
+        // Voted" back into "Cast Your Vote"
       }
-      this.voteStatusMap = votedMap;
     },
     startAutoRefresh() {
       this.stopAutoRefresh();
@@ -174,7 +193,7 @@ export default {
         if (document.visibilityState === "visible") {
           this.loadElections({ silent: true }).catch(() => {});
         }
-      }, 15000);
+      }, 60000);
     },
     stopAutoRefresh() {
       if (this.refreshTimer) {
@@ -272,6 +291,12 @@ export default {
 .election-actions {
   display: flex;
   justify-content: center;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-6);
 }
 
 .alert {

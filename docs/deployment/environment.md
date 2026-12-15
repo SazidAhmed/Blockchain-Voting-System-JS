@@ -24,7 +24,6 @@ Every port is configurable via `.env`. Defaults shown below:
 | `BLOCKCHAIN_NODE2_PORT` | `3002`  | Blockchain node 2                   |
 | `BLOCKCHAIN_NODE3_PORT` | `3003`  | Blockchain node 3                   |
 | `BLOCKCHAIN_NODE4_PORT` | `3004`  | Blockchain node 4                   |
-| `BLOCKCHAIN_NODE5_PORT` | `3005`  | Blockchain node 5 (multi-node only) |
 | `PMA_HOST_PORT`         | `8080`  | phpMyAdmin host port                |
 
 ### Monitoring Ports
@@ -42,20 +41,27 @@ Every port is configurable via `.env`. Defaults shown below:
 | Variable        | Default       | Description                          |
 | --------------- | ------------- | ------------------------------------ |
 | `NODE_ENV`      | `development` | Runtime mode                         |
-| `DEV_OTP_DEBUG` | `false`       | Log OTP codes to console for dev use |
+| `DEV_OTP_DEBUG` | `false`       | Log OTP codes to console for dev use. Ignored when `NODE_ENV=production`; OTPs are never logged otherwise |
 
 ### Backend (port ${BACKEND_PORT})
 
 | Variable               | Default                                                | Description                                            |
 | ---------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key                                        |
-| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | Nullifier derivation key (required, separate from JWT) |
+| `JWT_SECRET`           | `change-me-to-a-random-secret-at-least-32-chars`       | JWT signing key (placeholder rejected at startup)      |
+| `NULLIFIER_SECRET`     | `change-me-to-another-random-secret-at-least-32-chars` | HMAC key for server-derived nullifiers and, through a separate derived key, the audit log hashes (required, separate from JWT; placeholder rejected). Never change it on a live system |
 | `FRONTEND_URL`         | `http://localhost:5173`                                | Frontend URL for blockchain-node CORS                  |
 | `ADMIN_PANEL_URL`      | `http://localhost:5174`                                | Admin panel URL for CORS                               |
 | `INSTITUTION_API_URL`  | `http://institution-api:4000`                          | Institution API host                                   |
 | `BACKEND_URL`          | `http://backend:3000`                                  | Internal backend URL                                   |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174`          | Comma-separated CORS origins for backend               |
 | `BLOCKCHAIN_API_KEY`   | _(required)_                                           | API key for blockchain-node requests (backend → node)  |
+| `VOTE_AUTHORITY_PRIVATE_KEY` | _(generated)_                                  | Base64 PKCS#8 P-256 key; signs ledger vote transactions (backend only) |
+| `TALLY_KEY_ENCRYPTION_KEY` | _(generated)_                                    | 64 hex chars; encrypts election private keys at rest. Store outside the DB and its backups |
+| `TRUST_PROXY`          | _(unset = off)_                                        | Set to `1` only when a reverse proxy (nginx) is in front and overwrites `X-Forwarded-For`. When off, client-supplied `X-Forwarded-For` is ignored |
+| `RATE_LIMIT_GENERAL_MAX` | `100000`                                             | Requests per IP per 15 min. Sized for a campus that shares one public address |
+| `RATE_LIMIT_AUTH_IP_MAX` | `6000`                                               | Login, registration and email-code requests per IP per 15 min (per-account limits apply on top) |
+| `RATE_LIMIT_LOOKUP_MAX` | `100`                                                 | Directory lookups per IP per 15 min |
+| `RATE_LIMIT_VOTE_MAX`  | `10`                                                   | Vote attempts per **account** per hour |
 
 ### MySQL
 
@@ -68,12 +74,11 @@ Two sets — `DB_*` for application use, `MYSQL_*` for Docker image.
 | `DB_USER`             | `voting_user`    | Application DB user                         |
 | `DB_PASSWORD`         | `change-me`      | Application DB password                     |
 | `DB_NAME`             | `voting_db`      | Application DB name                         |
-| `DB_ROOT_PASSWORD`    | `change-me`      | MySQL root password                         |
 | `MYSQL_ROOT_PASSWORD` | `change-me`      | Docker MySQL root password                  |
 | `MYSQL_DATABASE`      | `voting_db`      | Docker MySQL database                       |
 | `MYSQL_USER`          | `voting_user`    | Docker MySQL user                           |
 | `MYSQL_PASSWORD`      | `change-me`      | Docker MySQL password                       |
-| `INSTITUTION_DB_NAME` | `institution_db` | Institution API schema                      |
+| `INSTITUTION_DB_NAME` | `institution_db` | Institution API database, created by the MySQL init script on a fresh volume (see [database/setup.md](../database/setup.md)) |
 
 ### Frontend (port ${FRONTEND_PORT})
 
@@ -82,8 +87,15 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | Variable                   | Default                 | Description         |
 | -------------------------- | ----------------------- | ------------------- |
 | `VITE_API_BASE_URL`        | `http://localhost:3000` | Backend API URL     |
-| `VITE_BLOCKCHAIN_URL`      | `http://localhost:3001` | Blockchain node URL |
-| `VITE_INSTITUTION_API_URL` | `http://localhost:4000` | Institution API URL |
+| `VITE_FRONTEND_URL`        | value of `FRONTEND_URL` | Admin panel only: where the voter app is served. The "Blockchain Explorer" entry in the admin panel opens `<this>/explorer`. Docker Compose sets it from `FRONTEND_URL`. |
+
+Admin panel build argument only (not read by the voter app):
+
+| Variable          | Default | Description                                                                                  |
+| ----------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `VITE_BASE_PATH`  | `/`     | URL path the admin panel is served under. The production image is built with `/admin/`; nginx strips the prefix. |
+
+No node or institution API key is ever passed to the browser apps; explorers read `/api/blockchain/*` and directory admin goes through `/api/admin/institution/*`.
 
 ### Blockchain Node (port ${BLOCKCHAIN_NODE1_PORT})
 
@@ -91,6 +103,10 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | --------------------- | ----------------------------- | -------------------------------------------- |
 | `BLOCKCHAIN_NODE_URL` | `http://blockchain-node:3001` | Internal node URL                            |
 | `BLOCKCHAIN_API_KEY`  | _(required)_                  | API key for node access (`x-api-key` header) |
+| `VOTE_AUTHORITY_PUBLIC_KEY` | _(generated)_          | Base64 SPKI P-256 key; nodes accept only votes signed by the matching private key |
+| `NODE_VOTE_RATE_LIMIT` | `1200` | `POST /vote` requests per minute (only the backend calls it) |
+| `BLOCKCHAIN_NODE1_PRIVATE_KEY` | _(generated)_ | Node 1's block-signing key (64 hex), passed to node 1 as `NODE_PRIVATE_KEY`. Keep a copy outside the server: with it, a node 1 that lost its disk gets its ledger back from the other nodes. A key already stored in the node's data wins, so on an installation that existed before this setting the value in `.env` is **not** a backup of the real key; back up the node 1 volume instead |
+| `TRUSTED_VALIDATORS` | _(empty)_ | Pins validator block-signing keys: `node1=<pubhex>,node2=<pubhex>`. Empty: a node trusts the first key each validator presents. Not passed by the compose files; set it in the node's environment. |
 | `BACKEND_URL`         | `http://backend:3000`         | Backend URL for CORS restriction             |
 | `NODE_ID`             | `node1`                       | Node identifier                              |
 | `NODE_TYPE`           | `validator`                   | `validator` or `observer`                    |
@@ -102,6 +118,12 @@ These are baked at build time for production (Dockerfile.prod uses `ARG`).
 | --------------------- | --------------------- | ------------------------------------------------------- |
 | `INSTITUTION_API_KEY` | _(required)_          | API key for institution-api access (`x-api-key` header) |
 | `BACKEND_URL`         | `http://backend:3000` | Backend URL for CORS restriction                        |
+
+### Alerts (Optional)
+
+| Variable            | Default   | Description                                                                                   |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------- |
+| `ALERT_WEBHOOK_URL` | _(empty)_ | Alertmanager posts alerts here as JSON. Treat it as a secret. Empty: alerts reach nobody |
 
 ### SMTP (Optional)
 
@@ -128,7 +150,7 @@ Configured SMTP is used for **real email addresses** (non-institutional). Instit
 - `DB_HOST`, `DB_PORT`
 - `JWT_SECRET`, `NULLIFIER_SECRET`
 - `FRONTEND_URL`, `ADMIN_PANEL_URL`, `INSTITUTION_API_URL`
-- `VITE_API_BASE_URL`, `VITE_BLOCKCHAIN_URL`
+- `VITE_API_BASE_URL`
 - `BLOCKCHAIN_API_KEY`
 - `INSTITUTION_API_KEY`
 - `CORS_ALLOWED_ORIGINS`

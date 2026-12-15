@@ -2,11 +2,12 @@
 
 ## Architecture
 
-Four services for metrics + log aggregation:
+Five services for metrics, alerts and log aggregation:
 
 | Service    | Port | Role                               |
 | ---------- | ---- | ---------------------------------- |
 | Prometheus | 9090 | Metrics collection, time-series DB |
+| Alertmanager | 9093 | Sends alerts to one webhook      |
 | Grafana    | 3030 | Visualization, dashboards          |
 | Loki       | 3100 | Log aggregation                    |
 | Promtail   | —    | Log shipper (Docker → Loki)        |
@@ -14,10 +15,10 @@ Four services for metrics + log aggregation:
 ## Docker Compose
 
 ```bash
-docker compose -f infra/docker/docker-compose.monitoring.yml up -d
+docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.monitoring.yml --env-file .env up -d
 ```
 
-Stack defined in `infra/docker/docker-compose.monitoring.yml`. Connects to `backend-net` for service discovery.
+Always start it together with the main (or prod) compose file: it shares that file's `backend-net` and waits for its MySQL.
 
 ## Prometheus
 
@@ -26,12 +27,15 @@ Config: `infra/monitoring/prometheus/prometheus.yml`
 - Scrape interval: 15s
 - Retention: 30d
 - Alert rules: `infra/alerts/*.yml` (loaded via `rule_files`)
-- Scrapes: prometheus itself, node-exporter, cAdvisor, MySQL exporter, backend API, blockchain nodes (5), Docker daemon
+- Scrapes: prometheus itself, node-exporter, cAdvisor, MySQL exporter, blockchain nodes (4)
+- Not scraped: the backend (it has no `/metrics` endpoint) and the Docker daemon (its metrics endpoint is off by default). A target that can never answer keeps the `ServiceDown` alert firing.
+- Container metrics and alerts select containers by name (`name=~"voting-.*"`). The compose project label is not used: it is taken from the folder the stack is started from (`docker`), not `voting`.
 
-Blockchain node targets (container names):
+Blockchain node targets (service names, the same in the dev and prod stacks):
 
 ```text
-voting-blockchain-node-{1..5}:300{1..5}
+blockchain-node:3001
+blockchain-node-{2..4}:300{2..4}
 ```
 
 Custom app metrics at `/metrics` endpoint on each node (requires `prometheusMetrics.js` integration).
@@ -64,7 +68,7 @@ Config: `infra/monitoring/promtail/promtail-config.yml`
 - Discovers containers via Docker socket
 - Relabels: `container` (container name), `service` (compose service), `project` (compose project)
 - Pushes to Loki at `http://loki:3100/loki/api/v1/push`
-- All Docker containers labeled with `com.docker.compose.project=voting` auto-discovered
+- Every container on the Docker host is discovered. Select this system's logs by container name, e.g. `{container=~"/?voting-.*"}`
 
 ## Service Logging Label Convention
 
@@ -92,6 +96,7 @@ Promtail reads these labels and ships to Loki. Query in Grafana with LogQL:
 | Component  | URL                             |
 | ---------- | ------------------------------- |
 | Prometheus | <http://localhost:9090>         |
+| Alertmanager | <http://localhost:9093>       |
 | Grafana    | <http://localhost:3030>         |
 | Loki       | <http://localhost:3100>         |
 | cAdvisor   | <http://localhost:8081>         |
@@ -99,4 +104,4 @@ Promtail reads these labels and ships to Loki. Query in Grafana with LogQL:
 
 ## Data Persistence
 
-Docker volumes: `voting_prometheus_data`, `voting_grafana_data`, `voting_loki_data`.
+Docker volumes: `voting_prometheus_data`, `voting_alertmanager_data`, `voting_grafana_data`, `voting_loki_data`.

@@ -1,9 +1,10 @@
 import axios from "axios";
+import keyManager from "./keyManager";
 
 const api = axios.create({
   baseURL: `${import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"}/api`,
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "x-client-app": "voter" },
 });
 
 api.interceptors.request.use((config) => {
@@ -23,6 +24,20 @@ api.interceptors.response.use(
         "Cannot reach the server. Please check your connection and ensure the backend is running.";
     } else {
       const { status, data } = error.response;
+      if (
+        status === 401 &&
+        !/\/users\/(login|logout)$/.test(error.config?.url || "") &&
+        localStorage.getItem("voter_user")
+      ) {
+        // Session expired: drop the saved user and keys, then reload at /login
+        // (the reload also resets the Vuex state)
+        localStorage.removeItem("voter_user");
+        keyManager.clearKeys();
+        const loginPath = `${import.meta.env.BASE_URL}login`;
+        if (window.location.pathname !== loginPath) {
+          window.location.assign(loginPath);
+        }
+      }
       const rawMessage = data?.message || data?.error;
 
       switch (status) {

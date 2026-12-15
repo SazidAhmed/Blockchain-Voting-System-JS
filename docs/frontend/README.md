@@ -22,8 +22,6 @@ npm run preview      # Preview production build
 | Variable                   | Default                 | Description                             |
 | -------------------------- | ----------------------- | --------------------------------------- |
 | `VITE_API_BASE_URL`        | `http://localhost:3000` | Backend API URL                         |
-| `VITE_BLOCKCHAIN_URL`      | `http://localhost:3001` | Blockchain node URL                     |
-| `VITE_INSTITUTION_API_URL` | `http://localhost:4000` | Institution API URL                     |
 | `VITE_DEVTOOLS`            | `false`                 | Enable Vue devtools (`true` to turn on) |
 
 Set these in docker-compose or `.env` — not in `vite.config.js`.
@@ -148,12 +146,14 @@ The `.glass` class adds `backdrop-filter: blur()` with semi-transparent backgrou
 Vuex store with single module:
 
 - **Auth**: `user`, `token`, `isAuthenticated`, `isAdmin`
-- **Elections**: `elections`, `currentElection`
+- **Elections**: `elections`, `electionsLimit`, `electionsHasMore`, `currentElection`
 - **UI**: `loading`, `error`, `keyLoadError`
 
 User data persists to `localStorage` under `voter_user` for session recovery on refresh.
 
-**Actions:** `login` sends `loginType: "voter"` (role-filtered). `restoreKeys` auto-loads cryptographic keys from **IndexedDB** on app init (called from `App.vue`). `logout` calls `keyManager.clearKeys()` to wipe in-memory keys.
+**Actions:** `login` sends `loginType: "voter"` (role-filtered). `restoreKeys` auto-loads cryptographic keys from **IndexedDB** on app init (called from `App.vue`). `logout` calls `keyManager.clearKeys()` to wipe in-memory keys. `fetchElections` loads 20 elections and `loadMoreElections` adds 20 more.
+
+Every request carries `x-client-app: voter`, so an admin session in the same browser is never used here. A ballot is offered only between the start and end date (`votingWindow()` in `utils/electionFormat.js`); the server makes the final decision.
 
 ## Routing
 

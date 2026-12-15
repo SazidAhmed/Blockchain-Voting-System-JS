@@ -4,7 +4,7 @@ import { API_BASE } from "../config";
 const api = axios.create({
   baseURL: `${API_BASE}/api`,
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "x-client-app": "admin" },
 });
 
 api.interceptors.request.use((config) => {
@@ -15,6 +15,18 @@ api.interceptors.request.use((config) => {
   if (csrf) config.headers["x-csrf-token"] = csrf;
   return config;
 });
+
+// The session cookie lasts one hour. Once the server rejects it, drop the
+// saved login and go to the login page instead of showing an empty dashboard.
+function endExpiredSession(url = "") {
+  if (/\/users\/(login|logout)$/.test(url)) return;
+  if (!localStorage.getItem("admin_user")) return;
+  localStorage.removeItem("admin_user");
+  const loginPath = `${import.meta.env.BASE_URL}login`;
+  if (window.location.pathname !== loginPath) {
+    window.location.assign(loginPath);
+  }
+}
 
 api.interceptors.response.use(
   (response) => response,
@@ -34,6 +46,7 @@ api.interceptors.response.use(
         case 401:
           error.displayMessage =
             rawMessage || "Authentication failed. Please log in again.";
+          endExpiredSession(error.config?.url);
           break;
         case 403:
           error.displayMessage =

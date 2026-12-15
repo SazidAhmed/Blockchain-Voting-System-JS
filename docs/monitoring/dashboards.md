@@ -12,7 +12,7 @@ Service-level view. Refresh: 10s.
 
 | Panel              | Type        | Query                                                        |
 | ------------------ | ----------- | ------------------------------------------------------------ |
-| Service Status     | Stat        | `up{job=~"backend-api\|blockchain-node\|mysql\|prometheus"}` |
+| Service Status     | Stat        | `up{job=~"blockchain-node\|mysql\|prometheus"}`             |
 | Container CPU      | Time series | Per-container CPU usage                                      |
 | Container Memory   | Time series | Per-container memory usage                                   |
 | Network I/O        | Time series | Container network bytes                                      |
@@ -34,8 +34,6 @@ Blockchain-focused. Refresh: 30s. Requires app metrics from `prometheusMetrics.j
 | Connected Peers   | `blockchain_connected_peers`                                |
 | Vote Rate         | `rate(blockchain_votes_processed_total[1m])`                |
 | Byzantine Attacks | `increase(blockchain_byzantine_attacks_detected_total[5m])` |
-| Invalid TX        | `rate(blockchain_invalid_transactions_rejected_total[5m])`  |
-| Peer Latency      | `blockchain_peer_latency_ms`                                |
 | Node Uptime       | `blockchain_uptime_seconds`                                 |
 
 ### Blockchain Voting System - Unified Monitoring
@@ -65,9 +63,9 @@ File: `infra/alerts/voting-system-alerts.yml`. Evaluation interval: 30s.
 | Alert              | Expression                       | For |
 | ------------------ | -------------------------------- | --- |
 | ServiceDown        | `up == 0`                        | 1m  |
-| BackendAPIDown     | `up{job="backend-api"} == 0`     | 1m  |
 | BlockchainNodeDown | `up{job="blockchain-node"} == 0` | 1m  |
 | MySQLDown          | `up{job="mysql"} == 0`           | 1m  |
+| BlockchainHeightMismatch | `max(blockchain_chain_height) - min(blockchain_chain_height) > 2` | 5m |
 
 ### Warning
 
@@ -76,12 +74,15 @@ File: `infra/alerts/voting-system-alerts.yml`. Evaluation interval: 30s.
 | HighCPUUsage         | `container_cpu > 0.8`               | 5m  |
 | HighMemoryUsage      | `container_memory > 0.85`           | 5m  |
 | DiskSpaceLow         | `avail_bytes < 0.1`                 | 5m  |
-| ContainerRestarting  | `rate(container_last_seen[5m]) > 2` | 5m  |
+| ContainerRestarting  | `changes(start_time[15m]) > 2`      | 1m  |
 | MySQLConnectionsHigh | `threads_connected > 100`           | 5m  |
 | MySQLSlowQueries     | `rate(slow_queries[5m]) > 0.05`     | 5m  |
-| HighErrorRate        | `5xx rate > 0.05`                   | 5m  |
+| BlockchainUnhealthyPeers | `blockchain_unhealthy_peers > 0` | 5m  |
+| VotesStuckInPool     | `blockchain_transaction_pool_size > 0` | 10m |
 
-Alerts evaluated in Prometheus at `http://localhost:9090/alerts`. No Alertmanager configured — alerts visible in Prometheus UI only. To enable notifications, add Alertmanager to `infra/docker/docker-compose.monitoring.yml`.
+Container alerts select containers named `voting-*`. `HighMemoryUsage` skips containers that have no memory limit. There is no backend alert: the backend exposes no metrics, so a backend outage shows up only through its Docker healthcheck and the `ContainerRestarting` alert.
+
+Alerts evaluated in Prometheus at `http://localhost:9090/alerts`. Alertmanager (`http://localhost:9093`) posts them to `ALERT_WEBHOOK_URL` from `.env`. **If that variable is empty, nobody is notified.**
 
 ## Log Queries (Grafana + Loki)
 
@@ -126,8 +127,6 @@ sum(rate({level="error"}[5m])) by (service)
 | `blockchain_blocks_created_total`                | Counter | Blocks mined by node     |
 | `blockchain_votes_processed_total`               | Counter | Total votes recorded     |
 | `blockchain_byzantine_attacks_detected_total`    | Counter | Byz. attacks found       |
-| `blockchain_invalid_transactions_rejected_total` | Counter | Rejected invalid TX      |
-| `blockchain_peer_latency_ms`                     | Gauge   | Per-peer latency         |
 | `blockchain_uptime_seconds`                      | Gauge   | Node process uptime      |
 | `blockchain_node_info`                           | Gauge   | Node metadata (id, type) |
 

@@ -25,7 +25,6 @@ check_pattern() {
   while IFS= read -r line; do
     CONTENT=$(echo "$line" | sed 's/^[0-9]*://')
     [[ "$CONTENT" =~ ^[[:space:]]*(//|#|/\*|\*|\*\*) ]] && continue
-    [[ "$CONTENT" =~ @[a-z]+ ]] && continue
     [[ "$CONTENT" =~ console\.(log|warn|error|info) ]] && continue
     [[ ! "$CONTENT" =~ [:=\"] ]] && continue
     REAL_HITS="${REAL_HITS}${line}\n"
@@ -42,20 +41,22 @@ echo "Checking for secrets..."
 
 STAGED=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || echo "")
 if [ -z "$STAGED" ]; then
-  STAGED=$(find services/ -name "*.js" -o -name "*.json" -o -name "*.yml" -o -name "*.yaml" -o -name "*.env*" 2>/dev/null)
+  # Nothing staged: scan every tracked file
+  STAGED=$(git ls-files 2>/dev/null || echo "")
 fi
 
 for file in $STAGED; do
   [ -f "$file" ] || continue
-  [[ "$file" == *".env.example" ]] && continue
-  [[ "$file" == *"node_modules"* ]] && continue
-  [[ "$file" == scripts/* ]] && continue
-  [[ "$file" == .githooks/* ]] && continue
-  [[ "$file" == *.md ]] && continue
-  [[ "$file" == *test* ]] && continue
-  [[ "$file" == *spec* ]] && continue
-  [[ "$file" == *reference* ]] && continue
-  [[ "$file" == *example* ]] && continue
+  case "$file" in
+    .env.example|*/.env.example) continue ;;
+    */node_modules/*|node_modules/*) continue ;;
+    scripts/*|.githooks/*|*.md) continue ;;
+    tests/*|*/tests/*|*.test.*|*.spec.*) continue ;;
+    docs/archive/*|tests/archive/*|tests/deprecated/*) continue ;;
+    *package-lock.json|*yarn.lock|*pnpm-lock.yaml|*.lock) continue ;;
+  esac
+  # Binary files (images, fonts, archives, ...)
+  grep -Iq . "$file" 2>/dev/null || continue
 
   check_pattern "$file" "-----BEGIN.*PRIVATE KEY-----" "PEM key block"
   check_pattern "$file" "password\s*[:=]\s*[\"'][^\"']{8,}" "hardcoded password"

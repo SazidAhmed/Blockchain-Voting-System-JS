@@ -55,14 +55,6 @@ const validateRegistration = [
     .isLength({ min: 64, max: 1024 })
     .withMessage("Invalid public key length"),
 
-  body("encryptionPublicKey")
-    .optional()
-    .trim()
-    .isBase64()
-    .withMessage("Encryption public key must be base64 encoded")
-    .isLength({ min: 64, max: 2048 })
-    .withMessage("Invalid encryption public key length"),
-
   validate,
 ];
 
@@ -100,36 +92,34 @@ const validateVote = [
   // DO NOT convert to int - keep as string for signature verification
 
   body("encryptedBallot")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Encrypted ballot is required")
+    .trim()
     .isLength({ min: 10, max: 10000 })
     .withMessage("Invalid encrypted ballot length"),
 
   body("nullifier")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Nullifier is required")
+    .trim()
     .isHexadecimal()
     .withMessage("Nullifier must be hexadecimal")
     .isLength({ min: 64, max: 64 })
     .withMessage("Nullifier must be 64 characters (SHA-256)"),
 
   body("signature")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Signature is required")
+    .trim()
+    .isBase64()
+    .withMessage("Signature must be base64 encoded")
     .isLength({ min: 64, max: 512 })
     .withMessage("Invalid signature length"),
 
   body("publicKey")
-    .optional()
-    .trim()
-    .notEmpty()
+    .isString()
     .withMessage("Public key is required")
+    .trim()
     .isBase64()
     .withMessage("Public key must be base64 encoded")
     .isLength({ min: 64, max: 1024 })
@@ -142,7 +132,6 @@ const validateVote = [
     .withMessage("Election ID must be a string"),
 
   body("timestamp")
-    .optional()
     .isInt({ min: 1000000000000 })
     .withMessage("Invalid timestamp"),
   // Keep timestamp as-is for signature verification
@@ -168,16 +157,14 @@ const validateCreateElection = [
     .notEmpty()
     .withMessage("Title is required")
     .isLength({ min: 5, max: 255 })
-    .withMessage("Title must be 5-255 characters")
-    .escape(),
+    .withMessage("Title must be 5-255 characters"),
 
   body("description")
     .trim()
     .notEmpty()
     .withMessage("Description is required")
     .isLength({ min: 10, max: 5000 })
-    .withMessage("Description must be 10-5000 characters")
-    .escape(),
+    .withMessage("Description must be 10-5000 characters"),
 
   body("startDate")
     .notEmpty()
@@ -214,21 +201,85 @@ const validateCreateElection = [
     .notEmpty()
     .withMessage("Candidate name is required")
     .isLength({ min: 2, max: 255 })
-    .withMessage("Candidate name must be 2-255 characters")
-    .escape(),
+    .withMessage("Candidate name must be 2-255 characters"),
 
   body("candidates.*.description")
     .optional()
     .trim()
     .isLength({ max: 1000 })
-    .withMessage("Candidate description too long")
-    .escape(),
+    .withMessage("Candidate description too long"),
+
+  validate,
+];
+
+/**
+ * Validation rules for updating an election (same rules as create;
+ * candidates optional). Text is stored as typed: the Vue apps escape on output.
+ */
+const validateUpdateElection = [
+  param("id").isInt({ min: 1 }).withMessage("Invalid election ID"),
+
+  body("title")
+    .trim()
+    .notEmpty()
+    .withMessage("Title is required")
+    .isLength({ min: 5, max: 255 })
+    .withMessage("Title must be 5-255 characters"),
+
+  body("description")
+    .optional()
+    .trim()
+    .isLength({ max: 5000 })
+    .withMessage("Description must be at most 5000 characters"),
+
+  body("startDate")
+    .notEmpty()
+    .withMessage("Start date is required")
+    .isISO8601()
+    .withMessage("Invalid start date format"),
+
+  body("endDate")
+    .notEmpty()
+    .withMessage("End date is required")
+    .isISO8601()
+    .withMessage("Invalid end date format")
+    .custom((value, { req }) => {
+      if (new Date(value) <= new Date(req.body.startDate)) {
+        throw new Error("End date must be after start date");
+      }
+      return true;
+    }),
+
+  body("candidates")
+    .optional()
+    .isArray({ min: 2, max: 50 })
+    .withMessage("Between 2 and 50 candidates required"),
+
+  body("candidates.*.id")
+    .optional({ values: "null" })
+    .isInt({ min: 1 })
+    .withMessage("Invalid candidate ID")
+    .toInt(),
+
+  body("candidates.*.name")
+    .trim()
+    .notEmpty()
+    .withMessage("Candidate name is required")
+    .isLength({ min: 2, max: 255 })
+    .withMessage("Candidate name must be 2-255 characters"),
+
+  body("candidates.*.description")
+    .optional({ values: "null" })
+    .trim()
+    .isLength({ max: 1000 })
+    .withMessage("Candidate description too long"),
 
   validate,
 ];
 
 module.exports = {
   validate,
+  validateUpdateElection,
   validateRegistration,
   validateLogin,
   validateVote,

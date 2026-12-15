@@ -28,14 +28,14 @@ BACKEND_HOST="${TEST_BACKEND_HOST:-http://localhost:3005}"
 
 # Blockchain nodes
 BLOCKCHAIN_PORTS=(${TEST_BLOCKCHAIN_PORTS:-3010 3011 3012 3013})
-BLOCKCHAIN_URL="${TEST_BLOCKCHAIN_URL:-${VITE_BLOCKCHAIN_URL:-http://localhost:3010}}"
+BLOCKCHAIN_URL="${TEST_BLOCKCHAIN_URL:-http://localhost:3010}"
 BLOCKCHAIN_API_KEY="${TEST_BLOCKCHAIN_API_KEY:-test-blockchain-key}"
 
 # Vote package helper (builds a client-side encrypted vote payload)
 VOTE_PACKAGE_HELPER="$TEST_CONFIG_DIR/helpers/vote-package.js"
 
 # Institution API
-INSTITUTION_API_URL="${TEST_INSTITUTION_URL:-${VITE_INSTITUTION_API_URL:-http://localhost:4005}}"
+INSTITUTION_API_URL="${TEST_INSTITUTION_URL:-http://localhost:4005}"
 
 # MySQL
 MYSQL_HOST="${TEST_MYSQL_HOST:-localhost}"
@@ -70,6 +70,61 @@ PASS=0; FAIL=0
 # Read the CSRF token from a curl cookie jar (login sets csrf-token via backend)
 csrf_token() {
   awk '$6 == "csrf-token" {print $7}' "$1" 2>/dev/null | tail -1
+}
+
+# Build a signed vote package for the logged-in voter.
+# Usage: build_vote_package <cookie-jar> <electionId> <candidateId> <electionPublicKey> <institutionId>
+# Fetches the server-issued nullifier first. If the server refuses (e.g. admin
+# accounts get 403), a random well-formed nullifier is used so negative tests
+# still send a structurally valid package.
+build_vote_package() {
+  local jar="$1" eid="$2" cid="$3" epk="$4" iid="$5" nullifier
+  nullifier=$(curl -s -b "$jar" "$BACKEND_URL/elections/$eid/nullifier" | "$JQ_CMD" -r '.nullifier // empty' 2>/dev/null)
+  if [ -z "$nullifier" ]; then
+    nullifier=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+  fi
+  node "$VOTE_PACKAGE_HELPER" "$eid" "$cid" "$epk" "$nullifier" "$iid"
+}
+
+node_get() {
+  curl -s -H "x-api-key: $BLOCKCHAIN_API_KEY" "http://localhost:$1$2" 2>/dev/null
+}
+
+# Number of blocks on a node ("0" when it cannot be reached)
+node_height() {
+  local h
+  h=$(node_get "$1" "/chain?last=1" | "$JQ_CMD" -r '.length // 0' 2>/dev/null)
+  echo "${h:-0}"
+}
+
+# Hash of a node's newest block (empty when it cannot be reached)
+node_tip() {
+  node_get "$1" "/chain?last=1" | "$JQ_CMD" -r '.chain[-1].hash // empty' 2>/dev/null
+}
+
+# True when the node holds this vote in a mined block.
+# Usage: node_has_vote <port> <electionId> <transactionHash>
+# Waits up to 15 s: a block reaches the other nodes shortly after it is mined.
+node_has_vote() {
+  local port="$1" eid="$2" hash="$3" i
+  [ -n "$hash" ] || return 1
+  for i in $(seq 1 15); do
+    node_get "$port" "/elections/$eid/results" |
+      "$JQ_CMD" -e --arg h "$hash" '[.votes[]?.transactionHash] | index($h) != null' >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+# True when every node reports the same value for <function> (e.g. node_tip)
+nodes_agree() {
+  local fn="$1" port first="" value
+  for port in "${BLOCKCHAIN_PORTS[@]}"; do
+    value=$("$fn" "$port")
+    [ -n "$value" ] || return 1
+    [ -z "$first" ] && first="$value"
+    [ "$value" = "$first" ] || return 1
+  done
 }
 
 # Helper assert

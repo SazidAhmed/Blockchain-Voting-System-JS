@@ -251,12 +251,22 @@
 </template>
 
 <script>
-const API = import.meta.env.VITE_INSTITUTION_API_URL || "http://localhost:4000";
-const INSTITUTION_API_KEY = import.meta.env.VITE_INSTITUTION_API_KEY || "";
-const authHeaders = INSTITUTION_API_KEY
-  ? { "x-api-key": INSTITUTION_API_KEY }
-  : {};
+// Directory management goes through the backend (/api/admin/institution/*),
+// which checks admin authentication and keeps the institution API key server-side.
+import api from "../services/api";
+
 const LIMIT = 20;
+
+// axios rejects non-2xx responses; return them as { ok: false, data } so the
+// backend's message can be shown, as the component did before
+const call = (request) =>
+  request.then(
+    (r) => ({ ok: true, data: r.data }),
+    (e) => {
+      if (e.response) return { ok: false, data: e.response.data || {} };
+      throw e;
+    },
+  );
 
 const emptyForm = () => ({
   institution_id: "",
@@ -308,17 +318,19 @@ export default {
       this.loading = true;
       this.error = null;
       try {
-        let url;
+        let res;
         if (this.isSearchMode) {
-          url = `${API}/api/search?q=${encodeURIComponent(this.search)}`;
+          res = await call(
+            api.get("/admin/institution/search", { params: { q: this.search } }),
+          );
         } else {
-          const p = new URLSearchParams({ page: this.page, limit: LIMIT });
-          if (this.selectedRole) p.set("role", this.selectedRole);
-          if (this.voterFilter) p.set("voter", this.voterFilter);
-          url = `${API}/api/members?${p}`;
+          const params = { page: this.page, limit: LIMIT };
+          if (this.selectedRole) params.role = this.selectedRole;
+          if (this.voterFilter) params.voter = this.voterFilter;
+          res = await call(api.get("/admin/institution/members", { params }));
         }
-        const res = await fetch(url, { headers: authHeaders });
-        const data = await res.json();
+        const data = res.data;
+        if (!res.ok) throw new Error(data.message || "request failed");
         this.members = this.isSearchMode
           ? data.results || []
           : data.members || [];
@@ -389,16 +401,15 @@ export default {
       }
       this.saving = true;
       try {
-        const url = this.isEditing
-          ? `${API}/api/members/${this.form.institution_id}`
-          : `${API}/api/members`;
-        const method = this.isEditing ? "PUT" : "POST";
-        const res = await fetch(url, {
-          method,
-          headers: { "Content-Type": "application/json", ...authHeaders },
-          body: JSON.stringify(this.form),
-        });
-        const data = await res.json();
+        const res = await call(
+          this.isEditing
+            ? api.put(
+                `/admin/institution/members/${encodeURIComponent(this.form.institution_id)}`,
+                this.form,
+              )
+            : api.post("/admin/institution/members", this.form),
+        );
+        const data = res.data;
         if (!res.ok) {
           this.modalError = data.message || "Save failed.";
           return;
@@ -422,11 +433,12 @@ export default {
         return;
       this.error = null;
       try {
-        const res = await fetch(`${API}/api/members/${member.institution_id}`, {
-          method: "DELETE",
-          headers: authHeaders,
-        });
-        const data = await res.json();
+        const res = await call(
+          api.delete(
+            `/admin/institution/members/${encodeURIComponent(member.institution_id)}`,
+          ),
+        );
+        const data = res.data;
         if (!res.ok) {
           this.error = data.message;
           return;

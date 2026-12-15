@@ -3,12 +3,9 @@ const router = express.Router();
 const { pool } = require('../../config/db');
 const { auth, adminAuth } = require('../../middleware/auth');
 const AdminAuditLogger = require('../../utils/adminAuditLogger');
+const { getClientIp } = require('./clientIp');
 
 const adminLogger = new AdminAuditLogger(pool);
-
-function getClientIp(req) {
-  return req.headers['x-forwarded-for']?.split(',')[0] || req.connection.remoteAddress || 'unknown';
-}
 
 // @route   POST /api/elections/:id/candidates
 // @desc    Add candidate to election (before election starts)
@@ -38,21 +35,21 @@ router.post('/:id/candidates', auth, adminAuth, async (req, res) => {
     const election = elections[0];
 
     // Check if election is locked
-    if (election.is_locked || election.status === 'active') {
+    if (election.is_locked || election.status !== 'pending') {
       await adminLogger.logFailedAction(
         adminId, 'ADD_CANDIDATE', 'candidates', null,
-        'Cannot add candidate - election is locked or active',
+        'Candidates can only be added while the election is pending and not locked',
         { electionId, status: election.status, isLocked: election.is_locked, ipAddress: clientIp }
       );
       
       await adminLogger.logSecurityEvent(
         adminId, 'UNAUTHORIZED_MUTATION_ATTEMPT', 'HIGH',
-        `Attempt to add candidate to locked/active election #${electionId}`,
+        `Attempt to add candidate to locked or started election #${electionId}`,
         { electionId, status: election.status }
       );
 
       return res.status(403).json({ 
-        message: 'Cannot add candidate - election is locked or active' 
+        message: 'Candidates can only be added while the election is pending and not locked' 
       });
     }
 
@@ -113,21 +110,21 @@ router.delete('/:electionId/candidates/:candidateId', auth, adminAuth, async (re
     const election = elections[0];
 
     // Check if election is locked
-    if (election.is_locked || election.status === 'active') {
+    if (election.is_locked || election.status !== 'pending') {
       await adminLogger.logFailedAction(
         adminId, 'DELETE_CANDIDATE', 'candidates', candidateId,
-        'Cannot delete candidate - election is locked or active',
+        'Candidates can only be deleted while the election is pending and not locked',
         { electionId, status: election.status, isLocked: election.is_locked, ipAddress: clientIp }
       );
 
       await adminLogger.logSecurityEvent(
         adminId, 'UNAUTHORIZED_MUTATION_ATTEMPT', 'HIGH',
-        `Attempt to delete candidate from locked/active election #${electionId}`,
+        `Attempt to delete candidate from locked or started election #${electionId}`,
         { electionId, candidateId, status: election.status }
       );
 
       return res.status(403).json({ 
-        message: 'Cannot delete candidate - election is locked or active' 
+        message: 'Candidates can only be deleted while the election is pending and not locked' 
       });
     }
 

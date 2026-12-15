@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
-import { useAuthStore } from './auth'
+import { ref } from 'vue'
 import api from '../services/api'
 
 export const useElectionsStore = defineStore('elections', () => {
@@ -9,13 +8,8 @@ export const useElectionsStore = defineStore('elections', () => {
   const loading = ref(false)
   const error = ref(null)
 
-  // Getters
-  const getElections = computed(() => elections.value)
-  const electionsCount = computed(() => elections.value.length)
-
   // Actions
   async function fetchElections() {
-    const authStore = useAuthStore()
     loading.value = true
     error.value = null
 
@@ -23,10 +17,6 @@ export const useElectionsStore = defineStore('elections', () => {
       const { data } = await api.get('/elections/admin/all')
       elections.value = data
     } catch (err) {
-      if (err.response?.status === 401) {
-        authStore.logout()
-        return
-      }
       error.value = err.displayMessage || err.response?.data?.message || 'Failed to fetch elections. Please try again.'
       throw err
     } finally {
@@ -39,9 +29,8 @@ export const useElectionsStore = defineStore('elections', () => {
     error.value = null
 
     try {
-      const { data: newElection } = await api.post('/elections', electionData)
-      elections.value.push(newElection)
-      return newElection
+      const { data } = await api.post('/elections', electionData)
+      return data
     } catch (err) {
       error.value = err.displayMessage || err.response?.data?.message || 'Failed to create election. Please try again.'
       throw err
@@ -95,24 +84,16 @@ export const useElectionsStore = defineStore('elections', () => {
     }
   }
 
-  function clearError() {
-    error.value = null
-  }
-
   return {
     // State
     elections,
     loading,
     error,
-    // Getters
-    getElections,
-    electionsCount,
     // Actions
     fetchElections,
     createElection,
     updateElection,
     updateElectionStatus,
-    deleteElection,
-    clearError
+    deleteElection
   }
 })

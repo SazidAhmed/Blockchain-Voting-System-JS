@@ -28,6 +28,8 @@ sleep 5
 curl http://localhost:3000/status
 ```
 
+If node 1 lost its data: start it with the same `BLOCKCHAIN_NODE1_PRIVATE_KEY` as before and it copies the ledger back from the other nodes. Without that key, restore its volume from a backup.
+
 If restart fails: check logs (`docker compose logs blockchain-node-X --tail=50`), check disk/memory, restore from backup.
 
 ### Consensus Lost
@@ -46,14 +48,14 @@ done
 ### Quarantine Alert
 
 ```bash
-curl http://localhost:3000/security/quarantine-status
-curl http://localhost:3000/forensics/violation-history | jq '.[] | select(.peerId == "quarantined-node")'
+curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/status
+curl -H "x-api-key: $BLOCKCHAIN_API_KEY" http://localhost:3001/security/report
 ```
 
-Review violations, analyze root cause (software bug, network issue, Byzantine behavior). Release only if benign:
+Review violations, analyze root cause (software bug, network issue, Byzantine behavior). Release only if benign. There is no release command: the list is in memory, so restart the node that holds it:
 
 ```bash
-curl -X POST http://localhost:3000/security/release-quarantine -d '{"nodeId":"X"}'
+docker compose restart blockchain-node-X
 ```
 
 ### Disaster Recovery
@@ -94,7 +96,7 @@ Update `DB_USER`/`DB_PASSWORD` in `.env`, update MySQL user, restart backend.
 | Registration    | 5 requests   | 15 minutes |
 | Login           | 10 requests  | 15 minutes |
 | Vote submission | 10 requests  | 1 hour     |
-| General API     | 100 requests | 15 minutes |
+| General API     | 100,000 requests per address (`RATE_LIMIT_GENERAL_MAX`) | 15 minutes |
 
 Rate limiter uses in-memory store. For production, configure Redis backend.
 
@@ -140,8 +142,8 @@ docker compose logs --since 24h | grep -i "warning\|error\|critical"
 docker compose logs security-monitor | grep -i quarantine
 
 # Audit integrity failures
-curl http://localhost:3000/api/admin/audit-logs?filter=failed
-curl http://localhost:3000/api/admin/verify-audit-integrity/:logId
+# Admin panel → Audit Logs → Verify, or:
+# POST /api/elections/admin/verify-audit-integrity/:logId (admin session + CSRF token)
 ```
 
 ## Daily Operations
@@ -173,22 +175,43 @@ curl http://localhost:3000/api/admin/verify-audit-integrity/:logId
 
 ### Schedule
 
-- Automatic: every 6 hours
+- Automatic: not scheduled by this repo. Add a cron job on the host that runs
+  the backup command below (suggested: every 6 hours during an election)
 - Manual: on demand before changes
-- Retention: 30 days rolling
-- Location: `data/backups/`
+- Retention: suggested 30 days rolling (the script does not delete old files)
+- Location: `./backups/` (git-ignored)
 
 ### Commands
 
-```bash
-# Manual backup
-./docker-backup.sh
+Run from the project root, with the stack running:
 
-# Restore
-./docker-restore.sh
-# or specify backup:
-./docker-restore.sh data/backups/backup-YYYY-MM-DD-HH-MM.tar.gz
+```bash
+# Backup: one MySQL dump of both databases (voting and directory) + the data of all four blockchain nodes
+bash infra/scripts/docker-backup.sh
+
+# Restore (asks for confirmation)
+bash infra/scripts/docker-restore.sh backups/voting_backup_YYYYMMDD_HHMMSS.tar.gz
+
+# Back up the production stack
+COMPOSE_FILE=infra/docker/docker-compose.prod.yml bash infra/scripts/docker-backup.sh
 ```
+
+Backups made before the directory database was included still restore.
+
+What the scripts do:
+
+- One `mysqldump` as root inside the MySQL container covers both the voting
+  and the directory database (`COMPOSE_FILE` selects the stack to back up).
+- Database credentials are read inside the MySQL container; nothing is parsed
+  from `.env` and no password appears on a command line.
+- Backup stops with an error if the dump is incomplete or a node archive is
+  unreadable.
+- Restore stops the backend and all nodes, restores the database, refills each
+  node's volume, then starts everything. A node with no archive in the backup
+  is emptied so that it copies the restored chain from its peers.
+- `.env` is not part of the backup. Keep it (above all
+  `TALLY_KEY_ENCRYPTION_KEY`, `NULLIFIER_SECRET` and the vote-authority keys)
+  in a secret manager: without it the restored data cannot be used.
 
 ### Recovery Time
 

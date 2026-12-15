@@ -6,11 +6,13 @@
 -- 
 -- TABLE OF CONTENTS:
 -- 1. Core Tables (Users, Elections, Candidates)
--- 2. Voting Tables (Blind Tokens, Voter Registrations, Votes, Receipts)
--- 3. Blockchain Tables (Nodes, Threshold Keys, Partial Decryptions)
--- 4. Audit Tables (Audit Logs, Admin Audit/Security Logs)
--- 5. System Tables (Config, OTP, Token Blacklist, Migrations)
--- 6. Views (Active Elections, Node Health, Admin Activity)
+-- 2. Voting Tables (Voter Registrations, Votes)
+-- 3. Audit Tables (Audit Logs, Admin Audit/Security Logs)
+-- 4. System Tables (OTP, Token Blacklist, Migrations)
+-- 5. Views (Active Elections, Admin Activity)
+--
+-- Tables and columns that no code used were removed (see migration 003,
+-- which removes them from existing databases).
 -- =====================================================
 
 SET NAMES utf8mb4;
@@ -23,7 +25,7 @@ SET CHARACTER SET utf8mb4;
 -- =====================================================
 -- USERS TABLE
 -- Stores voter/admin accounts with encrypted profile data
--- Key fields: institution_id, pseudonym_id, public keys
+-- Key fields: institution_id, public_key
 -- =====================================================
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -33,15 +35,10 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('student', 'teacher', 'staff', 'board_member', 'admin') NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
     public_key TEXT COMMENT 'User public key for signing votes',
-    encryption_public_key TEXT COMMENT 'RSA-OAEP public key for encrypting ballots',
-    
-    pseudonym_id VARCHAR(64) UNIQUE NOT NULL COMMENT 'SHA256 hash for on-chain identity',
     
     encrypted_profile_blob TEXT COMMENT 'Encrypted PII data',
     
     registration_status ENUM('pending', 'verified', 'active', 'suspended') DEFAULT 'pending',
-    mfa_enabled BOOLEAN DEFAULT FALSE,
-    mfa_secret VARCHAR(64) COMMENT 'Encrypted TOTP secret',
     
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -127,34 +124,6 @@ CREATE TABLE IF NOT EXISTS candidates (
 -- =====================================================
 
 -- =====================================================
--- BLIND_TOKENS TABLE
--- Blind-signed eligibility tokens for unlinkable voting
--- Key fields: token_id_hash, pseudonym_id, election_id
--- =====================================================
-CREATE TABLE IF NOT EXISTS blind_tokens (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    
-    token_id_hash VARCHAR(64) UNIQUE NOT NULL COMMENT 'SHA256 hash of token ID',
-    
-    pseudonym_id VARCHAR(64) NOT NULL COMMENT 'Links to users.pseudonym_id',
-    
-    election_id INT NOT NULL COMMENT 'Token valid for this election',
-    
-    issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    revoked BOOLEAN DEFAULT FALSE,
-    revoked_at TIMESTAMP NULL,
-    revocation_reason VARCHAR(255),
-    
-    blind_signature TEXT COMMENT 'Signed blinded token (base64)',
-    
-    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE CASCADE,
-    FOREIGN KEY (pseudonym_id) REFERENCES users(pseudonym_id) ON DELETE CASCADE,
-    INDEX idx_election_id (election_id),
-    INDEX idx_revoked (revoked),
-    INDEX idx_pseudonym_election (pseudonym_id, election_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Blind-signed eligibility tokens';
-
--- =====================================================
 -- VOTER_REGISTRATIONS TABLE
 -- Tracks voter registration and voting status
 -- Key fields: user_id, election_id, status (registered/voted)
@@ -214,83 +183,7 @@ CREATE TABLE IF NOT EXISTS votes_meta (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Vote metadata and nullifiers';
 
 -- =====================================================
--- VOTE_RECEIPTS TABLE
--- Cryptographic receipts for vote verification
--- Key fields: transaction_hash, nullifier_hash, merkle_proof
--- =====================================================
-CREATE TABLE IF NOT EXISTS vote_receipts (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    
-    election_id INT NOT NULL,
-    
-    nullifier_hash VARCHAR(64) NOT NULL COMMENT 'SHA256 of nullifier for verification',
-    
-    transaction_hash VARCHAR(64) NOT NULL COMMENT 'Transaction ID on blockchain',
-    block_height INT COMMENT 'Block number',
-    block_hash VARCHAR(64) COMMENT 'Block hash',
-    
-    merkle_proof JSON COMMENT 'Merkle proof for verification',
-    
-    validator_signatures JSON COMMENT 'Array of validator signatures on receipt',
-    
-    issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE RESTRICT,
-    UNIQUE KEY unique_tx (transaction_hash),
-    INDEX idx_election_id (election_id),
-    INDEX idx_nullifier_hash (nullifier_hash),
-    INDEX idx_block_height (block_height)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Vote receipts for verification';
-
-
--- =====================================================
--- SECTION 3: BLOCKCHAIN TABLES
--- =====================================================
-
--- =====================================================
--- NODES TABLE
--- Validator/observer node registry and health tracking
--- Key fields: node_id, status, node_type, misbehavior_count
--- =====================================================
-CREATE TABLE IF NOT EXISTS nodes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    
-    node_id VARCHAR(64) UNIQUE NOT NULL COMMENT 'Unique node identifier',
-    pubkey TEXT NOT NULL COMMENT 'Node public key for validation',
-    
-    endpoint VARCHAR(255) NOT NULL COMMENT 'Node API endpoint (host:port)',
-    p2p_endpoint VARCHAR(255) COMMENT 'P2P connection endpoint',
-    
-    node_type ENUM('validator', 'observer', 'seed') DEFAULT 'validator',
-    status ENUM('active', 'inactive', 'quarantined', 'removed') DEFAULT 'active',
-    
-    added_by INT COMMENT 'Admin who added this node',
-    approved_at TIMESTAMP NULL,
-    quorum_votes JSON COMMENT 'Votes from other validators for approval',
-    
-    last_seen TIMESTAMP NULL,
-    last_block_validated INT,
-    blocks_validated_count INT DEFAULT 0,
-    
-    misbehavior_count INT DEFAULT 0,
-    evidence JSON COMMENT 'Array of misbehavior evidence',
-    quarantined_at TIMESTAMP NULL,
-    quarantine_reason VARCHAR(255),
-    
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    
-    FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL,
-    INDEX idx_node_id (node_id),
-    INDEX idx_status (status),
-    INDEX idx_node_type (node_type),
-    INDEX idx_last_seen (last_seen),
-    INDEX idx_added_by (added_by)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Validator and observer nodes';
-
-
--- =====================================================
--- SECTION 4: AUDIT TABLES
+-- SECTION 3: AUDIT TABLES
 -- =====================================================
 
 -- =====================================================
@@ -315,10 +208,10 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     
     severity ENUM('info', 'warning', 'error', 'critical') DEFAULT 'info',
     
-    previous_hash VARCHAR(64) COMMENT 'Hash of previous log entry',
-    log_hash VARCHAR(64) COMMENT 'Hash of this log entry',
+    previous_hash VARCHAR(72) COMMENT 'Hash of previous log entry',
+    log_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of this entry and previous_hash',
     
-    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    timestamp TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
     
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_event_type (event_type),
@@ -342,13 +235,13 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     resource_type VARCHAR(50) NOT NULL,
     resource_id INT,
     changes MEDIUMTEXT,
-    change_hash VARCHAR(64),
+    change_hash VARCHAR(72) COMMENT 'v2:<HMAC-SHA256 hex> of the whole row',
     action_signature VARCHAR(64),
     reason VARCHAR(500),
     ip_address VARCHAR(45),
     user_agent TEXT,
     metadata JSON,
-    timestamp DATETIME NOT NULL,
+    timestamp DATETIME(3) NOT NULL,
     status ENUM('success', 'failed') DEFAULT 'success',
     verified BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -387,90 +280,8 @@ CREATE TABLE IF NOT EXISTS admin_security_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Admin security log entries';
 
 -- =====================================================
--- THRESHOLD_KEY_SHARES TABLE
--- Threshold decryption key share metadata (shares stored in vault)
--- Key fields: election_id, node_id, share_index, ceremony_id
+-- SECTION 4: SYSTEM TABLES
 -- =====================================================
-CREATE TABLE IF NOT EXISTS threshold_key_shares (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    
-    election_id INT NOT NULL,
-    
-    node_id VARCHAR(64) NOT NULL,
-    
-    share_index INT NOT NULL COMMENT 'Index of this share (1 to n)',
-    public_verification_key TEXT COMMENT 'Public key for verifying this share',
-    
-    ceremony_id VARCHAR(64) COMMENT 'Unique ID for the DKG ceremony',
-    ceremony_completed_at TIMESTAMP NULL,
-    
-    status ENUM('pending', 'active', 'revoked', 'rotated') DEFAULT 'pending',
-    
-    vault_path VARCHAR(255) COMMENT 'Path to encrypted share in vault',
-    
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE RESTRICT,
-    FOREIGN KEY (node_id) REFERENCES nodes(node_id) ON DELETE RESTRICT,
-    UNIQUE KEY unique_election_node_share (election_id, node_id, share_index),
-    INDEX idx_election_id (election_id),
-    INDEX idx_node_id (node_id),
-    INDEX idx_status (status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Threshold key share metadata';
-
--- =====================================================
--- TALLY_PARTIAL_DECRYPTIONS TABLE
--- Partial decryptions from validators for threshold tallying
--- Key fields: election_id, vote_meta_id, node_id, partial_decryption
--- =====================================================
-CREATE TABLE IF NOT EXISTS tally_partial_decryptions (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    
-    election_id INT NOT NULL,
-    vote_meta_id BIGINT UNSIGNED NOT NULL COMMENT 'References votes_meta.id',
-    
-    node_id VARCHAR(64) NOT NULL,
-    
-    partial_decryption TEXT NOT NULL COMMENT 'Base64 encoded partial decryption',
-    proof_of_correctness TEXT COMMENT 'ZK proof that decryption is correct',
-    
-    signature TEXT COMMENT 'Validator signature on partial decryption',
-    
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    
-    FOREIGN KEY (election_id) REFERENCES elections(id) ON DELETE RESTRICT,
-    FOREIGN KEY (vote_meta_id) REFERENCES votes_meta(id) ON DELETE CASCADE,
-    UNIQUE KEY unique_vote_node (vote_meta_id, node_id),
-    INDEX idx_election_id (election_id),
-    INDEX idx_vote_meta_id (vote_meta_id),
-    INDEX idx_node_id (node_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Partial decryptions for threshold tallying';
-
-
--- =====================================================
--- SECTION 5: SYSTEM TABLES
--- =====================================================
-
--- =====================================================
--- SYSTEM_CONFIG TABLE
--- Runtime configuration parameters
--- Key fields: config_key, config_value, config_type
--- =====================================================
-CREATE TABLE IF NOT EXISTS system_config (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    config_key VARCHAR(100) UNIQUE NOT NULL,
-    config_value TEXT,
-    config_type ENUM('string', 'number', 'boolean', 'json') DEFAULT 'string',
-    description TEXT,
-    is_encrypted BOOLEAN DEFAULT FALSE COMMENT 'Whether value is encrypted',
-    
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    updated_by INT,
-    
-    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
-    INDEX idx_config_key (config_key),
-    INDEX idx_updated_by (updated_by)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='System configuration';
 
 -- =====================================================
 -- OTP_CODES TABLE
@@ -479,14 +290,17 @@ CREATE TABLE IF NOT EXISTS system_config (
 -- =====================================================
 CREATE TABLE IF NOT EXISTS otp_codes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institution_id VARCHAR(20) UNIQUE NOT NULL,
+    institution_id VARCHAR(50) UNIQUE NOT NULL,
     code VARCHAR(10) NOT NULL,
     email VARCHAR(255) NOT NULL,
     expires_at BIGINT NOT NULL,
     created_at BIGINT NOT NULL,
     attempts INT DEFAULT 0,
     verified BOOLEAN DEFAULT FALSE,
-    verified_at BIGINT NULL
+    verified_at BIGINT NULL,
+    -- SHA-256 of the single-use registration token issued by /verify-otp
+    -- (existing databases get this column from migration 002)
+    verification_token_hash CHAR(64) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OTP codes for voter registration';
 
 -- =====================================================
@@ -501,21 +315,7 @@ CREATE TABLE IF NOT EXISTS token_blacklist (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Revoked JWT tokens';
 
 -- =====================================================
--- DEFAULT SYSTEM CONFIGURATION
--- Inserts default blockchain and security parameters
--- =====================================================
-INSERT INTO system_config (config_key, config_value, config_type, description) VALUES
-    ('consensus_type', 'pbft', 'string', 'Consensus algorithm: pbft, tendermint, raft'),
-    ('min_validators', '3', 'number', 'Minimum number of validators required'),
-    ('block_time_ms', '500', 'number', 'Target block time in milliseconds'),
-    ('votes_per_block', '1000', 'number', 'Maximum votes per block'),
-    ('mfa_required', 'true', 'boolean', 'Whether MFA is required for voting'),
-    ('threshold_t', '2', 'number', 'Threshold t for t-of-n decryption'),
-    ('threshold_n', '3', 'number', 'Total number of key shares n')
-ON DUPLICATE KEY UPDATE config_value=VALUES(config_value);
-
--- =====================================================
--- SECTION 6: VIEWS
+-- SECTION 5: VIEWS
 -- =====================================================
 
 -- =====================================================
@@ -539,29 +339,6 @@ LEFT JOIN voter_registrations vr ON e.id = vr.election_id AND vr.status = 'regis
 LEFT JOIN votes_meta vm ON e.id = vm.election_id
 WHERE e.status IN ('pending', 'active')
 GROUP BY e.id;
-
--- =====================================================
--- v_node_health VIEW
--- Validator node health status monitoring
--- =====================================================
-CREATE OR REPLACE VIEW v_node_health AS
-SELECT
-    n.node_id,
-    n.endpoint,
-    n.status,
-    n.last_seen,
-    n.blocks_validated_count,
-    n.misbehavior_count,
-    TIMESTAMPDIFF(MINUTE, n.last_seen, NOW()) as minutes_since_last_seen,
-    CASE
-        WHEN n.status = 'removed' THEN 'removed'
-        WHEN n.status = 'quarantined' THEN 'quarantined'
-        WHEN TIMESTAMPDIFF(MINUTE, n.last_seen, NOW()) > 10 THEN 'offline'
-        WHEN TIMESTAMPDIFF(MINUTE, n.last_seen, NOW()) > 5 THEN 'degraded'
-        ELSE 'healthy'
-    END as health_status
-FROM nodes n
-WHERE n.node_type = 'validator';
 
 -- =====================================================
 -- admin_activity_summary VIEW

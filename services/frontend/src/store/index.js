@@ -5,6 +5,8 @@ import api from "@/services/api";
 import keyManager from "@/services/keyManager";
 import { createStore } from "vuex";
 
+const ELECTIONS_PAGE = 20;
+
 export default createStore({
   state: {
     user: (() => {
@@ -15,19 +17,20 @@ export default createStore({
       }
     })(),
     elections: [],
+    electionsLimit: ELECTIONS_PAGE,
+    electionsHasMore: false,
     currentElection: null,
     loading: false,
     error: null,
-    keyLoadError: null,
   },
   getters: {
     isAuthenticated: (state) => !!state.user,
     currentUser: (state) => state.user,
     getElections: (state) => state.elections,
+    hasMoreElections: (state) => state.electionsHasMore,
     getCurrentElection: (state) => state.currentElection,
     isLoading: (state) => state.loading,
     getError: (state) => state.error,
-    getKeyLoadError: (state) => state.keyLoadError,
   },
   mutations: {
     SET_USER(state, user) {
@@ -42,8 +45,10 @@ export default createStore({
       state.user = null;
       localStorage.removeItem("voter_user");
     },
-    SET_ELECTIONS(state, elections) {
+    SET_ELECTIONS(state, { elections, limit }) {
       state.elections = elections;
+      state.electionsLimit = limit;
+      state.electionsHasMore = elections.length === limit;
     },
     SET_CURRENT_ELECTION(state, election) {
       state.currentElection = election;
@@ -56,12 +61,6 @@ export default createStore({
     },
     CLEAR_ERROR(state) {
       state.error = null;
-    },
-    SET_KEY_LOAD_ERROR(state, error) {
-      state.keyLoadError = error;
-    },
-    CLEAR_KEY_LOAD_ERROR(state) {
-      state.keyLoadError = null;
     },
   },
   actions: {
@@ -86,6 +85,7 @@ export default createStore({
     },
 
     async login({ commit }, credentials) {
+      keyManager.clearKeys();
       commit("SET_LOADING", true);
       commit("CLEAR_ERROR");
       try {
@@ -95,23 +95,15 @@ export default createStore({
         });
         commit("SET_USER", response.data.user);
 
-        // Load user's cryptographic keys
+        // Keys may be missing on this device; login still succeeds and the
+        // vote page (KeyUnlock) handles it
         try {
-          const userId = (
-            response.data.user.institutionId ||
-            response.data.user.id ||
-            ""
-          ).toUpperCase();
-          await keyManager.loadUserKeys(userId, credentials.password);
-          console.log("✅ User keys loaded successfully");
-        } catch (keyError) {
-          console.warn("⚠️ Failed to load user keys:", keyError);
-          commit(
-            "SET_KEY_LOAD_ERROR",
-            "Failed to load cryptographic keys. Some features may be unavailable.",
+          await keyManager.loadUserKeys(
+            response.data.user.institutionId,
+            credentials.password,
           );
-          // Don't fail login if keys can't be loaded
-          // User might need to regenerate them
+        } catch (keyError) {
+          console.warn("Voting keys not loaded:", keyError.message);
         }
 
         return response.data;
@@ -128,78 +120,31 @@ export default createStore({
       }
     },
 
-    async fetchCurrentUser({ commit, state }) {
-      if (!state.user) return;
-
-      commit("SET_LOADING", true);
+    async logout({ commit }) {
+      // Revoke the session server-side (blacklists the JWT and clears the
+      // httpOnly cookie); clearing local state alone left the cookie valid
       try {
-        const response = await api.get("/users/me");
-        commit("SET_USER", response.data);
-        return response.data;
-      } catch (error) {
-        commit("CLEAR_AUTH");
-        commit(
-          "SET_ERROR",
-          error.displayMessage || "Session expired. Please login again.",
-        );
-      } finally {
-        commit("SET_LOADING", false);
+        await api.post("/users/logout");
+      } catch {
+        // Already expired or offline: still clear local state
       }
-    },
-
-    logout({ commit }) {
       commit("CLEAR_AUTH");
       // Clear cryptographic keys from memory
       keyManager.clearKeys();
     },
 
-    // Reload cryptographic keys from IndexedDB on app init
-    async restoreKeys({ commit, state }) {
-      if (!state.user) {
-        const savedUser = localStorage.getItem("voter_user");
-        if (savedUser) {
-          commit("SET_USER", JSON.parse(savedUser));
-        }
-      }
-      const user = state.user;
-      if (!user) return;
-
-      const userId = (
-        user.institutionId ||
-        user.studentId ||
-        user.id ||
-        ""
-      ).toUpperCase();
-      if (!userId) return;
-
-      if (keyManager.getCurrentKeys()) return;
-
-      try {
-        if (await keyManager.hasStoredKeys(userId)) {
-          keyManager.loadUserKeys(userId, "").catch((e) => {
-            console.warn("Key load failed:", e);
-            commit(
-              "SET_KEY_LOAD_ERROR",
-              "Could not load your voting keys. You may need to re-register.",
-            );
-          });
-        }
-      } catch (e) {
-        console.warn("Key storage check failed:", e);
-        commit("SET_KEY_LOAD_ERROR", "Could not access key storage.");
-      }
-    },
-
     // Election actions
-    async fetchElections({ commit }, options = {}) {
-      const { silent = false } = options;
+    // Keeps the number already loaded, so a background refresh does not
+    // shrink the list; loadMoreElections grows it by one page
+    async fetchElections({ commit, state }, options = {}) {
+      const { silent = false, limit = state.electionsLimit } = options;
       if (!silent) {
         commit("SET_LOADING", true);
       }
       commit("CLEAR_ERROR");
       try {
-        const response = await api.get("/elections");
-        commit("SET_ELECTIONS", response.data);
+        const response = await api.get("/elections", { params: { limit } });
+        commit("SET_ELECTIONS", { elections: response.data, limit });
         return response.data;
       } catch (error) {
         commit(
@@ -216,6 +161,13 @@ export default createStore({
       }
     },
 
+    loadMoreElections({ dispatch, state }) {
+      return dispatch("fetchElections", {
+        silent: true,
+        limit: state.electionsLimit + ELECTIONS_PAGE,
+      });
+    },
+
     async fetchElection({ commit }, electionId) {
       commit("SET_LOADING", true);
       commit("CLEAR_ERROR");
@@ -229,25 +181,6 @@ export default createStore({
           error.displayMessage ||
             error.response?.data?.message ||
             "Failed to fetch election details. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
-    },
-
-    async createElection({ commit }, electionData) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.post("/elections", electionData);
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to create election. Please try again.",
         );
         throw error;
       } finally {
@@ -274,47 +207,13 @@ export default createStore({
       }
     },
 
-    async castVote({ commit }, { electionId, voteData }) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.post(
-          `/elections/${electionId}/vote`,
-          voteData,
-        );
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to cast vote. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
-    },
-
-    async updateElectionStatus({ commit }, { electionId, status }) {
-      commit("SET_LOADING", true);
-      commit("CLEAR_ERROR");
-      try {
-        const response = await api.patch(`/elections/${electionId}/status`, {
-          status,
-        });
-        return response.data;
-      } catch (error) {
-        commit(
-          "SET_ERROR",
-          error.displayMessage ||
-            error.response?.data?.message ||
-            "Failed to update election status. Please try again.",
-        );
-        throw error;
-      } finally {
-        commit("SET_LOADING", false);
-      }
+    // Errors are shown by the caller; the global error would replace the vote form
+    async castVote(_, { electionId, voteData }) {
+      const response = await api.post(
+        `/elections/${electionId}/vote`,
+        voteData,
+      );
+      return response.data;
     },
   },
 });

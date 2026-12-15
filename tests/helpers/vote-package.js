@@ -1,34 +1,41 @@
 #!/usr/bin/env node
 // Build a client-side vote package for integration tests, mirroring the
 // frontend's createVotePackage (services/frontend/src/services/crypto.js).
-// Usage: node vote-package.js <electionId> <candidateId> <electionPublicKeyPemOrBase64>
-// Prints a JSON vote package to stdout: {encryptedBallot, nullifier, electionId, timestamp, signature, publicKey}
+//
+// Usage:
+//   node vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> [institutionId]
+//     Prints {encryptedBallot, nullifier, electionId, timestamp, signature, publicKey}.
+//     <nullifier> is the value from GET /api/elections/:id/nullifier.
+//     The package is signed with the deterministic TEST key for institutionId
+//     (default STU00001), matching what the seed scripts register.
+//   node vote-package.js --public-key <institutionId>
+//     Prints the base64 SPKI public key to store in users.public_key.
 const crypto = require("crypto");
+const { testVoterKeyPair } = require("./test-voter-keys");
 
 function canonicalJson(obj) {
   return JSON.stringify(obj, Object.keys(obj).sort());
 }
 
-const [, , electionId, candidateId, publicKeyRaw] = process.argv;
-if (!electionId || !candidateId || !publicKeyRaw) {
+if (process.argv[2] === "--public-key") {
+  if (!process.argv[3]) {
+    console.error("usage: vote-package.js --public-key <institutionId>");
+    process.exit(1);
+  }
+  process.stdout.write(testVoterKeyPair(process.argv[3]).publicKeyB64);
+  process.exit(0);
+}
+
+const [, , electionId, candidateId, publicKeyRaw, nullifier, institutionId = "STU00001"] =
+  process.argv;
+if (!electionId || !candidateId || !publicKeyRaw || !nullifier) {
   console.error(
-    "usage: vote-package.js <electionId> <candidateId> <publicKey>",
+    "usage: vote-package.js <electionId> <candidateId> <electionPublicKey> <nullifier> [institutionId]",
   );
   process.exit(1);
 }
 
-const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", {
-  namedCurve: "P-256",
-  publicKeyEncoding: { type: "spki", format: "der" },
-  privateKeyEncoding: { type: "pkcs8", format: "pem" },
-});
-const publicKeyB64 = publicKey.toString("base64");
-
-// Nullifier: SHA-256 of private key + electionId (matches frontend generateNullifier)
-const nullifier = crypto
-  .createHash("sha256")
-  .update(privateKey + "||" + electionId)
-  .digest("hex");
+const { privateKey, publicKeyB64 } = testVoterKeyPair(institutionId);
 
 const ballot = {
   candidateId: Number(candidateId),

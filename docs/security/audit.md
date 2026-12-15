@@ -17,10 +17,10 @@
 
 | Feature                     | Implementation                                  | Status   |
 | --------------------------- | ----------------------------------------------- | -------- |
-| Admin audit trail           | `admin_audit_logs` table, SHA-256 hashed        | Verified |
+| Admin audit trail           | `admin_audit_logs` table, HMAC-SHA256 per row   | Verified |
 | Security event logging      | `admin_security_logs` table, severity levels    | Verified |
 | Mutation locking            | Elections lock on activation, 403 on mutation   | Verified |
-| Hash integrity verification | Recalculate SHA-256 on demand, detect tampering | Verified |
+| Hash integrity verification | Recalculate the keyed hash, walk the `audit_logs` chain | Verified |
 | Frontend audit viewer       | AdminAuditLogs.vue with filter/paginate/verify  | Verified |
 
 ### Phase 3: Blockchain Node Monitoring (Completed)
@@ -29,7 +29,7 @@
 | ---------------------- | ----------------------------------------------------------------------- | ---------- |
 | Peer behavior tracking | SecurityMonitor tracks violations per peer                              | Integrated |
 | Anomaly detection      | Block/vote analysis (future timestamps, invalid hashes, oversized data) | Verified   |
-| Quarantine management  | Auto-isolation at 5 violations, API for manual release                  | Verified   |
+| Quarantine management  | Auto-isolation at 5 violations, released by restarting the node          | Verified   |
 | Evidence collection    | Violation history with full metadata                                    | Verified   |
 
 ## Vulnerabilities Found and Fixed
@@ -43,7 +43,7 @@
 | V-005 | No request size limits              | MEDIUM   | 1MB body limit                                             |
 | V-006 | No request timeout                  | MEDIUM   | 30s timeout                                                |
 | V-007 | X-Powered-By header leaked stack    | LOW      | Header removed                                             |
-| V-008 | Elections mutable after activation  | HIGH     | Mutation locking with is_locked flag                       |
+| V-008 | Elections mutable after activation  | HIGH     | Mutation locking with is_locked flag; `PUT` now enforces the lock and pending status and only updates candidates of the same election (the previous upsert could rename another election's candidates) |
 
 ## Security Hardening Measures
 
@@ -63,10 +63,14 @@
 
 ### Admin Audit Logging (`services/backend/utils/adminAuditLogger.js`)
 
-- `logAdminAction()`: Records admin ID, action type, resource, changes JSON, SHA-256 hash, IP, user-agent.
+- `logAdminAction()`: Records admin ID, action type, resource, changes JSON, keyed hash, IP, user-agent.
 - `logFailedAction()`: Logs blocked mutation attempts with reason.
 - `logSecurityEvent()`: Classifies events LOW/MEDIUM/HIGH/CRITICAL.
-- `verifyAuditIntegrity()`: Recalculates hash, returns valid/invalid.
+- `verifyAuditIntegrity()`: Recalculates the row's hash and checks the whole `audit_logs` chain.
+
+Hashes are HMAC-SHA256 with a key derived from `NULLIFIER_SECRET` (`utils/auditHash.js`), cover every meaningful column and start with `v2:`. Someone who can write to the database but does not have the secret cannot recompute them. `audit_logs` rows also cover the previous row's hash and are written one at a time, with a retry on deadlock.
+
+Limits: removing the **newest** rows leaves no trace, because nothing after them points back. Rows from before this change have a plain hash and are reported as legacy.
 
 ## Security Test Coverage
 

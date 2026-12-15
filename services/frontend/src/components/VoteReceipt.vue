@@ -17,9 +17,9 @@
             <p class="warning-text">
               This cryptographic receipt is only displayed
               <strong>once</strong>. For security and privacy, after leaving
-              this page, these keys, signature, and nullifier
-              <strong>cannot be retrieved or viewed again</strong>. Please copy
-              your keys, or download/print this receipt now.
+              this page, this receipt
+              <strong>cannot be retrieved or viewed again</strong>. Please
+              copy the transaction hash, or download/print this receipt now.
             </p>
           </div>
         </div>
@@ -42,26 +42,22 @@
 
         <div class="receipt-section">
           <h4>Transaction Details</h4>
-          <div class="receipt-item">
-            <span class="label">Transaction Hash:</span>
-            <code class="value monospace">{{
-              receipt.transactionHash || receipt.txHash
-            }}</code>
+          <div class="receipt-item" v-if="receipt.receiptId">
+            <span class="label">Receipt ID:</span>
+            <code class="value monospace">{{ receipt.receiptId }}</code>
             <button
-              @click="
-                copyToClipboard(receipt.transactionHash || receipt.txHash)
-              "
+              @click="copyToClipboard(receipt.receiptId)"
               class="btn-copy"
               title="Copy"
             >
               <PhCopy :size="14" /> Copy
             </button>
           </div>
-          <div class="receipt-item" v-if="receipt.nullifier">
-            <span class="label">Nullifier:</span>
-            <code class="value monospace">{{ receipt.nullifier }}</code>
+          <div class="receipt-item">
+            <span class="label">Transaction Hash:</span>
+            <code class="value monospace">{{ receipt.transactionHash }}</code>
             <button
-              @click="copyToClipboard(receipt.nullifier)"
+              @click="copyToClipboard(receipt.transactionHash)"
               class="btn-copy"
               title="Copy"
             >
@@ -71,23 +67,6 @@
           <div class="receipt-item">
             <span class="label">Timestamp:</span>
             <span class="value">{{ formatTimestamp(receipt.timestamp) }}</span>
-          </div>
-        </div>
-
-        <div class="receipt-section" v-if="receipt.signature">
-          <h4>Cryptographic Verification</h4>
-          <div class="receipt-item">
-            <span class="label">Digital Signature:</span>
-            <code class="value monospace small">{{
-              truncate(receipt.signature, 32)
-            }}</code>
-          </div>
-          <div class="receipt-item">
-            <span class="label">Encryption:</span>
-            <span class="value"
-              ><PhLockKey :size="14" weight="fill" color="var(--success)" />
-              RSA-OAEP 2048-bit</span
-            >
           </div>
         </div>
 
@@ -105,10 +84,6 @@
             <li>
               <strong>Keep This Safe:</strong> Save this receipt to verify your
               vote later.
-            </li>
-            <li>
-              <strong>Nullifier:</strong> Unique identifier that prevents
-              double-voting while preserving anonymity.
             </li>
           </ul>
         </div>
@@ -135,7 +110,6 @@
 import {
   PhTicket,
   PhCopy,
-  PhLockKey,
   PhInfo,
   PhDownload,
   PhPrinter,
@@ -147,7 +121,6 @@ export default {
   components: {
     PhTicket,
     PhCopy,
-    PhLockKey,
     PhInfo,
     PhDownload,
     PhPrinter,
@@ -173,12 +146,6 @@ export default {
       });
     },
 
-    truncate(str, length) {
-      if (!str) return "";
-      if (str.length <= length) return str;
-      return str.substring(0, length) + "..." + str.substring(str.length - 8);
-    },
-
     async copyToClipboard(text) {
       try {
         await navigator.clipboard.writeText(text);
@@ -202,10 +169,7 @@ export default {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const filename = this.receipt.nullifier
-        ? `vote-receipt-${this.receipt.nullifier.substring(0, 8)}.json`
-        : `vote-receipt-${this.receipt.transactionHash?.substring(0, 8) || Date.now()}.json`;
-      a.download = filename;
+      a.download = `vote-receipt-${this.receipt.transactionHash?.substring(0, 8) || Date.now()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -336,10 +300,6 @@ export default {
   font-size: 0.85rem;
   word-break: break-all;
   border: 1px solid var(--border);
-}
-
-.small {
-  font-size: 0.8rem;
 }
 
 .btn-copy {
@@ -651,10 +611,6 @@ export default {
     font-size: 10px;
     color: #222;
     word-break: break-all;
-  }
-
-  .small {
-    font-size: 9px;
   }
 
   .info-section {

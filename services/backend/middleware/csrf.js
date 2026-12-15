@@ -3,8 +3,6 @@ const crypto = require("crypto");
 const CSRF_EXEMPT_PATHS = [
   "/api/users/login",
   "/api/users/register",
-  "/api/users/forgot-password",
-  "/api/users/reset-password",
   "/api/users/verify-otp",
 ];
 

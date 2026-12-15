@@ -62,7 +62,7 @@ Blockchain node and institution API endpoints use API key authentication via `x-
 
 **Blockchain node (C-06, C-07):** All chain data endpoints (`/chain`, `/node`, `/node/status`, `/network/status`) and Merkle verification (`/merkle/verify`) require `BLOCKCHAIN_API_KEY`. Only `/health` is public (used by Docker healthchecks and monitoring).
 
-**Institution API (C-09):** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require `INSTITUTION_API_KEY` to prevent PII disclosure. Only `/api/health` and `/voter-picker` are public.
+**Institution API (C-09):** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require `INSTITUTION_API_KEY` to prevent PII disclosure. Only `/api/health` is public.
 
 ---
 
@@ -85,7 +85,7 @@ Role checks happen at the middleware level — before route handler code execute
 Double voting is the most critical threat to election integrity. The nullifier system prevents it:
 
 ```text
-voter registers → client generates nullifier → SHA-256(privateKey + "||" + electionId)
+voter asks to vote → backend derives nullifier → HMAC-SHA256(NULLIFIER_SECRET, electionId, userId)
                                        ↓
                                backend stores nullifier hash
                                        ↓
@@ -94,7 +94,7 @@ voter registers → client generates nullifier → SHA-256(privateKey + "||" + e
 
 Properties:
 
-- **Client-supplied (C-05):** Nullifiers are generated client-side only. Server never derives nullifiers from user credentials, preventing nullifier collision attacks.
+- **Server-derived:** The backend issues the nullifier and rejects any other value, so a voter cannot mint a second one. Concurrent submissions are serialised by a row lock and the `UNIQUE` nullifier constraint.
 - **Deterministic**: Same voter + election always produces same nullifier
 - **Unique**: Different secret keys → different nullifiers
 - **Irreversible**: Cannot extract voter identity from nullifier
@@ -192,7 +192,7 @@ Rate limiting prevents abuse by capping requests per time window:
 | Login               | 15 min | 10           | Prevent brute force      |
 | OTP (send/verify)   | 15 min | 5            | Prevent OTP flooding     |
 | Vote submission     | 1 hour | 10           | Prevent vote stuffing    |
-| All other endpoints | 15 min | 100          | General abuse prevention |
+| All other endpoints | 15 min | 20,000 per IP | General abuse prevention |
 
 All rate-limited endpoints return `429 Too Many Requests` with `RateLimit-*` headers indicating the current state.
 
