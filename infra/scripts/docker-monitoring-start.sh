@@ -11,6 +11,11 @@ COMPOSE_FILE="infra/docker/docker-compose.yml"
 COMPOSE_MONITORING_FILE="infra/docker/docker-compose.monitoring.yml"
 ENV_FILE=".env"
 
+# The monitoring file is only valid together with the main one
+COMPOSE="docker compose -f $COMPOSE_FILE -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE"
+# Named in the commands below: without names they would act on the voting system too
+MONITORING_SERVICES="prometheus alertmanager grafana cadvisor node-exporter mysql-exporter loki promtail"
+
 # Colors
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
@@ -37,7 +42,7 @@ echo ""
 
 # Start monitoring stack
 echo -e "${BLUE}Starting monitoring services...${NC}"
-docker compose -f $COMPOSE_FILE --env-file $ENV_FILE -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE up -d
+$COMPOSE up -d
 
 echo ""
 echo -e "${BLUE}Waiting for services to initialize...${NC}"
@@ -46,7 +51,7 @@ sleep 5
 # Check status
 echo ""
 echo -e "${BLUE}Monitoring stack status:${NC}"
-docker compose -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE ps
+$COMPOSE ps $MONITORING_SERVICES
 
 echo ""
 echo -e "${GREEN}===========================================${NC}"
@@ -54,14 +59,14 @@ echo -e "${GREEN}Monitoring stack started successfully!${NC}"
 echo -e "${GREEN}===========================================${NC}"
 echo ""
 echo -e "${BLUE}Access the monitoring tools:${NC}"
-echo -e "  📊 Grafana:    http://localhost:3030 (admin/admin)"
+echo -e "  📊 Grafana:    http://localhost:3030 (admin / GRAFANA_ADMIN_PASSWORD from .env)"
 echo -e "  📈 Prometheus: http://localhost:9090"
 echo -e "  🐳 cAdvisor:   http://localhost:8081"
 echo ""
 echo -e "${YELLOW}Useful commands:${NC}"
-echo -e "  View logs:      docker compose -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE logs -f"
-echo -e "  Stop monitoring: docker compose -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE down"
-echo -e "  Restart:        docker compose -f $COMPOSE_MONITORING_FILE --env-file $ENV_FILE restart"
+echo -e "  View logs:      $COMPOSE logs -f $MONITORING_SERVICES"
+echo -e "  Stop monitoring: $COMPOSE rm -sf $MONITORING_SERVICES"
+echo -e "  Restart:        $COMPOSE restart $MONITORING_SERVICES"
 echo ""
 echo -e "${BLUE}Dashboard Info:${NC}"
 echo -e "  • Pre-configured dashboards are available in Grafana"

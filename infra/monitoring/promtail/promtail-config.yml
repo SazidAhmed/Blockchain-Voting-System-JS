@@ -1,5 +1,8 @@
 auth_enabled: false
 
+positions:
+  filename: /var/lib/promtail/positions.yaml
+
 clients:
   - url: http://loki:3100/loki/api/v1/push
 

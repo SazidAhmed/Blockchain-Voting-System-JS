@@ -24,7 +24,8 @@ groups:
           description: "The blockchain node is not responding."
 
       - alert: MySQLDown
-        expr: up{job="mysql"} == 0
+        # The exporter stays up when MySQL is down and reports mysql_up 0
+        expr: up{job="mysql"} == 0 or mysql_up == 0
         for: 1m
         labels:
           severity: critical

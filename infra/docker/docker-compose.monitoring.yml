@@ -223,11 +223,11 @@ services:
       - backend-net
       - monitoring
     environment:
-      DATA_SOURCE_NAME: ${MYSQL_USER:?MYSQL_USER is required}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@(${DB_HOST:?DB_HOST is required}:${DB_PORT:?DB_PORT is required})/${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
     command:
+      - "--mysqld.address=${DB_HOST:?DB_HOST is required}:${DB_PORT:?DB_PORT is required}"
+      - "--mysqld.username=${MYSQL_USER:?MYSQL_USER is required}"
       - "--collect.global_status"
-      - "--collect.info_schema.innodb_stats"
-      - "--collect.info_schema.innodb_trx"
       - "--collect.info_schema.innodb_cmp"
       - "--collect.info_schema.innodb_cmpmem"
     logging:
@@ -295,6 +295,8 @@ services:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/log:/var/log:ro
+      # Read positions, the only thing Promtail writes
+      - promtail_data:/var/lib/promtail
     command: -config.file=/etc/promtail/config.yml
     logging:
       driver: json-file
@@ -316,5 +318,7 @@ volumes:
     name: voting_grafana_data
   loki_data:
     name: voting_loki_data
+  promtail_data:
+    name: voting_promtail_data
   alertmanager_data:
     name: voting_alertmanager_data

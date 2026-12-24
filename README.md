@@ -106,7 +106,7 @@ bash infra/scripts/docker-monitoring-start.sh
 docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.monitoring.yml --env-file .env up -d
 ```
 
-- **Grafana**: <http://localhost:3030> (admin/admin)
+- **Grafana**: <http://localhost:3030> (admin / `GRAFANA_ADMIN_PASSWORD` from `.env`)
 - **Prometheus**: <http://localhost:9090>
 - **cAdvisor**: <http://localhost:8081>
 
