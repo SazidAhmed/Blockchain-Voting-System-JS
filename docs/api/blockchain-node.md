@@ -17,9 +17,8 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 **Protected endpoints (require auth):**
 
 - `/chain`, `/node`, `/node/status`, `/network/status` — chain/node data (C-07)
-- `/merkle/verify` — Merkle proof verification (C-06)
 - `/vote` — vote submission
-- All Merkle endpoints except health
+- `/merkle/stats` — Merkle statistics (C-06)
 - `/elections/:electionId/results`, `/elections/:electionId/vote-count`, `/nullifier/:nullifier` — votes and nullifier lookups
 - `/peers`, `/peers/discovery-status` — peer addresses and health
 
@@ -27,7 +26,7 @@ Nodes run on ports 3001, 3002, 3003, 3004. Each is an independent instance with 
 
 - `/` — service info
 - `/health` — healthcheck (used by Docker and monitoring)
-- `/metrics`, `/metrics/json`, `/metrics/blocks` — counters scraped by Prometheus
+- `/metrics` — counters scraped by Prometheus
 
 ## Rate Limiting
 
@@ -102,7 +101,7 @@ Mine a new block from pending transactions. Signs the block with the node's pers
 
 ### `GET /block/:id`
 
-> Note: not directly routed in index.js, but block data available via `/chain` and Merkle endpoints.
+> Note: not directly routed in index.js, but block data available via `/chain`.
 
 ---
 
@@ -147,48 +146,13 @@ Submit a vote transaction. **Only the backend calls this.** The node recomputes 
 
 ## Merkle Tree
 
-### `GET /merkle/block/:blockIndex`
-
-Merkle root for a specific block.
-
-### `GET /merkle/election/:electionId`
-
-Merkle root for all votes in an election.
-
-**Response 200:**
-
-```json
-{
-  "electionId": 1,
-  "merkleRoot": "...",
-  "voteCount": 42,
-  "treeDepth": 6,
-  "proofSize": 6,
-  "timestamp": 1720000000000
-}
-```
-
-### `POST /merkle/proof`
-
-Generate a Merkle proof for a specific vote.
-
-**Body:** `{ "transactionHash": "...", "electionId": 1 }`
-
-### `POST /merkle/verify`
-
-Verify a Merkle proof.
-
-**Body:** `{ "vote": {...}, "proof": {...}, "merkleRoot": "..." }`
+Every block carries the Merkle root of its transactions, and the root is part of the block hash. A node recomputes both when it receives a block, so changed block content is rejected. There are no inclusion-proof endpoints.
 
 ### `GET /merkle/stats`
 
-Merkle tree statistics for all elections.
+Merkle root, vote count and tree depth for every election on the chain.
 
-### `POST /merkle/batch-verify`
-
-Batch verify multiple Merkle proofs.
-
-**Body:** `{ "items": [{ "vote": {...}, "proof": {...} }], "merkleRoot": "..." }`
+**Auth:** API key required (`x-api-key` header)
 
 ---
 
@@ -280,14 +244,6 @@ Detailed peer discovery info including configured URLs, connected/healthy/unheal
 ### `GET /metrics`
 
 Prometheus-format metrics (text/plain).
-
-### `GET /metrics/json`
-
-Same metrics in JSON format.
-
-### `GET /metrics/blocks`
-
-Block production metrics.
 
 ---
 

@@ -109,10 +109,9 @@ Uses longest-chain rule for conflict resolution.
 
 - Leaves are vote data hashes
 - Tree builds bottom-up — odd nodes duplicate the last sibling
-- `getProof()` returns O(log n) sibling hashes
-- `verifyProof()` walks siblings to recompute root
+- The block's `merkleRoot` is recomputed from its transactions on every check and is part of the block hash, so changed content is rejected
 
-API endpoints serve Merkle roots per block/election, generate proofs per vote, and batch-verify multiple proofs. See [Merkle API](../api/blockchain-node.md) for endpoint details.
+`GET /merkle/stats` reports the root per election. See [Merkle API](../api/blockchain-node.md). There are no inclusion-proof endpoints.
 
 ## Persistence
 

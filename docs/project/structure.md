@@ -244,7 +244,6 @@
             ├── Dockerfile.prod
             ├── index.js
             ├── package.json
-            ├── start.sh
         └── 📁frontend
             └── 📁public
                 ├── favicon.ico

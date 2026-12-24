@@ -60,7 +60,7 @@ Routes are protected by applying the appropriate middleware. Protected endpoints
 
 Blockchain node and institution API endpoints use API key authentication via `x-api-key` header:
 
-**Blockchain node (C-06, C-07):** All chain data endpoints (`/chain`, `/node`, `/node/status`, `/network/status`) and Merkle verification (`/merkle/verify`) require `BLOCKCHAIN_API_KEY`. Only `/health` is public (used by Docker healthchecks and monitoring).
+**Blockchain node (C-06, C-07):** All chain data endpoints (`/chain`, `/node`, `/node/status`, `/network/status`) and Merkle statistics (`/merkle/stats`) require `BLOCKCHAIN_API_KEY`. Only `/health` is public (used by Docker healthchecks and monitoring).
 
 **Institution API (C-09):** All data-returning endpoints (`/api/lookup/:institutionId`, `/api/members`, `/api/search`) require `INSTITUTION_API_KEY` to prevent PII disclosure. Only `/api/health` is public.
 

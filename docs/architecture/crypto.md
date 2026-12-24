@@ -126,7 +126,7 @@ Server computes deterministic transaction hash on vote submission (see [blockcha
 SHA - 256({ electionId, nullifier, encryptedBallot, timestamp });
 ```
 
-Hash is returned as receipt. Voter can later prove their vote was included (via Merkle proof) without revealing ballot contents.
+Hash is returned as receipt. It identifies the vote on the chain without revealing ballot contents.
 
 ## Voting Receipt
 

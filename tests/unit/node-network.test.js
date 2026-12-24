@@ -218,6 +218,61 @@ test("a node refuses to start with an invalid NODE_PRIVATE_KEY", async () => {
   assert.match(node.log, /NODE_PRIVATE_KEY is invalid/);
 });
 
+test("POST /vote checks the vote, POST /mine records it, a relayed copy is ignored", async () => {
+  const { io } = require(require.resolve("socket.io-client", { paths: [nodeDir] }));
+  const port = await freePort();
+  const node = startNode({ dir: path.join(tmp, "votes"), id: "node1", port });
+  await ready(node);
+  const post = async (body) => {
+    const res = await fetch(`http://127.0.0.1:${port}/vote`, {
+      method: "POST",
+      headers: { "x-api-key": API_KEY, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: (await res.json()).message };
+  };
+  const good = vote();
+
+  for (const field of Object.keys(good)) {
+    const { [field]: _, ...partial } = good;
+    const res = await post(partial);
+    assert.strictEqual(res.status, 400, `without ${field}`);
+    assert.match(res.message, /Missing or invalid vote fields/);
+  }
+  const forged = await post({ ...vote(), authoritySignature: good.authoritySignature });
+  assert.strictEqual(forged.status, 400);
+  assert.match(forged.message, /authority signature/);
+  assert.strictEqual((await post(good)).status, 200);
+
+  const peer = io(`http://127.0.0.1:${port}`, { auth: { token: API_KEY } });
+  try {
+    await new Promise((resolve) => peer.once("connect", resolve));
+    const relay = (data) => peer.emit("message", { type: "VOTE_BROADCAST", data });
+    const failures = () => node.log.split("Error adding vote").length - 1;
+    const relayed = vote();
+    relay(good);
+    relay(relayed);
+    relay(relayed);
+    // Messages are handled in order, so once these three real failures are
+    // logged the copies above have been handled too
+    relay(undefined);
+    relay(null);
+    relay({ ...vote(), authoritySignature: good.authoritySignature });
+    await until("the bad votes to be logged", () => failures() >= 3, node);
+    assert.strictEqual(failures(), 3, "copies are not errors");
+
+    await api(node, "POST", "/mine");
+    const [block] = (await api(node, "GET", "/chain?last=1")).chain;
+    assert.deepStrictEqual(
+      block.data.transactions.map((tx) => tx.nullifier),
+      [good.nullifier, relayed.nullifier],
+    );
+  } finally {
+    peer.close();
+    await stopNode(node);
+  }
+});
+
 // A peer that stops answering heartbeats is counted as unhealthy in /metrics,
 // and the count drops back to 0 once it answers again (about 60 s). Closing
 // the link counts it as unhealthy straight away.

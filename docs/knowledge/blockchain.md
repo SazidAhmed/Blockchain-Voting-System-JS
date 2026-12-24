@@ -156,12 +156,14 @@ Each leaf is a hash of a transaction. Each internal node is the hash of its two 
 - **Tamper detection**: Changing any transaction changes the Merkle root, which changes the block hash
 - **Efficiency**: Verify a vote in O(log n) time instead of rehashing all transactions
 
-### Vote Verification Flow
+### Use in This System
 
 1. Voter receives a receipt containing their transaction hash
-2. Verifier requests the Merkle proof (sibling hashes along the path)
-3. Verifier recomputes the root from the leaf up
-4. If computed root matches the block's `merkleRoot`, the vote is confirmed as recorded and untampered
+2. The block holding the vote stores the Merkle root of its transactions
+3. Every node recomputes that root and the block hash when it checks a block
+4. Changed block content no longer matches and is rejected
+
+The system does not issue Merkle inclusion proofs.
 
 ---
 

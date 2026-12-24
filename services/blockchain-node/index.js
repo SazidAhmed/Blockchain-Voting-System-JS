@@ -291,6 +291,8 @@ async function handleMessage(senderId, message) {
       break;
 
     case MessageTypes.VOTE_BROADCAST:
+      // Peers relay every vote, so copies of one we already hold are normal
+      if (blockchain.isNullifierUsed(message.data?.nullifier)) break;
       console.log("[MSG] Received vote broadcast");
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
@@ -316,9 +318,9 @@ async function handleMessage(senderId, message) {
         break;
       }
       if (await blockchain.addBlock(receivedBlock)) {
-        nodeMonitor.recordBlockProduced(receivedBlock);
+        nodeMonitor.recordBlockProduced();
         nodeMonitor.updateChainHeight(blockchain.chain.length);
-        metrics.recordBlockReceived(receivedBlock);
+        metrics.recordBlockReceived();
         peerManager.broadcastBlock(receivedBlock);
         console.log("New block added to chain");
       }
@@ -356,7 +358,7 @@ app.use(
   ),
 );
 app.use("/", createMerkleRoutes(blockchain));
-app.use("/", createMetricsRoutes(nodeMonitor, metrics));
+app.use("/", createMetricsRoutes(metrics));
 
 // ==================== REMAINING ROUTES ====================
 
