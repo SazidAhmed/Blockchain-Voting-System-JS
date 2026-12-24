@@ -156,7 +156,7 @@ Step 4: BLOCKCHAIN RECORDING
 Step 5: CONFIRMATION
   ┌─────────────────────▼───────────────────┐
   │  Transaction hash returned to voter      │
-  │  Voter can verify via Merkle proof       │
+  │  Hash identifies the vote on the chain   │
   └─────────────────────────────────────────┘
 ```
 
@@ -164,11 +164,11 @@ Step 5: CONFIRMATION
 
 ## Vote Verification
 
-Voters can verify their vote was recorded correctly without trusting any single authority.
+Recorded votes are protected against later changes without trusting any single node.
 
-### Merkle Proofs
+### Merkle Roots
 
-After voting, the voter receives a **transaction hash**. They can request a **Merkle proof** — a set of sibling hashes that, when combined, reproduce the Merkle root stored in the block.
+After voting, the voter receives a **transaction hash**. Each block stores the **Merkle root** of its transactions, and that root is part of the block hash.
 
 ```text
               Block's merkleRoot
@@ -178,15 +178,9 @@ After voting, the voter receives a **transaction hash**. They can request a **Me
    Hash(A)   Hash(B)   Hash(C)   Hash(D)
      |         |         |         |
    Tx A      Tx B      Tx C      Tx D
-                      ↑
-              your vote (Tx C)
-
-Merkle proof: [Hash(D), Hash(AB)]
-Recompute: Hash(Hash(C) || Hash(D)) → Hash(CD)
-           Hash(Hash(AB) || Hash(CD)) → merkleRoot ✓
 ```
 
-If the recomputed root matches the block's `merkleRoot`, the vote is confirmed as included and untampered.
+Nodes recompute the root from the transactions when they check a block. If any transaction was changed, the root and the block hash no longer match and the block is rejected. The system does not issue Merkle inclusion proofs.
 
 ### Blockchain Explorer
 

@@ -227,7 +227,7 @@ Set of sibling hashes along the path from a leaf to the root. Allows verifying a
 Recompute the root from the leaf using the sibling hashes. If computed root matches block's merkleRoot, transaction is confirmed as included and untampered.
 
 **Inclusion Proof**
-Demonstrating a specific vote exists in a block via Merkle proof. Voter receives transaction hash, requests proof, verifies against merkleRoot.
+Demonstrating a specific vote exists in a block via Merkle proof. This project does not offer inclusion proofs.
 
 ---
 
@@ -237,10 +237,9 @@ Demonstrating a specific vote exists in a block via Merkle proof. Voter receives
 
 - Leaves: vote data hashes
 - Odd nodes: duplicate last sibling
-- `getProof()`: returns O(log n) sibling hashes
-- `verifyProof()`: walks siblings to recompute root
+- The root is part of the block hash, so changed block content is detected
 
-API endpoints: Merkle root per block/election, proof per vote, batch-verify multiple proofs.
+API endpoint: `GET /merkle/stats` (root per election). There are no proof endpoints.
 
 ---
 

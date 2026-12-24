@@ -27,11 +27,10 @@ A secure, privacy-preserving blockchain-based voting system for university elect
 - **Auto-Registration** — Users automatically enrolled in active elections
 - **Integration Testing** — Shell-based test suite: smoke, integration, attack, detection, security, resilience
 - **Audit Logging** — Admin audit trails with keyed hashes and hash-chain verification
-- **Merkle Tree System** — Efficient vote verification with O(log n) proofs
+- **Merkle Tree System** — Every block carries the Merkle root of its transactions
 
 ### Remaining Tasks
 
-- Frontend Merkle proof verification UI (Optional enhancement)
 - Multi-factor authentication (Future feature)
 - BFT consensus upgrade (Future enhancement)
 - Production security hardening (Pre-deployment)
@@ -50,7 +49,7 @@ A secure, privacy-preserving blockchain-based voting system for university elect
 - **Audit Logging** — Complete security event tracking with hash-chain integrity
 - **Rate Limiting** — DDoS protection on all endpoints (backend, blockchain)
 - **Auto-Enrollment** — Seamless voter registration for available elections
-- **Merkle Proofs** — Efficient vote verification (99% bandwidth savings)
+- **Merkle Roots** — A changed block no longer matches its Merkle root and hash
 - **Helmet Security** — CSP, HSTS, X-Frame-Options on all services
 
 ---
@@ -238,6 +237,6 @@ MIT License — see [LICENSE](LICENSE) file for details.
 - End-to-end voting workflow operational
 - Auto-registration feature implemented
 - 100% integration test success rate
-- Merkle tree vote verification system
+- Merkle root tamper check on every block
 - Encrypted tally and results release
 - Admin audit logging with integrity checks
