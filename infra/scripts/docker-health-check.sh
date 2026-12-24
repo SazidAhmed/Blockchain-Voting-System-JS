@@ -31,8 +31,6 @@ BACKEND_PORT=$(get_env BACKEND_PORT 3000)
 FRONTEND_PORT=$(get_env FRONTEND_PORT 5173)
 ADMIN_PANEL_PORT=$(get_env ADMIN_PANEL_PORT 5174)
 PMA_PORT=$(get_env PMA_HOST_PORT 8080)
-MYSQL_USER=$(get_env MYSQL_USER voting_user)
-MYSQL_PASSWORD=$(get_env MYSQL_PASSWORD voting_pass)
 
 echo -e "${BLUE}===========================================${NC}"
 echo -e "${BLUE}  Voting System Health Check${NC}"
@@ -94,15 +92,16 @@ echo -e "${BLUE}Checking service endpoints...${NC}"
 
 _endpoint_check() {
   local label="$1" url="$2"
+  local request
   if command -v curl &>/dev/null; then
-    curl -sf "$url" > /dev/null 2>&1
+    request=(curl -sf "$url")
   elif command -v wget &>/dev/null; then
-    wget -q --spider "$url" 2>/dev/null
+    request=(wget -q --spider "$url")
   else
     echo -e "${YELLOW}⚠ curl/wget not found — skipping ${label}${NC}"
     return
   fi
-  if [ $? -eq 0 ]; then
+  if "${request[@]}" > /dev/null 2>&1; then
     echo -e "${GREEN}✓ ${label} responding (${url})${NC}"
     HEALTHY=$((HEALTHY + 1))
   else
@@ -120,7 +119,9 @@ echo ""
 
 # Check database connectivity
 echo -e "${BLUE}Checking database connectivity...${NC}"
-if docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T mysql mysql -u"${MYSQL_USER}" -p"${MYSQL_PASSWORD}" -e "SELECT 1" > /dev/null 2>&1; then
+# The password is read inside the container from its own environment
+if docker compose -f $COMPOSE_FILE --env-file $ENV_FILE exec -T mysql sh -c \
+    'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" -e "SELECT 1"' > /dev/null 2>&1; then
     echo -e "${GREEN}✓ MySQL database accessible${NC}"
     HEALTHY=$((HEALTHY + 1))
 else

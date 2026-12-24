@@ -247,6 +247,10 @@ What the scripts do:
   and the directory database (`COMPOSE_FILE` selects the stack to back up).
 - Database credentials are read inside the MySQL container; nothing is parsed
   from `.env` and no password appears on a command line.
+- Each node is stopped while its data is copied (a copy of a running LevelDB
+  can be unreadable), then started again, also when the copy fails. Only one
+  node is down at a time. The backend uses node 1 (`blockchain-node`): voting
+  returns "try again" while it is stopped, so back up outside busy hours.
 - Backup stops with an error if the dump is incomplete or a node archive is
   unreadable.
 - Restore stops the backend and all nodes, restores the database, refills each
