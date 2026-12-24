@@ -102,6 +102,9 @@
             >
           </div>
         </div>
+        <div v-if="integrityWarning(election)" class="alert alert-danger">
+          {{ integrityWarning(election) }}
+        </div>
         <div v-if="election.tallyError" class="alert alert-danger">
           {{ election.tallyError }}
         </div>
@@ -169,6 +172,7 @@ import {
   nowTicker,
   displayCount,
   candidatePercent,
+  integrityWarning,
 } from "@/utils/electionFormat";
 import {
   PhCheckCircle,
@@ -243,6 +247,7 @@ export default {
     formatStatus,
     displayCount,
     candidatePercent,
+    integrityWarning,
     async registerForElection() {
       this.registrationLoading = true;
       this.localError = null;

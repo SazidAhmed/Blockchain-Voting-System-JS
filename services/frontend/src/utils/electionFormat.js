@@ -47,6 +47,12 @@ export function candidatePercent(candidate, total) {
   return Math.round((candidate.votes_count / total) * 100);
 }
 
+// Warning text when the backend's tally does not match its records, else null
+export function integrityWarning(election) {
+  if (election?.integrity?.consistent !== false) return null;
+  return "Warning: these results failed the integrity check. The votes on the blockchain ledger do not match the election records, so treat these totals as unverified.";
+}
+
 // Ballot rule shared by the list, detail and vote pages: an active election
 // only takes votes between its start and end date. Returns "open", "upcoming"
 // or "closed" for an active election, null for any other status.
