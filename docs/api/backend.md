@@ -598,7 +598,7 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 
 ## Admin / Audit
 
-All admin endpoints pass through audit logging middleware that records admin actions (who, what, when) for compliance.
+All admin endpoints pass through audit logging middleware that records admin actions (who, what, when) for compliance. A refused action is recorded with its HTTP status and the message the admin saw.
 
 ### `GET /api/elections/admin/all`
 

@@ -490,6 +490,7 @@ if (process.env.PEERS) {
     const cleanUrl = peerUrl.trim();
     if (cleanUrl) {
       const delay = connectionIndex * 2000;
+      const position = connectionIndex + 1;
       setTimeout(() => {
         const peerHost = cleanUrl.split("//")[1];
         const nodeIdFromHost = peerHost
@@ -497,7 +498,7 @@ if (process.env.PEERS) {
           : `peer_${cleanUrl}`;
 
         console.log(
-          `[${connectionIndex + 1}/${peers.length}] Connecting to ${cleanUrl}...`,
+          `[${position}/${peers.length}] Connecting to ${cleanUrl}...`,
         );
 
         peerManager
@@ -507,12 +508,12 @@ if (process.env.PEERS) {
           })
           .then(() => {
             console.log(
-              `✅ [${connectionIndex + 1}/${peers.length}] Successfully connected to ${cleanUrl}`,
+              `✅ [${position}/${peers.length}] Successfully connected to ${cleanUrl}`,
             );
           })
           .catch((err) => {
             console.error(
-              `❌ [${connectionIndex + 1}/${peers.length}] Failed to connect to ${cleanUrl}: ${err.message}`,
+              `❌ [${position}/${peers.length}] Failed to connect to ${cleanUrl}: ${err.message}`,
             );
           });
       }, delay);

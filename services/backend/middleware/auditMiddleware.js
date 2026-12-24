@@ -6,6 +6,13 @@ const adminLogger = new AdminAuditLogger(pool);
 // actionType is a name, or a function of the request that returns one
 function withAdminAudit(action, resourceType) {
   return (req, res, next) => {
+    // The answer holds the reason of a refusal and the ID of a new election
+    let answer;
+    const sendJson = res.json.bind(res);
+    res.json = (payload) => {
+      answer = payload;
+      return sendJson(payload);
+    };
     res.on("finish", () => {
       const actionType = typeof action === "function" ? action(req) : action;
       const adminId = req.user?.id;
@@ -16,9 +23,9 @@ function withAdminAudit(action, resourceType) {
       const resourceId =
         req.params.id && Number.isSafeInteger(numericId)
           ? numericId
-          : res.locals.body?.electionId || null;
+          : answer?.electionId || null;
       const body = {
-        ...(res.locals.body || req.body || {}),
+        ...(req.body || {}),
         // Non-numeric resource keys (e.g. institution IDs) go into the details
         ...(req.params.id && !Number.isSafeInteger(numericId)
           ? { resourceKey: String(req.params.id) }
@@ -39,7 +46,7 @@ function withAdminAudit(action, resourceType) {
           actionType,
           resourceType,
           resourceId,
-          `HTTP ${res.statusCode}: ${JSON.stringify(body)}`.slice(0, 500),
+          `HTTP ${res.statusCode}: ${answer?.message ? `${answer.message} ` : ""}${JSON.stringify(body)}`.slice(0, 500),
           { ipAddress: clientIp },
         );
       }

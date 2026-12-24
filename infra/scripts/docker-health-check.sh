@@ -133,7 +133,7 @@ echo ""
 
 # Check resource usage
 echo -e "${BLUE}Resource usage:${NC}"
-docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" | grep voting | \
+docker stats --no-stream --format "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}" | grep voting | \
 while IFS=$'\t' read -r name cpu mem; do
     echo -e "  ${name}: CPU ${cpu}, Memory ${mem}"
 done

@@ -78,13 +78,17 @@
 
       <div class="voting-form card glass">
         <h3>Select a Candidate</h3>
-        <div class="candidates-list">
+        <div class="candidates-list" role="radiogroup" aria-label="Candidates">
           <div
             v-for="candidate in election.candidates"
             :key="candidate.id"
             class="candidate-option"
             :class="{ selected: selectedCandidate === candidate.id }"
+            role="radio"
+            tabindex="0"
+            :aria-checked="selectedCandidate === candidate.id"
             @click="selectCandidate(candidate.id)"
+            @keydown.enter.space.prevent="selectCandidate(candidate.id)"
           >
             <div class="selection-indicator"></div>
             <div class="candidate-info">

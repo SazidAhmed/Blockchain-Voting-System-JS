@@ -252,6 +252,20 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- Admin panel: the saved light or dark theme was lost on reload, and on a dark
+  system the first click on the theme button did nothing. Date pickers and
+  scrollbars now follow the theme in both web apps.
+- Admin audit log: a refused action shows the reason (it was `HTTP 403: {}`),
+  and a created election is logged with its ID.
+- Admin panel: the member totals were wrong after adding or deleting a member
+  while searching.
+- Candidates on the vote page can be chosen with the keyboard and are announced
+  by screen readers.
+- Blockchain nodes no longer log "Rejected block" for a block they already have,
+  and the peer connection counter is right (it said `[4/3]`).
+- `docker-health-check.sh` shows CPU and memory again.
+- `elections-rules.test.js` failed when the project had a `.env` file.
+
 - The backend and institution-api could not log in to MySQL 8.4 on a fresh
   start, because the current `mysql2` refuses its default login without TLS. The
   settings are now in one file, `services/backend/config/dbConnection.js`.

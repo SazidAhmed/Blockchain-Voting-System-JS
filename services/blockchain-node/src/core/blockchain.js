@@ -250,6 +250,10 @@ class Blockchain {
   // Returns true when accepted.
   async addBlock(newBlock) {
     await this.ready;
+    // Every peer passes a new block on, so the same one arrives several times
+    if (newBlock && newBlock.hash && this.chain[newBlock.index]?.hash === newBlock.hash) {
+      return false;
+    }
     // validateBlock adds the block's nullifiers to the set only when valid
     const problem = this.validateBlock(
       newBlock,

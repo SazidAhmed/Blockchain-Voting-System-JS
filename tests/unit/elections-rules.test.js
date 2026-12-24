@@ -17,6 +17,8 @@ global.setInterval = (...args) => realSetInterval(...args).unref();
 const nodeCalls = [];
 const fakeAxios = {
   create: () => ({
+    // Used when a local .env sets BLOCKCHAIN_API_KEY
+    defaults: { headers: { common: {} } },
     post: async (url) => (nodeCalls.push(url), {}),
     get: async (url) => (nodeCalls.push(url), { data: { voteCount: 0, votes: [] } }),
   }),

@@ -346,6 +346,15 @@ export default {
         this.loading = false;
       }
     },
+    // Search results carry no totals, so fetch them after an add or a delete
+    async reloadAfterChange() {
+      await this.load();
+      if (!this.isSearchMode) return;
+      const res = await call(
+        api.get("/admin/institution/members", { params: { limit: 1 } }),
+      );
+      if (res.ok && res.data.stats) this.stats = res.data.stats;
+    },
     onSearch() {
       clearTimeout(this.debounceTimer);
       this.page = 1;
@@ -425,7 +434,7 @@ export default {
         );
         this.closeModal();
         this.page = 1;
-        await this.load();
+        await this.reloadAfterChange();
       } catch (e) {
         this.modalError = e.message;
       } finally {
@@ -448,7 +457,7 @@ export default {
           return;
         }
         this.showSuccess("Member deleted.");
-        await this.load();
+        await this.reloadAfterChange();
       } catch (e) {
         this.error = e.message;
       }
