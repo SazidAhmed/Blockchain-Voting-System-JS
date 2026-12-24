@@ -1,41 +1,83 @@
 const express = require('express');
 const router = express.Router();
+const { validationResult } = require('express-validator');
 const { pool } = require('../../config/db');
 const { auth, adminAuth } = require('../../middleware/auth');
+const { candidateRules } = require('../../middleware/validation');
 const AdminAuditLogger = require('../../utils/adminAuditLogger');
 const { getClientIp } = require('./clientIp');
 
 const adminLogger = new AdminAuditLogger(pool);
 
+const MAX_CANDIDATES = 50;
+
+const isEditable = (election) => !election.is_locked && election.status === 'pending';
+
+// Runs work() while holding the election row, so an activation cannot slip in
+// between the pending/unlocked check and the write. The connection is released
+// before this returns: the audit loggers need their own.
+async function withElectionLocked(electionId, work) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [[election]] = await connection.query(
+      'SELECT status, is_locked FROM elections WHERE id = ? FOR UPDATE',
+      [electionId]
+    );
+    const outcome = await work(connection, election);
+    await connection.commit();
+    return outcome;
+  } catch (err) {
+    await connection.rollback();
+    throw err;
+  } finally {
+    connection.release();
+  }
+}
+
 // @route   POST /api/elections/:id/candidates
 // @desc    Add candidate to election (before election starts)
 // @access  Admin only
-router.post('/:id/candidates', auth, adminAuth, async (req, res) => {
+router.post('/:id/candidates', auth, adminAuth, candidateRules, async (req, res) => {
   try {
     const { name, description } = req.body;
     const electionId = req.params.id;
     const adminId = req.user.id;
     const clientIp = getClientIp(req);
 
-    if (!name) {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      const [{ msg }] = errors.array();
       await adminLogger.logFailedAction(
         adminId, 'ADD_CANDIDATE', 'candidates', null,
-        'Candidate name is required',
+        msg,
         { electionId, ipAddress: clientIp }
       );
-      return res.status(400).json({ message: 'Candidate name is required' });
+      return res.status(400).json({ message: msg });
     }
 
-    // Check election exists and is not locked
-    const [elections] = await pool.query('SELECT id, status, is_locked FROM elections WHERE id = ?', [electionId]);
-    if (elections.length === 0) {
+    const { election, candidateId, full } = await withElectionLocked(electionId, async (connection, election) => {
+      if (!election || !isEditable(election)) return { election };
+
+      const [[{ total }]] = await connection.query(
+        'SELECT COUNT(*) AS total FROM candidates WHERE election_id = ?',
+        [electionId]
+      );
+      if (Number(total) >= MAX_CANDIDATES) return { election, full: true };
+
+      const [result] = await connection.query(
+        'INSERT INTO candidates (election_id, name, description, is_locked) VALUES (?, ?, ?, ?)',
+        [electionId, name, description || null, false]
+      );
+      return { election, candidateId: result.insertId };
+    });
+
+    if (!election) {
       return res.status(404).json({ message: 'Election not found' });
     }
 
-    const election = elections[0];
-
     // Check if election is locked
-    if (election.is_locked || election.status !== 'pending') {
+    if (!isEditable(election)) {
       await adminLogger.logFailedAction(
         adminId, 'ADD_CANDIDATE', 'candidates', null,
         'Candidates can only be added while the election is pending and not locked',
@@ -53,12 +95,15 @@ router.post('/:id/candidates', auth, adminAuth, async (req, res) => {
       });
     }
 
-    const [result] = await pool.query(
-      'INSERT INTO candidates (election_id, name, description, is_locked) VALUES (?, ?, ?, ?)',
-      [electionId, name, description, false]
-    );
-
-    const candidateId = result.insertId;
+    if (full) {
+      const message = `Maximum ${MAX_CANDIDATES} candidates allowed`;
+      await adminLogger.logFailedAction(
+        adminId, 'ADD_CANDIDATE', 'candidates', null,
+        message,
+        { electionId, ipAddress: clientIp }
+      );
+      return res.status(400).json({ message });
+    }
 
     // Log the action
     await adminLogger.logAdminAction(
@@ -93,24 +138,26 @@ router.delete('/:electionId/candidates/:candidateId', auth, adminAuth, async (re
     const adminId = req.user.id;
     const clientIp = getClientIp(req);
 
-    // Get candidate info
-    const [candidates] = await pool.query('SELECT id, name FROM candidates WHERE id = ? AND election_id = ?', [candidateId, electionId]);
-    if (candidates.length === 0) {
+    const { election, candidate } = await withElectionLocked(electionId, async (connection, election) => {
+      const [[candidate]] = await connection.query(
+        'SELECT id, name FROM candidates WHERE id = ? AND election_id = ?',
+        [candidateId, electionId]
+      );
+      if (candidate && election && isEditable(election)) {
+        await connection.query('DELETE FROM candidates WHERE id = ?', [candidateId]);
+      }
+      return { election, candidate };
+    });
+
+    if (!candidate) {
       return res.status(404).json({ message: 'Candidate not found' });
     }
-
-    const candidate = candidates[0];
-
-    // Check election status
-    const [elections] = await pool.query('SELECT id, status, is_locked FROM elections WHERE id = ?', [electionId]);
-    if (elections.length === 0) {
+    if (!election) {
       return res.status(404).json({ message: 'Election not found' });
     }
 
-    const election = elections[0];
-
     // Check if election is locked
-    if (election.is_locked || election.status !== 'pending') {
+    if (!isEditable(election)) {
       await adminLogger.logFailedAction(
         adminId, 'DELETE_CANDIDATE', 'candidates', candidateId,
         'Candidates can only be deleted while the election is pending and not locked',
@@ -127,9 +174,6 @@ router.delete('/:electionId/candidates/:candidateId', auth, adminAuth, async (re
         message: 'Candidates can only be deleted while the election is pending and not locked' 
       });
     }
-
-    // Delete candidate
-    await pool.query('DELETE FROM candidates WHERE id = ?', [candidateId]);
 
     // Log the action
     await adminLogger.logAdminAction(

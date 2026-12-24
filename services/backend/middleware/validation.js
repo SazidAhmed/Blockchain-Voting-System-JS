@@ -240,6 +240,31 @@ const validateCreateElection = [
 ];
 
 /**
+ * One candidate added to an existing election (same rules as create). No
+ * validate step: the route logs the refusal and answers with the first message.
+ */
+const candidateRules = [
+  body("name")
+    .isString()
+    .withMessage("Candidate name is required")
+    .bail()
+    .trim()
+    .notEmpty()
+    .withMessage("Candidate name is required")
+    .isLength({ min: 2, max: 255 })
+    .withMessage("Candidate name must be 2-255 characters"),
+
+  body("description")
+    .optional({ values: "null" })
+    .isString()
+    .withMessage("Candidate description must be text")
+    .bail()
+    .trim()
+    .isLength({ max: 1000 })
+    .withMessage("Candidate description too long"),
+];
+
+/**
  * Validation rules for updating an election (same rules as create;
  * candidates optional). Text is stored as typed: the Vue apps escape on output.
  */
@@ -314,4 +339,5 @@ module.exports = {
   validateVote,
   validateElectionId,
   validateCreateElection,
+  candidateRules,
 };

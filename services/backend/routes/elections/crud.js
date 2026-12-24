@@ -296,9 +296,6 @@ router.get("/:id", validateElectionId, async (req, res) => {
   }
 });
 
-// @route   PUT /api/elections/:id/status
-// @desc    Update election status
-// @access  Admin only
 // @route   PUT /api/elections/:id
 // @desc    Update election details
 // @access  Admin only
@@ -307,51 +304,54 @@ router.put("/:id", auth, adminAuth, validateUpdateElection, async (req, res) => 
     const { title, description, startDate, endDate, candidates } = req.body;
     const electionId = Number(req.params.id);
 
-    // Check if election exists and get current details
-    const [elections] = await pool.query(
-      "SELECT id, start_date, status, is_locked FROM elections WHERE id = ?",
-      [electionId],
-    );
-
-    if (elections.length === 0) {
-      return res.status(404).json({ message: "Election not found" });
-    }
-
-    const election = elections[0];
-    const now = new Date();
-
-    if (election.is_locked) {
-      return res.status(403).json({
-        message: "Cannot update a locked election",
-        reason: "Locked elections are immutable",
-      });
-    }
-
-    // Prevent updating active elections
-    if (election.status !== "pending") {
-      return res.status(403).json({
-        message: "Only pending elections can be updated",
-        reason: "Elections cannot be modified once activated or completed",
-      });
-    }
-
-    // Prevent updating elections that have already started
-    if (new Date(election.start_date) <= now) {
-      return res.status(403).json({
-        message: "Cannot update election after it has started",
-        reason: "Election has already begun and cannot be modified",
-      });
-    }
-
-    if (new Date(startDate) <= now) {
-      return res
-        .status(400)
-        .json({ message: "Start date must be in the future" });
-    }
-
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+
+      // Checked with the row held, so an activation cannot slip in before the write
+      const [[election]] = await connection.query(
+        "SELECT id, start_date, status, is_locked FROM elections WHERE id = ? FOR UPDATE",
+        [electionId],
+      );
+      const refuse = async (code, body) => {
+        await connection.rollback();
+        return res.status(code).json(body);
+      };
+
+      if (!election) {
+        return await refuse(404, { message: "Election not found" });
+      }
+
+      const now = new Date();
+
+      if (election.is_locked) {
+        return await refuse(403, {
+          message: "Cannot update a locked election",
+          reason: "Locked elections are immutable",
+        });
+      }
+
+      // Prevent updating active elections
+      if (election.status !== "pending") {
+        return await refuse(403, {
+          message: "Only pending elections can be updated",
+          reason: "Elections cannot be modified once activated or completed",
+        });
+      }
+
+      // Prevent updating elections that have already started
+      if (new Date(election.start_date) <= now) {
+        return await refuse(403, {
+          message: "Cannot update election after it has started",
+          reason: "Election has already begun and cannot be modified",
+        });
+      }
+
+      if (new Date(startDate) <= now) {
+        return await refuse(400, {
+          message: "Start date must be in the future",
+        });
+      }
 
       await connection.query(
         "UPDATE elections SET title = ?, description = ?, start_date = ?, end_date = ? WHERE id = ?",
@@ -460,23 +460,58 @@ router.patch("/:id/status", auth, adminAuth, auditStatusChange, async (req, res)
       return res.status(400).json({ message: "Invalid status" });
     }
 
-    const [[current]] = await pool.query(
-      "SELECT status FROM elections WHERE id = ?",
-      [electionId],
-    );
-    if (!current)
-      return res.status(404).json({ message: "Election not found" });
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      // Holding the row keeps candidate changes out until the status is saved
+      const [[current]] = await connection.query(
+        "SELECT status, end_date FROM elections WHERE id = ? FOR UPDATE",
+        [electionId],
+      );
+      const refuse = async (code, message) => {
+        await connection.rollback();
+        return res.status(code).json({ message });
+      };
 
-    if (!VALID_TRANSITIONS[current.status].includes(status)) {
-      return res.status(403).json({
-        message: `Cannot transition from '${current.status}' to '${status}'. Allowed: ${VALID_TRANSITIONS[current.status].join(", ") || "none"}`,
-      });
+      if (!current) return await refuse(404, "Election not found");
+
+      if (!VALID_TRANSITIONS[current.status]?.includes(status)) {
+        return await refuse(
+          403,
+          `Cannot transition from '${current.status}' to '${status}'. Allowed: ${VALID_TRANSITIONS[current.status]?.join(", ") || "none"}`,
+        );
+      }
+
+      if (status === "active") {
+        if (new Date(current.end_date) <= new Date()) {
+          return await refuse(
+            400,
+            "Cannot activate an election whose end date has passed",
+          );
+        }
+        const [[{ total }]] = await connection.query(
+          "SELECT COUNT(*) AS total FROM candidates WHERE election_id = ?",
+          [electionId],
+        );
+        if (Number(total) < 2) {
+          return await refuse(
+            400,
+            "At least 2 candidates are required to activate an election",
+          );
+        }
+      }
+
+      await connection.query("UPDATE elections SET status = ? WHERE id = ?", [
+        status,
+        electionId,
+      ]);
+      await connection.commit();
+    } catch (txErr) {
+      await connection.rollback();
+      throw txErr;
+    } finally {
+      connection.release();
     }
-
-    await pool.query("UPDATE elections SET status = ? WHERE id = ?", [
-      status,
-      electionId,
-    ]);
 
     res.json({ message: "Election status updated successfully", status });
   } catch (err) {
