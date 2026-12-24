@@ -447,7 +447,7 @@ CSS `backdrop-filter: blur()` with semi-transparent background. Applied via `.gl
 Time-series metrics database. Scrapes metrics from services every 15s. Retention: 30 days. Alert rules in `infra/alerts/*.yml`.
 
 **Grafana**
-Visualization dashboard for Prometheus metrics and Loki logs. Default login: admin/admin. Three pre-built dashboards for this project.
+Visualization dashboard for Prometheus metrics and Loki logs. Login: `admin` and `GRAFANA_ADMIN_PASSWORD` from `.env`. Three pre-built dashboards for this project.
 
 **Loki**
 Log aggregation system. Stores Docker container logs. Query via LogQL in Grafana. No auth by default.

@@ -450,7 +450,7 @@ Activation needs at least 2 candidates and an end date in the future.
 
 ### `PATCH /api/elections/:id/lock`
 
-Lock an election to prevent further mutations. Sets `is_locked=true` on election and all candidates. Returns 403 if already locked.
+Lock an election to prevent further mutations. Sets `is_locked=true` on election and all candidates. Locking a locked election again succeeds. The admin panel has no button for it.
 
 **Auth:** adminAuth
 
@@ -459,8 +459,6 @@ Lock an election to prevent further mutations. Sets `is_locked=true` on election
 ```json
 { "message": "Election locked successfully" }
 ```
-
-**Response 403:** `{ "message": "Election is already locked" }`
 
 ### `DELETE /api/elections/:id`
 

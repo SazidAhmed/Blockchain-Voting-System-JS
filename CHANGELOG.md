@@ -9,7 +9,7 @@ All notable changes to this project are recorded here.
 - **Back up before you start this version.** MySQL moves from 8.0 to 8.4 and
   upgrades its data on the first start. It cannot go back to 8.0. See
   `docs/deployment/docker.md`.
-- **An existing database needs migrations 004 to 007.** The compose files run
+- **An existing database needs migrations 004 to 008.** The compose files run
   `npm run migrate` before the backend starts. If you start the backend another
   way, run it first: without 006 every logged-in request fails. See
   `docs/deployment/setup.md`.
@@ -23,6 +23,12 @@ All notable changes to this project are recorded here.
   key, so for existing installations the volume backup stays the key backup.
 
 ### Added
+
+- Admin Results tab and voter result pages warn when the votes on the ledger do
+  not match the database. The backend already found this; no page showed it.
+- Unit tests for admin access and forged tokens, CSRF, rate-limit keys,
+  registration, signing-key replacement, election status, release, candidate and
+  audit log rules, validator keys, and the node's vote and mine routes.
 
 - Voters can reset a forgotten password with an 8-digit code sent by email
   ("Forgot password?" on the login page). Afterwards they set up the device
@@ -64,6 +70,25 @@ All notable changes to this project are recorded here.
   by email (`POST /api/users/me/signing-key/code`).
 
 ### Changed
+
+- Registration and new-device codes have 8 digits (were 6). A 6-digit code sent
+  just before the update no longer works; ask for a new one.
+- `RATE_LIMIT_LOOKUP_MAX` defaults to 6000 (was 100). One campus address could
+  register only 100 students per 15 minutes.
+- An election starts only with at least 2 candidates and an end date in the
+  future.
+- Audit Logs shows the actions of every admin, with the name. Its filters search
+  all rows instead of the 20 on screen.
+- `GET /api/elections/admin/all` no longer counts votes per candidate; the admin
+  panel loads the count of the selected election. Ten large elections could take
+  longer than the 30-second limit.
+- The database pool queues 1000 requests (was 50), and a vote waits 5 seconds
+  for the node (was 15), so a slow node no longer breaks login and other pages.
+- The test stack has its own Compose project, `voting-test`. Before, running the
+  tests removed the development or production containers. Old
+  `docker_*_test_*` volumes are left over and can be deleted.
+- Backups stop one blockchain node at a time so that the copy is readable.
+  Voting answers "try again" while node 1 is stopped.
 
 - Docker images and CI use Node 24, MySQL 8.4 LTS and nginx 1.30. Node 20 and
   MySQL 8.0 no longer get security fixes. The new images are not built or run
@@ -173,6 +198,15 @@ All notable changes to this project are recorded here.
 
 ### Removed
 
+- Node routes `/merkle/block`, `/merkle/election`, `/merkle/proof`,
+  `/merkle/verify`, `/merkle/batch-verify`, `/metrics/json` and
+  `/metrics/blocks`, which nothing called. The docs no longer promise Merkle
+  proofs. Every block keeps its Merkle root.
+- Backend routes `/api/users/auth/logout` and
+  `/api/elections/admin/security-logs`, `services/backend/scripts/check/`, the
+  unused `keys` mounts, `services/blockchain-node/start.sh` and
+  `services/institution-api/index.js`.
+
 - Node security monitor with `/security/status` and `/security/report`. It cut
   off honest nodes whose clock was 1 to 2 minutes fast until they were
   restarted. Every block and vote from a peer is still fully validated.
@@ -220,6 +254,29 @@ All notable changes to this project are recorded here.
   debug globals.
 
 ### Fixed
+
+- "Forgot password" failed with a CSRF error on the first click in a fresh
+  browser.
+- `docker-start.bat` deleted all users on every rebuild. It no longer runs the
+  seeder, and it stops when startup fails or secrets are missing.
+- Removing a candidate in the edit form and pressing Reset could delete that
+  candidate on a later save.
+- The admin Results tab showed "0 votes" when the votes could not be counted.
+- Candidates could change just after an election was activated. The check and the
+  write now happen together, and added candidates follow the same rules as in a
+  new election.
+- The secret scan never found private keys or unquoted secrets. It now does, and
+  prints only the line number.
+- The health check stopped at the first dead service, and the monitoring start
+  script always ended in an error.
+- MySQL metrics never arrived: the exporter used settings its version does not
+  read. Promtail could not save its position.
+- nginx answered 502 after the backend container was rebuilt.
+- Members with an email of 101 to 120 characters could not register (migration
+  008). Passwords over 255 characters could be set but not used to log in.
+- Stopping the backend lets running requests finish. It and the migration script
+  now use `DB_PORT`.
+- Blockchain nodes no longer log an error for every relayed copy of a vote.
 
 - Production did not pass the email settings to the backend, so nobody could
   register.

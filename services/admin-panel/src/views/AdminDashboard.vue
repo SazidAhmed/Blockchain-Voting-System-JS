@@ -317,9 +317,6 @@
                   >
                     <h4>{{ candidate.name }}</h4>
                     <p>{{ candidate.description }}</p>
-                    <div class="candidate-stats">
-                      <span>Votes: {{ candidate.votes_count ?? "--" }}</span>
-                    </div>
                     <button
                       v-if="canEditCandidates(selectedElection)"
                       @click="deleteCandidate(candidate.id)"
@@ -1323,13 +1320,6 @@ export default {
   margin: 0 0 12px 0;
   color: var(--text-secondary);
   font-size: 0.9rem;
-}
-
-.candidate-stats {
-  margin-bottom: 12px;
-  font-size: 0.9rem;
-  color: var(--accent);
-  font-weight: 600;
 }
 
 .alert {

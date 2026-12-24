@@ -2,7 +2,7 @@
 // logs, because the audit logger needs a connection of its own. With the
 // connection held, enough repeat votes used every pooled connection while all
 // of them waited for one more, and the backend froze for good.
-// The pool below follows mysql2: 25 connections, a FIFO queue of 50, no
+// The pool below follows mysql2: 25 connections, a FIFO queue of 1000, no
 // acquire timeout, and row locks held until commit or rollback.
 // Run with: node --test tests/unit/
 const test = require("node:test");
@@ -91,7 +91,7 @@ const pool = {
       used++;
       return Promise.resolve(new Conn());
     }
-    if (queue.length >= 50) return Promise.reject(new Error("Queue limit reached."));
+    if (queue.length >= 1000) return Promise.reject(new Error("Queue limit reached."));
     return new Promise((resolve) => queue.push(resolve));
   },
   async query(sql, params) {
