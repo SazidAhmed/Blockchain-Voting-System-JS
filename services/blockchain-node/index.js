@@ -291,6 +291,8 @@ async function handleMessage(senderId, message) {
       break;
 
     case MessageTypes.VOTE_BROADCAST:
+      // Peers relay every vote, so copies of one we already hold are normal
+      if (blockchain.isNullifierUsed(message.data?.nullifier)) break;
       console.log("[MSG] Received vote broadcast");
       try {
         const { transaction } = blockchain.addVoteTransaction(message.data);
