@@ -1,6 +1,5 @@
 const express = require("express");
 const router = express.Router();
-const { computeElectionTally } = require("../../services/tally");
 const { pool } = require("../../config/db");
 const { auth, adminAuth } = require("../../middleware/auth");
 const AdminAuditLogger = require("../../utils/adminAuditLogger");
@@ -22,7 +21,6 @@ router.get("/admin/all", auth, adminAuth, async (req, res) => {
        FROM elections e ORDER BY e.created_at DESC`,
     );
 
-    // Get candidates + tally votes per candidate by decoding encrypted ballots
     const electionIds = elections.map((e) => e.id);
     const [allCandidates] =
       electionIds.length > 0
@@ -39,28 +37,13 @@ router.get("/admin/all", auth, adminAuth, async (req, res) => {
       candidatesByElection.get(c.election_id).push(c);
     }
 
+    // No per-candidate counts here: tallying every released election makes the
+    // list too slow. GET /api/elections/:id counts one election.
     for (const election of elections) {
-      const candidates = candidatesByElection.get(election.id) || [];
       election.resultsReleased = !!election.results_released;
-
-      // No tally exposed or even computed before release (H-17, M-44)
-      if (!election.results_released) {
-        election.candidates = candidates.map((c) => ({ ...c, votes_count: null }));
-        continue;
-      }
-
-      try {
-        const result = await computeElectionTally(election, candidates);
-        election.candidates = candidates.map((c) => ({
-          ...c,
-          votes_count: result.tally[String(c.id)] || 0,
-        }));
-        election.integrity = result.integrity;
-      } catch (tallyErr) {
-        console.error(`Tally for election #${election.id} failed:`, tallyErr.message);
-        election.candidates = candidates.map((c) => ({ ...c, votes_count: null }));
-        election.tallyError = "Ledger unreachable";
-      }
+      election.candidates = (candidatesByElection.get(election.id) || []).map(
+        (c) => ({ ...c, votes_count: null }),
+      );
     }
 
     res.json(elections.map(({ tally_key, ...safe }) => safe));
@@ -71,48 +54,42 @@ router.get("/admin/all", auth, adminAuth, async (req, res) => {
 });
 
 // @route   GET /api/admin/audit-logs
-// @desc    Get audit logs (admin only)
+// @desc    Get audit logs of all admins (admin only)
 // @access  Admin only
+const positiveInt = (value) => {
+  const n = parseInt(value, 10);
+  return n > 0 ? n : null;
+};
+
 router.get("/admin/audit-logs", auth, adminAuth, async (req, res) => {
   try {
-    const { adminId, limit = 100, offset = 0 } = req.query;
+    const { action, status } = req.query;
+    const adminId = positiveInt(req.query.adminId);
     const clientIp = getClientIp(req);
 
-    const logs = await adminLogger.getAdminLogs(
-      adminId || req.user.id,
-      parseInt(limit),
-      parseInt(offset),
-    );
+    if (status && status !== "success" && status !== "failed") {
+      return res.status(400).json({ message: "Invalid status filter" });
+    }
+
+    const logs = await adminLogger.getAdminLogs({
+      adminId,
+      // A repeated ?action= arrives as an array, which SQL cannot compare
+      action: typeof action === "string" ? action : null,
+      status,
+      limit: Math.min(positiveInt(req.query.limit) || 100, 200),
+      offset: positiveInt(req.query.offset) || 0,
+    });
 
     // Log the audit access
     await adminLogger.logSecurityEvent(
       req.user.id,
       "AUDIT_LOG_ACCESSED",
       "LOW",
-      `Admin accessed audit logs for admin #${adminId || req.user.id}`,
-      { targetAdminId: adminId || req.user.id, ipAddress: clientIp },
+      `Admin accessed audit logs for ${adminId ? `admin #${adminId}` : "all admins"}`,
+      { targetAdminId: adminId, ipAddress: clientIp },
     );
 
     res.json({ logs: logs.logs, total: logs.total });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
-  }
-});
-
-// @route   GET /api/admin/security-logs
-// @desc    Get security logs (admin only)
-// @access  Admin only
-router.get("/admin/security-logs", auth, adminAuth, async (req, res) => {
-  try {
-    const { limit = 100, offset = 0 } = req.query;
-
-    const logs = await adminLogger.getSecurityLogs(
-      parseInt(limit),
-      parseInt(offset),
-    );
-
-    res.json(logs);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

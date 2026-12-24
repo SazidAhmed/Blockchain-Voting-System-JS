@@ -226,37 +226,35 @@ class AdminAuditLogger {
   }
 
   /**
-   * Get audit logs for an admin
+   * Get audit logs, newest first; every filter is optional
    */
-  async getAdminLogs(adminId, limit = 100, offset = 0) {
+  async getAdminLogs({ adminId, action, status, limit = 100, offset = 0 } = {}) {
+    const filters = [
+      ["l.admin_id", adminId],
+      ["l.action_type", action],
+      ["l.status", status],
+    ].filter(([, value]) => value);
+    const where = filters.length
+      ? `WHERE ${filters.map(([column]) => `${column} = ?`).join(" AND ")}`
+      : "";
+    const params = filters.map(([, value]) => value);
+
     try {
       const [logs] = await this.pool.query(
-        "SELECT id, admin_id, action_type, resource_type, resource_id, changes, change_hash, action_signature, ip_address, user_agent, metadata, timestamp, status FROM admin_audit_logs WHERE admin_id = ? ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",
-        [adminId, limit, offset],
+        `SELECT l.id, l.admin_id, u.username AS admin_name, l.action_type, l.resource_type,
+                l.resource_id, l.changes, l.reason, l.change_hash, l.action_signature,
+                l.ip_address, l.user_agent, l.metadata, l.timestamp, l.status
+         FROM admin_audit_logs l LEFT JOIN users u ON u.id = l.admin_id
+         ${where} ORDER BY l.timestamp DESC, l.id DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset],
       );
       const [countResult] = await this.pool.query(
-        "SELECT COUNT(*) as total FROM admin_audit_logs WHERE admin_id = ?",
-        [adminId],
+        `SELECT COUNT(*) as total FROM admin_audit_logs l ${where}`,
+        params,
       );
       return { logs, total: countResult[0].total };
     } catch (error) {
       console.error("Error fetching admin logs:", error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get all security events
-   */
-  async getSecurityLogs(limit = 100, offset = 0) {
-    try {
-      const [logs] = await this.pool.query(
-        "SELECT id, admin_id, event_type, severity, description, metadata, timestamp FROM admin_security_logs ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",
-        [limit, offset],
-      );
-      return logs;
-    } catch (error) {
-      console.error("Error fetching security logs:", error);
       throw error;
     }
   }
