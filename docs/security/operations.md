@@ -145,7 +145,7 @@ Limits are enforced by the backend (`services/backend/middleware/rateLimiter.js`
 | Password reset codes                                     | 5                                                           | 15 minutes | account, from any address    |
 | Password reset attempts                                  | 10                                                          | 15 minutes | account, from any address    |
 | Vote submission                                          | 10 (`RATE_LIMIT_VOTE_MAX`)                                  | 1 hour     | user                         |
-| Directory lookup                                         | 100 (`RATE_LIMIT_LOOKUP_MAX`)                               | 15 minutes | address                      |
+| Directory lookup                                         | 6,000 (`RATE_LIMIT_LOOKUP_MAX`)                             | 15 minutes | address                      |
 | All API requests                                         | 100,000 (`RATE_LIMIT_GENERAL_MAX`)                          | 15 minutes | address                      |
 
 A campus shares one public address, so the per-address limits are high. The per-account limits do the real throttling. Tune the environment variables in `.env` (see `.env.example`) and restart the backend.

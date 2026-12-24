@@ -87,6 +87,11 @@ Migration files live in `services/backend/migrations/` with sequential numbering
 001_initial_schema.sql
 002_otp_registration_token.js
 003_drop_unused_schema.js
+004_decode_escaped_text.js
+005_audit_hmac_columns.js
+006_password_changed_at.js
+007_admin_audit_chain.js
+008_user_email_length.js
 ```
 
 The `.sql` files run automatically when MySQL initializes a fresh volume. The `.js` migrations upgrade existing databases and run with `npm run migrate`, which the compose files call before the backend starts. The `schema_migrations` table tracks which have been applied with checksums for integrity.
@@ -121,13 +126,6 @@ The seeder deletes users, votes and audit logs first. It refuses to run when `NO
 | `npm run dev`            | Start backend with auto-reload |
 | `npm start`              | Start production server        |
 
-Check scripts in `services/backend/scripts/check/`:
-
-| Script               | Purpose                                    |
-| -------------------- | ------------------------------------------ |
-| `check-users.js`     | List all users                             |
-| `check-elections.js` | List recent elections and voters with keys |
-
 ## Connection Config
 
 `services/backend/config/db.js`:
@@ -135,12 +133,13 @@ Check scripts in `services/backend/scripts/check/`:
 ```js
 const pool = mysql.createPool({
   host: process.env.DB_HOST || "localhost",
+  port: process.env.DB_PORT || 3306,
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
   database: process.env.DB_NAME || "voting_db",
   waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
+  connectionLimit: 25,
+  queueLimit: 1000,
 });
 ```
 

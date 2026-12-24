@@ -92,15 +92,6 @@ SHOW PROCESSLIST;
 | `audit_logs`                | `timestamp`                                    | Time-range audit queries                      |
 | `voter_registrations`       | `(user_id, election_id)` (UNIQUE)              | Registration constraint + lookup              |
 
-## Check Scripts
-
-Located in `services/backend/scripts/check/`:
-
-```bash
-node scripts/check/check-users.js       # List all users
-node scripts/check/check-elections.js   # Recent elections + voters with keys
-```
-
 ## CLI Access
 
 ```bash

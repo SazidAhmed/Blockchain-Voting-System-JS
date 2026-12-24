@@ -17,7 +17,7 @@ JWT-based with HS256 only (algorithm restricted to prevent algorithm confusion a
 
 ### CSRF Protection
 
-Double-submit cookie pattern. Server sets `csrf-token` cookie; client sends it back as `x-csrf-token` header on state-changing requests. Server validates both tokens match. Public auth endpoints (`/login`, `/register`, `/verify-otp`, etc.) are CSRF-exempt.
+Double-submit cookie pattern. Server sets `csrf-token` cookie; client sends it back as `x-csrf-token` header on state-changing requests. Server validates both tokens match. The public auth endpoints (`/login`, `/register`, `/send-otp`, `/verify-otp`, `/password-reset/code`, `/password-reset`) are CSRF-exempt: there is no session to protect, and a fresh browser has no token yet.
 
 ### Token Revocation
 
@@ -51,7 +51,7 @@ See `POST /api/users/change-password` and the password reset routes below. A cha
 | `resetCodeLimiter` | 15m   | 5    | ID (any address)  | POST /api/users/password-reset/code                |
 | `resetLimiter`    | 15m    | 10   | ID (any address)  | POST /api/users/password-reset                     |
 | `authIpLimiter`   | 15m    | 6000 | address           | all of the three above together                    |
-| `lookupLimiter`   | 15m    | 100  | address           | GET /api/users/institution-lookup/:id              |
+| `lookupLimiter`   | 15m    | 6000 | address           | GET /api/users/institution-lookup/:id              |
 | `voteLimiter`     | 1h     | 10   | account           | POST /api/elections/:id/vote                       |
 | `generalLimiter`  | 15m    | 100000 | address         | every request                                      |
 
@@ -59,7 +59,7 @@ All return `429 Too Many Requests` with `RateLimit-*` headers. Voters on campus
 share one public address, so sign-in limits are counted per address + account;
 the per-address ceilings are set with `RATE_LIMIT_*` (see the environment docs).
 
-**Body parser limit:** 1mb max payload. **Trust proxy:** enabled (1 level) for accurate client IP behind reverse proxy. **404 handler:** returns `{ "error": "Not Found", "message": "<method> <path> does not exist", "status": 404 }` without exposing available routes.
+**Body parser limit:** 1mb max payload. **Trust proxy:** off unless `TRUST_PROXY` is set (`1` behind the provided nginx). **404 handler:** returns `{ "error": "Not Found", "message": "<method> <path> does not exist", "status": 404 }` without exposing available routes.
 
 ## CORS
 
@@ -91,7 +91,7 @@ Look up a member in the institutional directory. Proxies to institution-api `GET
 
 **Auth:** none
 
-**Rate limit:** lookupLimiter (20 per 15 min)
+**Rate limit:** lookupLimiter (6000 per 15 min per address)
 
 **Validation:** `institutionId` must match `^[A-Za-z0-9_-]{3,50}$` (normalised to upper case); anything else returns 400. The email is masked.
 
@@ -111,7 +111,7 @@ Look up a member in the institutional directory. Proxies to institution-api `GET
 
 ### `POST /api/users/send-otp`
 
-Send OTP to the member's institutional email.
+Send an 8-digit code to the member's institutional email.
 
 **Auth:** none
 
@@ -140,7 +140,7 @@ Verify the OTP code. Required before registration. An ID that is already registe
 **Body:**
 
 ```json
-{ "institutionId": "STU00001", "code": "123456" }
+{ "institutionId": "STU00001", "code": "12345678" }
 ```
 
 **Response 200:**
@@ -258,7 +258,7 @@ Get the current authenticated user's profile.
 
 ### `POST /api/users/me/signing-key/code`
 
-Email a 6-digit code to the logged-in voter. The code is needed to replace
+Email an 8-digit code to the logged-in voter. The code is needed to replace
 the signing key (new device, or browser storage was cleared).
 
 **Auth:** required. **Rate limit:** `userCodeLimiter` (10 per 15 minutes per user).
@@ -279,7 +279,7 @@ cannot be used to vote twice. The change is written to the audit log
 ```json
 {
   "password": "account password",
-  "code": "123456",
+  "code": "12345678",
   "publicKey": "base64 SPKI DER, ECDSA P-256"
 }
 ```
@@ -294,7 +294,7 @@ Change the password of the logged-in user (voter or admin). Every session issued
 
 **Auth:** required. **Rate limit:** `changePasswordLimiter`.
 
-**Body:** `{ "currentPassword": "...", "newPassword": "..." }`. The new password follows the registration rules (8+ characters with upper case, lower case and a digit) and must differ from the current one.
+**Body:** `{ "currentPassword": "...", "newPassword": "..." }`. The new password follows the registration rules (8-255 characters with upper case, lower case and a digit) and must differ from the current one.
 
 **Response 200:** `{ "message": "Password changed. Please log in again." }`
 
@@ -581,7 +581,7 @@ Cast a vote. The client encrypts the ballot with the election key and signs the 
 
 ### Vote Lifecycle
 
-1. `POST /api/users/institution-lookup/:id` — verify member exists
+1. `GET /api/users/institution-lookup/:id` — verify member exists
 2. `POST /api/users/send-otp` — get OTP email
 3. `POST /api/users/verify-otp` — confirm OTP
 4. `POST /api/users/register` — create account (keys generated client-side)

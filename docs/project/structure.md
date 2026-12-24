@@ -181,6 +181,7 @@
                 ├── 005_audit_hmac_columns.js
                 ├── 006_password_changed_at.js
                 ├── 007_admin_audit_chain.js
+                ├── 008_user_email_length.js
             └── 📁routes
                 └── 📁elections
                     ├── candidates.js
@@ -191,9 +192,6 @@
                 ├── elections.js
                 ├── users.js
             └── 📁scripts
-                └── 📁check
-                    ├── check-elections.js
-                    ├── check-users.js
                 ├── create-admin.js
                 ├── migrate.js
                 ├── seed.js

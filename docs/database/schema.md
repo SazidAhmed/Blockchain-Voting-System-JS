@@ -26,7 +26,7 @@ Registered voters and administrators.
 | `username`               | VARCHAR(100) | NOT NULL                    | Login username                               |
 | `password`               | VARCHAR(60)  | NOT NULL                    | Bcrypt hash                                  |
 | `role`                   | ENUM         | NOT NULL                    | student, teacher, staff, board_member, admin |
-| `email`                  | VARCHAR(100) | UNIQUE, NOT NULL            |                                              |
+| `email`                  | VARCHAR(120) | UNIQUE, NOT NULL            |                                              |
 | `public_key`             | TEXT         |                             | ECDSA P-256 public key for signing votes     |
 | `encrypted_profile_blob` | TEXT         |                             | AES-256-GCM encrypted PII                    |
 | `registration_status`    | ENUM         | DEFAULT 'pending'           | pending, verified, active, suspended         |
@@ -134,7 +134,7 @@ One-time password codes for voter registration.
 | ---------------- | --------------- | ------------------ | ---------------------------------------- |
 | `id`             | BIGINT UNSIGNED | PK, AUTO_INCREMENT | Surrogate key (avoids string clustering) |
 | `institution_id` | VARCHAR(64)     | UNIQUE, NOT NULL   | University ID, or `RESET:<ID>` for a password reset code |
-| `code`           | VARCHAR(10)     | NOT NULL           | 6-digit OTP (8 digits for `RESET:` keys) |
+| `code`           | VARCHAR(10)     | NOT NULL           | 8-digit OTP                              |
 | `email`          | VARCHAR(255)    | NOT NULL           | Email for OTP delivery                   |
 | `expires_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
 | `created_at`     | BIGINT          | NOT NULL           | Unix timestamp in milliseconds           |
