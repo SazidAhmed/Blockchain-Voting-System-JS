@@ -39,7 +39,8 @@ check_pattern() {
 
   if [ -n "$REAL_HITS" ]; then
     echo -e "${RED}⚠ SECRET FOUND${NC} in $file ($label)"
-    echo -e "$REAL_HITS" | head -3 | sed 's/^/    /'
+    # Line numbers only: this output also goes to CI logs
+    echo -e "$REAL_HITS" | sed -n 's/^\([0-9][0-9]*\):.*/    line \1/p' | head -3
     FOUND=1
   fi
 }

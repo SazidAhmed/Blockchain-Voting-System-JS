@@ -144,17 +144,7 @@ Hardened for production. Key differences from main:
 - **SMTP is required:** `SMTP_*` are passed to the backend but not `:?` required, so compose still starts without them. Without a working SMTP setup, registration codes cannot be sent and no voter can register. Check the backend log after start.
 - **Nginx reverse proxy** with SSL termination
 
-```nginx
-# infra/docker/nginx/nginx.conf
-events { worker_connections 1024; }
-http {
-  server {
-    listen 80;
-    location / { proxy_pass http://frontend:5173; }
-    location /api/ { proxy_pass http://backend:3000; }
-  }
-}
-```
+The configuration is `infra/docker/nginx/nginx.conf`: port 80 redirects to HTTPS, `/` goes to the voter app, `/admin/` to the admin panel and `/api/` to the backend. Container addresses are looked up again every 10 seconds, so a rebuilt container is found without restarting nginx.
 
 Nginx expects SSL certs in `./nginx/ssl/` and logs in `./nginx/logs/`.
 
