@@ -1,5 +1,5 @@
 // Chain validation, signing keys and metrics, in one process.
-// Run with: node --test tests/unit/   (needs `npm ci` in services/blockchain-node and services/backend)
+// Run with: node --test "tests/unit/*.test.js"   (needs `npm ci` in services/blockchain-node and services/backend)
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

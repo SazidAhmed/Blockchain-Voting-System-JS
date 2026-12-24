@@ -1,7 +1,7 @@
 // OTP rules: 3 attempts (also with concurrent guesses), expiry, 60 s cooldown,
 // single-use registration token. In-memory stand-in for the otp_codes table;
 // every query yields to the event loop first so concurrent calls interleave.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const { stubDb, loadBackend, tick } = require("./accounts-helpers");

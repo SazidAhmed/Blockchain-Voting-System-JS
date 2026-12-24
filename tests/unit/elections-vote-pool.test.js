@@ -4,7 +4,7 @@
 // of them waited for one more, and the backend froze for good.
 // The pool below follows mysql2: 25 connections, a FIFO queue of 1000, no
 // acquire timeout, and row locks held until commit or rollback.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

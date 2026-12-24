@@ -1,4 +1,4 @@
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 // Needs `npm ci` in services/blockchain-node (LevelDB). No Docker required.
 const test = require("node:test");
 const assert = require("node:assert");

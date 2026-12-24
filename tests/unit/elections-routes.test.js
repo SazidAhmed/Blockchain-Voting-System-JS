@@ -1,6 +1,6 @@
 // Loads the real election route files with a stubbed pool: /my-votes must not
 // be read as an election ID, and /admin/all must keep its columns.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

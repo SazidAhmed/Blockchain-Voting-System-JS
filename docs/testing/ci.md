@@ -11,7 +11,7 @@ Triggers on push/PR to `main` or `dev`. Runs:
    - JS syntax check (`scripts/check-syntax.sh`)
    - Branch name validation (`scripts/check-branch-name.sh`)
    - `.env.example` check (`scripts/check-env-example.sh`)
-   - Unit tests (`node --test tests/unit/`)
+   - Unit tests (`node --test "tests/unit/*.test.js"`)
    - Docker build of `docker-compose.yml`, using a throwaway env file with
      generated secrets (your own `.env` is not read or changed)
    - Config check and Docker build of the production stack (`docker-compose.prod.yml`)

@@ -1,5 +1,5 @@
 // Which session cookie auth reads, and which one logout clears (contract 1).
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const { stubDb, loadBackend, backendRequire } = require("./accounts-helpers");

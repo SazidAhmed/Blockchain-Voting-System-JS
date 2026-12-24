@@ -2,7 +2,7 @@
 // already been used" because an earlier request reached the ledger but its
 // database commit failed. The ledger's version of the vote must be copied to
 // votes_meta, the voter marked as voted, and the connection returned.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

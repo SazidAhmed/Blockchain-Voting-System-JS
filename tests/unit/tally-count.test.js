@@ -1,5 +1,5 @@
 // The tally asks the node for the vote count first and downloads the votes
-// only when the count is new or changed. Run with: node --test tests/unit/
+// only when the count is new or changed. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

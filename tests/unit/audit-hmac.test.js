@@ -1,6 +1,6 @@
 // Audit log hashes: HMAC round trip, tampering, removed rows, legacy rows,
 // failed admin rows, the write queue. No MySQL: a fake pool mimics what the
-// tables do to values. Run with: node --test tests/unit/
+// tables do to values. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

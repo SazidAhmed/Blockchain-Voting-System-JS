@@ -2,7 +2,7 @@
 
 ## Integration-Only Testing
 
-Unit tests use Node's built-in runner (`node --test tests/unit/`, see [running-tests.md](running-tests.md)); `npm test` is still a stub in all services. All other testing is integration-only via shell scripts against a running Docker stack.
+Unit tests use Node's built-in runner (`node --test "tests/unit/*.test.js"`, see [running-tests.md](running-tests.md)); `npm test` is still a stub in all services. All other testing is integration-only via shell scripts against a running Docker stack.
 
 ## 6 Test Categories
 

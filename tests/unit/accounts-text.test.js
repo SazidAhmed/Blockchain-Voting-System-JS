@@ -1,6 +1,6 @@
 // Election text is stored as typed (no escape() on input) and old rows are
 // repaired by decoding exactly what validator.js produced.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

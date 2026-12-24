@@ -1,5 +1,5 @@
 // Directory form limits must match the institution_members column sizes.
-// Run with: node --test tests/unit/   (needs `npm ci` in services/backend)
+// Run with: node --test "tests/unit/*.test.js"   (needs `npm ci` in services/backend)
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

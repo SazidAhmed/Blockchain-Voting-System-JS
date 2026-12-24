@@ -1,5 +1,5 @@
 // institution-api must not fill the voter directory with sample members in production.
-// Run with: node --test tests/unit/   (no database: the pool is replaced by a stub)
+// Run with: node --test "tests/unit/*.test.js"   (no database: the pool is replaced by a stub)
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

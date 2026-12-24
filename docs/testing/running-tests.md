@@ -5,7 +5,7 @@
 ```bash
 (cd services/blockchain-node && npm ci)
 (cd services/backend && npm ci)
-node --test tests/unit/
+node --test "tests/unit/*.test.js"
 ```
 
 Uses Node's built-in test runner.

@@ -1,6 +1,6 @@
 // The backend signs ledger vote transactions and every node verifies them.
 // The two services keep separate copies of the signing format; if they drift
-// apart, every vote is rejected. Run with: node --test tests/unit/
+// apart, every vote is rejected. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

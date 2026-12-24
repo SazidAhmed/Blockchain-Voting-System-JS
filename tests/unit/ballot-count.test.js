@@ -1,5 +1,5 @@
 // The tally decides the election result. These are the rules a ledger vote
-// must pass to be counted. Run with: node --test tests/unit/
+// must pass to be counted. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

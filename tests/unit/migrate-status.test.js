@@ -1,5 +1,5 @@
 // migrate:status must show applied .sql and .js migrations as applied.
-// Run with: node --test tests/unit/   (needs `npm ci` in services/backend; no database: stubbed)
+// Run with: node --test "tests/unit/*.test.js"   (needs `npm ci` in services/backend; no database: stubbed)
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

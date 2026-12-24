@@ -1,5 +1,5 @@
 // Two real blockchain-node processes talking over Socket.IO.
-// Run with: node --test tests/unit/   (needs `npm ci` in services/blockchain-node and services/backend)
+// Run with: node --test "tests/unit/*.test.js"   (needs `npm ci` in services/blockchain-node and services/backend)
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

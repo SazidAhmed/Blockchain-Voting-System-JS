@@ -1,5 +1,5 @@
 // scripts/create-admin.js: ID and password rules, duplicate refusal, hashing.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

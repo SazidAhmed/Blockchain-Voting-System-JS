@@ -1,6 +1,6 @@
 // Suspended accounts, password change and reset, run through the real auth
 // middleware and users routes with an in-memory stand-in for MySQL.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

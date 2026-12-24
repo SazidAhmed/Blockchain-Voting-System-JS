@@ -2,7 +2,7 @@
 // (services/frontend/src/services/crypto.js) and must be timestamped with the
 // server time, never the device clock. A voter whose clock is more than 2
 // minutes fast or 15 minutes slow could not vote before.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const { test, after } = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

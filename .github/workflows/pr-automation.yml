@@ -84,7 +84,7 @@ jobs:
               '',
               'Build, tests and security scan: see the checks on this PR.',
               '',
-              // Read PR fields from the event payload instead of ${{ }} so
+              // Read PR fields from the event payload, not a workflow expression, so
               // they are data, not code spliced into this script
               `> PR by @${context.payload.pull_request.user.login}`,
               `> Target: **${context.payload.pull_request.base.ref}**`,

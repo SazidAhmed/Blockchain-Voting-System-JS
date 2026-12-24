@@ -1,7 +1,7 @@
 // CSRF, admin access, per-account limiter keys, the directory lookup ceiling,
 // signing-key replacement and registration, run through the real middleware and
 // users routes with a stand-in MySQL and institutional directory.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");

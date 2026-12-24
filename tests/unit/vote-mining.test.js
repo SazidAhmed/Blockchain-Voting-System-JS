@@ -1,7 +1,7 @@
 // Mining after a vote: the voter gets the answer once the vote is committed,
 // without waiting for /mine, and a burst of votes shares one mining loop that
 // runs one more round for the votes that arrived during a round.
-// Run with: node --test tests/unit/
+// Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const { setupVoteRoute, until, sleep } = require("./vote-route-helpers");

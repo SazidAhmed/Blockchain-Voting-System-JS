@@ -1,6 +1,6 @@
 // Election rules of the admin routes against a stub database: status changes,
 // release, candidate changes, audit log filters, the list without a tally and
-// the tally's integrity flag. Run with: node --test tests/unit/
+// the tally's integrity flag. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

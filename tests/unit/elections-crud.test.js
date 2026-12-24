@@ -1,6 +1,6 @@
 // Election create and delete against a stub database that keeps transactions
 // apart: nothing is saved until commit, and every connection taken must be
-// given back. Run with: node --test tests/unit/
+// given back. Run with: node --test "tests/unit/*.test.js"
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

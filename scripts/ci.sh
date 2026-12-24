@@ -43,7 +43,7 @@ unit_tests() {
   # The node tests need LevelDB and the backend tests its packages; nothing here needs Docker
   (cd services/blockchain-node && npm ci --no-audit --no-fund >/dev/null) &&
     (cd services/backend && npm ci --no-audit --no-fund >/dev/null) &&
-    node --test tests/unit/
+    node --test "tests/unit/*.test.js"
 }
 run_step "Unit tests"         unit_tests
 

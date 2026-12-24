@@ -54,7 +54,7 @@ bash scripts/run-all-checks.sh
 
 ## Testing
 
-Unit tests use Node's built-in runner (no framework, `npm test` is still a stub): `node --test tests/unit/` (needs `npm ci` in `services/blockchain-node`). Integration tests are shell scripts:
+Unit tests use Node's built-in runner (no framework, `npm test` is still a stub): `node --test "tests/unit/*.test.js"` (needs `npm ci` in `services/blockchain-node`). Integration tests are shell scripts:
 
 - `tests/run-tests.sh` — interactive test runner (menu or `all` to run everything)
 - `tests/categories/smoke-test.sh` — quick smoke test (health, login, vote, double-vote)

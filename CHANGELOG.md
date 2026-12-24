@@ -61,7 +61,7 @@ All notable changes to this project are recorded here.
   routes must answer 401 without an API key.
 - CI validates and builds the production compose stack.
 
-- Unit tests (`node --test tests/unit/`): the backend and the blockchain node
+- Unit tests (`node --test "tests/unit/*.test.js"`): the backend and the blockchain node
   must agree on the vote signing format, and node storage must survive restarts.
 
 - Voters can vote from a new device. When a browser has no voting keys, the
@@ -255,6 +255,9 @@ All notable changes to this project are recorded here.
 - The backend and institution-api could not log in to MySQL 8.4 on a fresh
   start, because the current `mysql2` refuses its default login without TLS. The
   settings are now in one file, `services/backend/config/dbConnection.js`.
+- CI never ran the unit tests: Node 24 does not accept a folder after
+  `node --test`. The pull request checks never ran either, because of a syntax
+  error in `pr-automation.yml`.
 - Production could not start: the health check of institution-api could never
   pass, so the backend waited for it forever. On ARM servers the blockchain
   nodes also crashed; their production image is now based on Debian, not Alpine.

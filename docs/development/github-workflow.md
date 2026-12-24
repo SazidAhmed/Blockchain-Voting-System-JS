@@ -469,7 +469,7 @@ cd services/frontend && npm install && npm run dev
 
 ## Testing Workflow
 
-Unit tests run with `node --test tests/unit/`. Integration tests are run via the interactive runner:
+Unit tests run with `node --test "tests/unit/*.test.js"`. Integration tests are run via the interactive runner:
 
 ```bash
 # Interactive menu
