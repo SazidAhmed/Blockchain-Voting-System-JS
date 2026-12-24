@@ -91,8 +91,7 @@ All notable changes to this project are recorded here.
   Voting answers "try again" while node 1 is stopped.
 
 - Docker images and CI use Node 24, MySQL 8.4 LTS and nginx 1.30. Node 20 and
-  MySQL 8.0 no longer get security fixes. The new images are not built or run
-  yet.
+  MySQL 8.0 no longer get security fixes.
 - Votes are confirmed as soon as they are saved. Mining runs afterwards, one run
   at a time. Before, voters waited for it, and slow mining could turn an
   accepted vote into an error.
@@ -144,8 +143,7 @@ All notable changes to this project are recorded here.
   backups still restore.
 - Production: the admin panel image is built with `VITE_BASE_PATH=/admin/` and
   nginx strips the `/admin/` prefix. MySQL `innodb_buffer_pool_size` is 512M
-  in the dev, test and prod stacks. Not run yet: the production stack is still
-  untested.
+  in the dev, test and prod stacks.
 - Compose files: the four blockchain-node blocks and the logging blocks share
   YAML anchors. The resolved config is the same apart from the changes listed
   here.
@@ -162,7 +160,6 @@ All notable changes to this project are recorded here.
   `VITE_API_BASE_URL` at build time (it was ignored, so bundles pointed at
   `localhost`). The reverse proxy joins the network the two apps are on.
   Backend, institution-api and blockchain-node install without dev packages.
-  The production stack is untested since these changes.
 - CI: the Trivy action is pinned to a commit and fails the job on fixable
   HIGH or CRITICAL findings; SARIF upload uses `codeql-action` v4. The PR
   summary comment no longer shows a green tick for the build and the security
@@ -255,6 +252,15 @@ All notable changes to this project are recorded here.
 
 ### Fixed
 
+- The backend and institution-api could not log in to MySQL 8.4 on a fresh
+  start, because the current `mysql2` refuses its default login without TLS. The
+  settings are now in one file, `services/backend/config/dbConnection.js`.
+- Production could not start: the health check of institution-api could never
+  pass, so the backend waited for it forever. On ARM servers the blockchain
+  nodes also crashed; their production image is now based on Debian, not Alpine.
+- Loki and Promtail stopped at startup because of wrong settings.
+- A new installation with Docker Desktop on macOS stopped at the first start:
+  MySQL could not run `000_institution_db.sh`.
 - "Forgot password" failed with a CSRF error on the first click in a fresh
   browser.
 - `docker-start.bat` deleted all users on every rebuild. It no longer runs the
@@ -312,8 +318,7 @@ All notable changes to this project are recorded here.
   election.
 - Audit events could be lost when two were written at once, and "Verify"
   failed with an error for failed actions.
-- Production nginx lacked the rights it needs to start. Not run yet: the
-  production stack is still untested.
+- Production nginx lacked the rights it needs to start.
 - The blockchain dashboard showed fixed numbers for nodes and votes.
 
 - A failed vote (503, 429, network error) no longer replaces the vote form

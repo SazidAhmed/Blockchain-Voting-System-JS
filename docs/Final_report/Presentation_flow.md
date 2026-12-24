@@ -691,7 +691,7 @@ docker compose restart
 
 **Monitoring (after running ./docker-monitoring-start.sh):**
 
-- Grafana: <http://localhost:3030> (admin/admin)
+- Grafana: <http://localhost:3030> (admin / GRAFANA_ADMIN_PASSWORD from .env)
 - Prometheus: <http://localhost:9090>
 - cAdvisor: <http://localhost:8081>
 - Node Exporter: <http://localhost:9100/metrics>

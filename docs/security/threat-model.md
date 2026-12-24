@@ -35,7 +35,7 @@ Threat model for the Blockchain Voting System covering attack surfaces across fr
 | CORS             | Restricted origins (`localhost:5173`, `localhost:5174`)            | `services/backend/index.js`                 |
 | Auth             | JWT with ECDSA verification, middleware on all protected routes    | `services/backend/middleware/`              |
 | Input validation | express-validator on all endpoints (type, length, pattern, escape) | `services/backend/middleware/validation.js` |
-| Rate limiting    | Registration: 5/15min, Login: 10/15min, Voting: 10/hour            | Backend middleware                          |
+| Rate limiting    | Registration: 5/15min, Login: 30 failed/15min, Voting: 10/hour            | Backend middleware                          |
 | Request limits   | 1MB body limit, 30s timeout                                        | `services/backend/index.js`                 |
 | Mutation locking | Elections locked after activation (403 on candidate add/delete)    | `services/backend/routes/elections.js`      |
 

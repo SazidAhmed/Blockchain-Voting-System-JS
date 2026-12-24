@@ -140,7 +140,7 @@ Hardened for production. Key differences from main:
 - **No source code bind mounts** — only the migration scripts and the nginx config, certificates and logs
 - **Frontend uses** `Dockerfile.prod` (static build, not dev server). The voter app and admin panel images are built on `nginxinc/nginx-unprivileged`: nginx runs as the `nginx` user, not root, and listens on **8080** inside the container. `VITE_API_BASE_URL` (and `VITE_FRONTEND_URL` for the admin panel) are passed as build args and baked into the bundle. The admin panel is built with `VITE_BASE_PATH=/admin/` and served under `/admin/`; nginx strips the prefix.
 - **Backend, institution-api and blockchain-node** production images install with `npm ci --omit=dev`.
-- **Not verified end to end:** the production stack has not been started since these changes. Start it on a staging host before real use.
+- **Checked on 2026-12-24** on one ARM machine with test secrets: start of the full stack with monitoring, access through nginx, rebuilding the backend, backup and restore. Not checked: real certificates and sending email.
 - **SMTP is required:** `SMTP_*` are passed to the backend but not `:?` required, so compose still starts without them. Without a working SMTP setup, registration codes cannot be sent and no voter can register. Check the backend log after start.
 - **Nginx reverse proxy** with SSL termination
 
