@@ -107,7 +107,7 @@ const changePasswordLimiter = createLimiter({
 });
 
 // Public password reset. Besides the address ceiling, each ID has its own
-// budget whatever the address: the code is only 6 digits, so guesses from many
+// budget whatever the address: the code is short enough to guess, so tries from many
 // addresses must not add up. The price is that a stranger can use up the
 // budget of an ID and delay that one reset by 15 minutes; nothing else.
 const idKey = (req) =>
@@ -131,10 +131,11 @@ const resetLimiter = [
   }),
 ];
 
-// Public directory lookup proxy: limited to slow directory enumeration
+// Public directory lookup proxy: limited to slow directory enumeration. Every
+// registering voter needs it, so it is as high as the other address ceiling.
 const lookupLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  max: envInt("RATE_LIMIT_LOOKUP_MAX", 100),
+  max: envInt("RATE_LIMIT_LOOKUP_MAX", 6000),
   message: "Too many directory lookups. Please try again after 15 minutes.",
 });
 

@@ -29,6 +29,8 @@ const newPasswordRules = (field) =>
     .withMessage("Password is required")
     .isLength({ min: 8 })
     .withMessage("Password must be at least 8 characters")
+    .isLength({ max: 255 })
+    .withMessage("Password too long")
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
     .withMessage("Password must contain uppercase, lowercase, and number");
 

@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS users (
     username VARCHAR(100) NOT NULL,
     password VARCHAR(60) NOT NULL COMMENT 'Bcrypt hashed password (60 chars)',
     role ENUM('student', 'teacher', 'staff', 'board_member', 'admin') NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
+    email VARCHAR(120) UNIQUE NOT NULL,
     public_key TEXT COMMENT 'User public key for signing votes',
     
     encrypted_profile_blob TEXT COMMENT 'Encrypted PII data',
