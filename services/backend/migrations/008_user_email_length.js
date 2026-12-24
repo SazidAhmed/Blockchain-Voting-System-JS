@@ -6,15 +6,10 @@
 // upgrades EXISTING databases (npm run migrate). Idempotent.
 require("dotenv").config();
 const mysql = require("mysql2/promise");
+const dbConnection = require("../config/dbConnection");
 
 async function main() {
-  const conn = await mysql.createConnection({
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "voting_db",
-  });
+  const conn = await mysql.createConnection(dbConnection);
   try {
     const [[email]] = await conn.query(
       `SELECT CHARACTER_MAXIMUM_LENGTH

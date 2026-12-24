@@ -1,6 +1,9 @@
-# Sourced by the MySQL image on the first start of an empty data volume
-# (this folder is mounted as /docker-entrypoint-initdb.d). Keep this file
-# non-executable: the image then sources it, which provides docker_process_sql.
+#!/bin/bash
+# Run by the MySQL image on the first start of an empty data volume (this
+# folder is mounted as /docker-entrypoint-initdb.d). Keep this file executable:
+# Docker Desktop on macOS reports every mounted file as executable, so the image
+# tries to run it and a non-executable file stops the first start. It also works
+# when the image sources it instead.
 #
 # Creates the institutional directory database for institution-api and lets
 # the application user read and write it, so that service never needs the
@@ -8,6 +11,8 @@
 #
 # A data volume that already exists is not touched. To add the database to
 # one by hand, run the statements below as root with the names filled in.
+
+set -e
 
 : "${INSTITUTION_DB_NAME:?INSTITUTION_DB_NAME must be set on the mysql service}"
 : "${MYSQL_USER:?MYSQL_USER must be set on the mysql service}"
@@ -19,7 +24,7 @@ case "${INSTITUTION_DB_NAME}${MYSQL_USER}" in
     ;;
 esac
 
-docker_process_sql <<SQL
+MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot <<SQL
 CREATE DATABASE IF NOT EXISTS \`${INSTITUTION_DB_NAME}\`
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 

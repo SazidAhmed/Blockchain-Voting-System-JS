@@ -95,7 +95,7 @@ full_reset() {
   local old
   old=$(docker ps -aq --filter label=com.docker.compose.project=docker --filter name=voting-test- 2>/dev/null)
   [ -z "$old" ] || docker rm -f $old >/dev/null
-  docker compose -f "$COMPOSE_FILE" up -d --build 2>/dev/null
+  docker compose -f "$COMPOSE_FILE" up -d --build --quiet-build
   echo -n "Waiting for backend..."
   for i in $(seq 1 30); do
     if curl -s -o /dev/null -w "" "$BACKEND_HOST/health" 2>/dev/null; then

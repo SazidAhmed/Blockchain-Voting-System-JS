@@ -13,6 +13,7 @@
 // columns for good, so take a backup first (infra/scripts/docker-backup.sh).
 require("dotenv").config();
 const mysql = require("mysql2/promise");
+const dbConnection = require("../config/dbConnection");
 
 // Children before the tables they reference
 const TABLES = [
@@ -31,13 +32,7 @@ const USER_COLUMNS = [
 ];
 
 async function main() {
-  const conn = await mysql.createConnection({
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "voting_db",
-  });
+  const conn = await mysql.createConnection(dbConnection);
   try {
     await conn.query("DROP VIEW IF EXISTS v_node_health");
     for (const table of TABLES) {

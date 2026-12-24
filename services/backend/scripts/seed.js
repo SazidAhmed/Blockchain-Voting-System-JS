@@ -6,6 +6,7 @@
  */
 
 const mysql = require('mysql2/promise');
+const dbConnection = require('../config/dbConnection');
 const { hashPassword } = require('../utils/password');
 const crypto = require('crypto');
 require('dotenv').config();
@@ -19,13 +20,7 @@ class DatabaseSeeder {
   }
 
   async connect() {
-    this.connection = await mysql.createConnection({
-      host: process.env.DB_HOST || 'localhost',
-      port: process.env.DB_PORT || 3306,
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'voting_db'
-    });
+    this.connection = await mysql.createConnection(dbConnection);
     console.log('✓ Connected to database');
   }
 

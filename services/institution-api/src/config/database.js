@@ -14,6 +14,9 @@ function getPool() {
       user: process.env.DB_USER,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_NAME,
+      // MySQL 8.4 logins need the server's key, which mysql2 fetches without TLS
+      // only when told to. Safe on a private network such as the Docker one.
+      allowPublicKeyRetrieval: true,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 50,

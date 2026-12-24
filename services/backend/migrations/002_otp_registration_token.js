@@ -12,15 +12,10 @@
 // ADD COLUMN IF NOT EXISTS).
 require("dotenv").config();
 const mysql = require("mysql2/promise");
+const dbConnection = require("../config/dbConnection");
 
 async function main() {
-  const conn = await mysql.createConnection({
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "voting_db",
-  });
+  const conn = await mysql.createConnection(dbConnection);
   try {
     const [cols] = await conn.query(
       "SELECT COLUMN_NAME, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'otp_codes'",

@@ -6,6 +6,7 @@
 const fs = require('fs').promises;
 const path = require('path');
 const mysql = require('mysql2/promise');
+const dbConnection = require('../config/dbConnection');
 require('dotenv').config();
 
 // Key stored in schema_migrations: the file name without its .sql or .js extension
@@ -24,18 +25,15 @@ class MigrationRunner {
    */
   async connect() {
     // First connect without database to create it if needed
+    const { database: dbName, ...server } = dbConnection;
     const config = {
-      host: process.env.DB_HOST || 'localhost',
-      port: process.env.DB_PORT || 3306,
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || '',
+      ...server,
       multipleStatements: true // Allow multiple SQL statements
     };
 
     this.connection = await mysql.createConnection(config);
     
     // Create database if it doesn't exist
-    const dbName = process.env.DB_NAME || 'voting_db';
     await this.connection.query(`CREATE DATABASE IF NOT EXISTS ${dbName}`);
     await this.connection.query(`USE ${dbName}`);
     

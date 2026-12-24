@@ -128,15 +128,13 @@ The seeder deletes users, votes and audit logs first. It refuses to run when `NO
 
 ## Connection Config
 
+The connection allows MySQL to send its login key without TLS (`allowPublicKeyRetrieval`). That is safe on the private Docker network. If MySQL runs on another host, use the `ssl` option instead.
+
 `services/backend/config/db.js`:
 
 ```js
 const pool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
-  port: process.env.DB_PORT || 3306,
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",
-  database: process.env.DB_NAME || "voting_db",
+  ...dbConnection, // host, port, user, password, database: config/dbConnection.js
   waitForConnections: true,
   connectionLimit: 25,
   queueLimit: 1000,

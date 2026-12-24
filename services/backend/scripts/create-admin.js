@@ -14,6 +14,7 @@
 
 const crypto = require("crypto");
 const mysql = require("mysql2/promise");
+const dbConnection = require("../config/dbConnection");
 require("dotenv").config();
 const { normalizeInstitutionId } = require("../utils/institutionId");
 const { hashPassword } = require("../utils/password");
@@ -97,13 +98,7 @@ async function createAdmin(connection, options) {
 
 async function main() {
   const options = readOptions(process.env, process.argv.slice(2));
-  const connection = await mysql.createConnection({
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "voting_db",
-  });
+  const connection = await mysql.createConnection(dbConnection);
   try {
     const admin = await createAdmin(connection, options);
     console.log(`Created admin ${admin.institutionId} (${admin.email}), user #${admin.id}`);
