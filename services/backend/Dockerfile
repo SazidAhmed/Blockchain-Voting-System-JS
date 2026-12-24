@@ -18,7 +18,7 @@ COPY . .
 
 # Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-RUN mkdir -p /app/keys && chown -R appuser:appgroup /app
+RUN chown -R appuser:appgroup /app
 
 USER appuser
 

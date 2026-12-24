@@ -2,6 +2,11 @@
 # Test stack (self-contained, no .env needed): MySQL, 4 blockchain nodes, backend,
 #   frontend, admin-panel, institution-api, phpMyAdmin. All ports default to 3xxx/4xxx range.
 
+# Own project name, so that starting or removing the test stack never touches the
+# dev or production containers. Those two keep the default name (the folder,
+# "docker"): renaming them would orphan their existing data volumes.
+name: voting-test
+
 x-logging-3: &logging-3
   driver: json-file
   options:
@@ -291,8 +296,6 @@ services:
       ADMIN_PANEL_URL: http://localhost:${TEST_ADMIN_PANEL_PORT:-5176}
       INSTITUTION_API_URL: http://voting-test-institution-api:${TEST_INSTITUTION_PORT:-4005}
       CORS_ALLOWED_ORIGINS: ${TEST_CORS_ALLOWED_ORIGINS:-http://localhost:5175,http://localhost:5176}
-    volumes:
-      - ../../services/backend/keys:/app/keys
     depends_on:
       mysql:
         condition: service_healthy
@@ -318,7 +321,7 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: sh -c "npm run migrate && npm start"
+    command: sh -c "npm run migrate && exec node index.js"
     logging: *logging-3
     cap_drop:
       - ALL

@@ -294,8 +294,6 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@university.edu}
     ports:
       - "127.0.0.1:${BACKEND_PORT}:${BACKEND_PORT}"
-    volumes:
-      - ../../services/backend/keys:/app/keys:ro
     depends_on:
       mysql:
         condition: service_healthy
@@ -319,7 +317,7 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: sh -c "npm run migrate && node index.js"
+    command: sh -c "npm run migrate && exec node index.js"
     logging: *logging-5
     cap_drop:
       - ALL

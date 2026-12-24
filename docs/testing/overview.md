@@ -33,7 +33,9 @@ Tests run against a separate Docker stack using offset ports — no interference
 | Frontend         | 5173      | 5175      |
 | Institution API  | 4000      | 4005      |
 
-Defined in `infra/docker/docker-compose.test.yml`. Separate network (`voting-test-network`) and volumes.
+Defined in `infra/docker/docker-compose.test.yml`, which sets its own Compose project name, `voting-test`: separate containers, images, networks (`voting-test_backend-net`, `voting-test_frontend-net`) and volumes.
+
+Test containers created before the project had its own name keep the fixed container names and block `up`. `tests/run-tests.sh all` removes them; by hand: `docker rm -f $(docker ps -aq --filter name=voting-test-)`. Do not use `docker compose -p docker ... down` with the test file: it would remove the development containers.
 
 ## Interactive Runner
 

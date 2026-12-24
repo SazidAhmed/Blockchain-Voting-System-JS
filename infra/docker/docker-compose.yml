@@ -295,8 +295,6 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-University Voting System}
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-noreply@university.edu}
-    volumes:
-      - ../../services/backend/keys:/app/keys:ro
     depends_on:
       mysql:
         condition: service_healthy
@@ -322,7 +320,7 @@ services:
       timeout: 10s
       retries: 5
       interval: 15s
-    command: sh -c "npm run migrate && npm start"
+    command: sh -c "npm run migrate && exec node index.js"
     logging: *logging-3
     cap_drop:
       - ALL
