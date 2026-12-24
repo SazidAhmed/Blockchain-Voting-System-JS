@@ -7,11 +7,7 @@ const crypto = require("crypto");
  * cryptographic hash of a data block, and every non-leaf node is labelled with the
  * cryptographic hash of the labels of its child nodes.
  *
- * Benefits:
- * - Efficient verification of data integrity
- * - Minimal proof size (O(log n))
- * - Tamper-proof vote batching
- * - Allows verification without revealing all votes
+ * The root goes into the block hash, so changing any transaction is detected.
  */
 
 class MerkleNode {
@@ -115,110 +111,6 @@ class MerkleTree {
   }
 
   /**
-   * Generate a Merkle proof for a specific data item
-   * @param {*} data - The data item to generate proof for
-   * @returns {Object|null} - Proof object containing path and siblings, or null if not found
-   */
-  getProof(data) {
-    const targetHash = this.hash(data);
-    const proof = {
-      leaf: targetHash,
-      path: [], // Array of {hash, position: 'left' | 'right'}
-      root: this.getRoot(),
-    };
-
-    // Find the leaf node index
-    const leafIndex = this.leaves.findIndex((leaf) => leaf.hash === targetHash);
-    if (leafIndex === -1) {
-      return null; // Data not found in tree
-    }
-
-    // Build proof by traversing from leaf to root
-    let currentIndex = leafIndex;
-    let currentLevel = this.leaves;
-
-    while (currentLevel.length > 1) {
-      const nextLevel = [];
-      const proofLevel = [];
-
-      for (let i = 0; i < currentLevel.length; i += 2) {
-        const left = currentLevel[i];
-        const right =
-          i + 1 < currentLevel.length ? currentLevel[i + 1] : currentLevel[i];
-
-        // If current node is part of the path
-        if (i === currentIndex || i + 1 === currentIndex) {
-          if (i === currentIndex) {
-            // Current node is left, sibling is right
-            proofLevel.push({
-              hash: right.hash,
-              position: "right",
-            });
-          } else {
-            // Current node is right, sibling is left
-            proofLevel.push({
-              hash: left.hash,
-              position: "left",
-            });
-          }
-        }
-
-        const parentHash = this.combineHashes(left.hash, right.hash);
-        nextLevel.push(new MerkleNode(parentHash, left, right));
-      }
-
-      // Update current index for next level
-      currentIndex = Math.floor(currentIndex / 2);
-      currentLevel = nextLevel;
-
-      // Add proof level if we found siblings
-      if (proofLevel.length > 0) {
-        proof.path.push(proofLevel[0]);
-      }
-    }
-
-    return proof;
-  }
-
-  /**
-   * Verify a Merkle proof
-   * @param {*} data - The original data
-   * @param {Object} proof - The proof object from getProof()
-   * @param {string} expectedRoot - The expected root hash (optional, uses tree root if not provided)
-   * @returns {boolean} - True if proof is valid
-   */
-  verifyProof(data, proof, expectedRoot = null) {
-    if (!proof || !proof.path || !proof.leaf) {
-      return false;
-    }
-
-    const rootToVerify = expectedRoot || this.getRoot();
-    if (!rootToVerify) {
-      return false;
-    }
-
-    // Start with the leaf hash
-    let currentHash = this.hash(data);
-
-    // Verify that the computed leaf hash matches the proof
-    if (currentHash !== proof.leaf) {
-      return false;
-    }
-
-    // Walk up the tree using the proof path
-    for (const sibling of proof.path) {
-      if (sibling.position === "left") {
-        currentHash = this.combineHashes(sibling.hash, currentHash);
-      } else {
-        currentHash = this.combineHashes(currentHash, sibling.hash);
-      }
-    }
-
-    // Verify that we arrived at the expected root
-    return currentHash === rootToVerify;
-  }
-
-  /**
    * Get the depth of the tree
    * @returns {number} - Tree depth (0 for single node)
    */
@@ -238,9 +130,7 @@ class MerkleTree {
    */
   getStats() {
     return {
-      leafCount: this.leaves.length,
       depth: this.getDepth(),
-      root: this.getRoot(),
       proofSize: Math.ceil(Math.log2(this.leaves.length)), // Theoretical proof size in hashes
     };
   }
@@ -269,5 +159,4 @@ class MerkleTree {
 
 module.exports = {
   MerkleTree,
-  MerkleNode,
 };

@@ -231,7 +231,7 @@ test("average block time is the mean gap between consecutive blocks", () => {
   try {
     for (const offset of [0, 2000, 6000]) {
       now = 1_000_000 + offset;
-      monitor.recordBlockProduced({ index: 1 });
+      monitor.recordBlockProduced();
     }
   } finally {
     Date.now = realNow;
@@ -239,5 +239,47 @@ test("average block time is the mean gap between consecutive blocks", () => {
   const peers = { getStats: () => ({ totalPeers: 0, healthyPeers: 0, unhealthyPeers: 0, peers: [] }) };
   assert.strictEqual(monitor.getNodeStatus().averageBlockTime, 3000);
   assert.strictEqual(monitor.getNetworkStatus(peers, null).averageBlockTime, 3000);
-  assert.strictEqual(monitor.getBlockProductionMetrics().averageBlockTime, 3000);
+});
+
+test("a known validator's key cannot be changed", async () => {
+  const node = new Blockchain("tofu");
+  await node.ready;
+  const [first, second] = [Block.generateKeyPair(), Block.generateKeyPair()];
+  assert.strictEqual(node.registerValidator("node2", first.publicKey), true);
+  assert.strictEqual(node.registerValidator("node2", second.publicKey), false);
+  assert.strictEqual(node.validators.get("node2"), first.publicKey);
+});
+
+test("with TRUSTED_VALIDATORS only the pinned key is accepted", async () => {
+  const [pinned, other] = [Block.generateKeyPair(), Block.generateKeyPair()];
+  process.env.TRUSTED_VALIDATORS = `node2=${pinned.publicKey}`;
+  let node;
+  try {
+    node = new Blockchain("pins");
+  } finally {
+    delete process.env.TRUSTED_VALIDATORS;
+  }
+  await node.ready;
+  assert.strictEqual(node.registerValidator("node2", other.publicKey), false, "wrong key, first use");
+  assert.strictEqual(node.registerValidator("node3", other.publicKey), false, "not pinned");
+  assert.strictEqual(node.validators.size, 0);
+  assert.strictEqual(node.registerValidator("node2", pinned.publicKey), true);
+});
+
+// The merkle root is part of the block hash: if either changes for the same
+// content, every ledger already on disk becomes invalid
+test("merkle root and block hash of a fixed block do not change", () => {
+  const transactions = [1, 2, 3, 4, 5].map((n) => ({
+    type: "VOTE",
+    electionId: "1",
+    encryptedBallot: `ballot-${n}`,
+    nullifier: String(n).repeat(64),
+    timestamp: 1735689600000 + n,
+    authoritySignature: `sig-${n}`,
+    transactionHash: "abcde"[n - 1].repeat(64),
+  }));
+  const block = new Block(1, 1735689700000, { transactions }, "0".repeat(64));
+  assert.strictEqual(block.merkleRoot, "1bf45b69304874da954b339e16bff17e4e3ebc4ce045270a76b5b58cf639bdeb");
+  assert.strictEqual(block.hash, "a7507f7ae44f1979224be29487fafbb78dc4413e26acb850a3c06b41d177cb39");
+  assert.strictEqual(Block.genesis().hash, "6614554d669297ba3460cae286c1cb8aff5458b458530b4ef97e600265b8c453");
 });

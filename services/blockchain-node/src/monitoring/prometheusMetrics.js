@@ -3,11 +3,8 @@
  * Exposes metrics at /metrics endpoint compatible with Prometheus scraping
  */
 
-const EventEmitter = require('events');
-
-class PrometheusMetrics extends EventEmitter {
+class PrometheusMetrics {
     constructor(nodeId, nodeType, blockchain) {
-        super();
         this.nodeId = nodeId;
         this.nodeType = nodeType;
         // Chain height and pool size are read from here when metrics are generated
@@ -30,25 +27,22 @@ class PrometheusMetrics extends EventEmitter {
     /**
      * Record block creation
      */
-    recordBlockCreated(blockData) {
+    recordBlockCreated() {
         this.blocksCreated++;
-        this.emit('block_created', { nodeId: this.nodeId, block: blockData });
     }
     
     /**
      * Record block received
      */
-    recordBlockReceived(blockData) {
+    recordBlockReceived() {
         this.blocksReceived++;
-        this.emit('block_received', { nodeId: this.nodeId, block: blockData });
     }
     
     /**
      * Record vote processed
      */
-    recordVoteProcessed(voteData) {
+    recordVoteProcessed() {
         this.votesProcessed++;
-        this.emit('vote_processed', { nodeId: this.nodeId, vote: voteData });
     }
     
     /**
@@ -58,12 +52,6 @@ class PrometheusMetrics extends EventEmitter {
         this.connectedPeers = peers.length;
         this.healthyPeers = healthyCount;
         this.unhealthyPeers = unhealthyCount;
-        this.emit('peer_metrics_updated', {
-            nodeId: this.nodeId,
-            totalPeers: peers.length,
-            healthyPeers: healthyCount,
-            unhealthyPeers: unhealthyCount
-        });
     }
     
     /**
@@ -134,35 +122,6 @@ class PrometheusMetrics extends EventEmitter {
         metrics += `blockchain_metrics_timestamp_ms{node_id="${this.nodeId}"} ${timestamp}\n`;
         
         return metrics;
-    }
-    
-    /**
-     * Get metrics as JSON
-     */
-    getMetricsJSON() {
-        return {
-            nodeId: this.nodeId,
-            nodeType: this.nodeType,
-            uptime: this.getUptime(),
-            chain: {
-                height: this.blockchain.chain.length,
-                blocksCreated: this.blocksCreated,
-                blocksReceived: this.blocksReceived,
-            },
-            transactions: {
-                processed: this.votesProcessed,
-                poolSize: this.blockchain.pendingTransactions.length,
-            },
-            votes: {
-                processed: this.votesProcessed,
-            },
-            network: {
-                connectedPeers: this.connectedPeers,
-                healthyPeers: this.healthyPeers,
-                unhealthyPeers: this.unhealthyPeers,
-            },
-            timestamp: Date.now(),
-        };
     }
 }
 

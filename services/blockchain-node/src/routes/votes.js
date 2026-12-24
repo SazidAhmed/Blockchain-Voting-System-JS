@@ -79,12 +79,12 @@ module.exports = function createVotesRoutes(
       }
       newBlock.signBlock(nodeKeyPair.privateKey);
 
-      if (await blockchain.addBlock(newBlock, nodeId, newBlock.signature)) {
+      if (await blockchain.addBlock(newBlock)) {
         await blockchain.commitBlock(newBlock, pendingSnapshot);
-        nodeMonitor.recordBlockProduced(newBlock);
+        nodeMonitor.recordBlockProduced();
         nodeMonitor.updateChainHeight(blockchain.chain.length);
 
-        metrics.recordBlockCreated(newBlock);
+        metrics.recordBlockCreated();
 
         peerManager.broadcastBlock(newBlock);
 

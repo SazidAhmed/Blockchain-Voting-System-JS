@@ -3,11 +3,8 @@
  * Monitors node health, blockchain synchronization, and network statistics
  */
 
-const EventEmitter = require("events");
-
-class NodeMonitor extends EventEmitter {
+class NodeMonitor {
   constructor(nodeId, nodeType = "validator") {
-    super();
     this.nodeId = nodeId;
     this.nodeType = nodeType;
     this.startTime = Date.now();
@@ -26,13 +23,12 @@ class NodeMonitor extends EventEmitter {
    */
   updateChainHeight(height) {
     this.stats.chainHeight = height;
-    this.emit("chain_height_updated", { nodeId: this.nodeId, height });
   }
 
   /**
    * Record block production
    */
-  recordBlockProduced(block) {
+  recordBlockProduced() {
     this.stats.blocksProduced++;
     const now = Date.now();
     this.stats.lastBlockTime = now;
@@ -41,23 +37,7 @@ class NodeMonitor extends EventEmitter {
     if (this.blockTimes.length >= this.maxBlockTimes) {
       this.blockTimes.shift();
     }
-    this.blockTimes.push({
-      timestamp: now,
-      index: block.index,
-      transactionCount:
-        block.data && block.data.transactions
-          ? block.data.transactions.length
-          : 0,
-    });
-
-    this.emit("block_produced", {
-      nodeId: this.nodeId,
-      blockIndex: block.index,
-      transactionCount:
-        block.data && block.data.transactions
-          ? block.data.transactions.length
-          : 0,
-    });
+    this.blockTimes.push(now);
   }
 
   /**
@@ -65,7 +45,6 @@ class NodeMonitor extends EventEmitter {
    */
   recordVoteProcessed() {
     this.stats.votesProcessed++;
-    this.emit("vote_processed", { nodeId: this.nodeId });
   }
 
   /**
@@ -95,7 +74,7 @@ class NodeMonitor extends EventEmitter {
    */
   averageBlockInterval(samples = this.blockTimes) {
     if (samples.length < 2) return 0;
-    const span = samples[samples.length - 1].timestamp - samples[0].timestamp;
+    const span = samples[samples.length - 1] - samples[0];
     return Math.round(span / (samples.length - 1));
   }
 
@@ -152,36 +131,6 @@ class NodeMonitor extends EventEmitter {
     if (hours > 0) return `${hours}h ${minutes % 60}m`;
     if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
     return `${seconds}s`;
-  }
-
-  /**
-   * Get block production metrics
-   */
-  getBlockProductionMetrics() {
-    if (this.blockTimes.length === 0) {
-      return {
-        totalBlocksProduced: 0,
-        blockTimes: [],
-        averageBlockTime: 0,
-        lastBlockTime: this.stats.lastBlockTime,
-      };
-    }
-
-    const blockTimes = [];
-    for (let i = 1; i < this.blockTimes.length; i++) {
-      blockTimes.push(
-        this.blockTimes[i].timestamp - this.blockTimes[i - 1].timestamp,
-      );
-    }
-
-    return {
-      totalBlocksProduced: this.stats.blocksProduced,
-      blockIntervals: blockTimes.slice(-10), // Last 10 intervals
-      averageBlockTime: this.averageBlockInterval(),
-      minBlockTime: blockTimes.length > 0 ? Math.min(...blockTimes) : 0,
-      maxBlockTime: blockTimes.length > 0 ? Math.max(...blockTimes) : 0,
-      lastBlockTime: this.stats.lastBlockTime,
-    };
   }
 }
 

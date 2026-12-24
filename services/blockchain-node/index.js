@@ -318,9 +318,9 @@ async function handleMessage(senderId, message) {
         break;
       }
       if (await blockchain.addBlock(receivedBlock)) {
-        nodeMonitor.recordBlockProduced(receivedBlock);
+        nodeMonitor.recordBlockProduced();
         nodeMonitor.updateChainHeight(blockchain.chain.length);
-        metrics.recordBlockReceived(receivedBlock);
+        metrics.recordBlockReceived();
         peerManager.broadcastBlock(receivedBlock);
         console.log("New block added to chain");
       }
@@ -358,7 +358,7 @@ app.use(
   ),
 );
 app.use("/", createMerkleRoutes(blockchain));
-app.use("/", createMetricsRoutes(nodeMonitor, metrics));
+app.use("/", createMetricsRoutes(metrics));
 
 // ==================== REMAINING ROUTES ====================
 
