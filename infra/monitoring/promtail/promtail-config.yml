@@ -1,5 +1,3 @@
-auth_enabled: false
-
 positions:
   filename: /var/lib/promtail/positions.yaml
 

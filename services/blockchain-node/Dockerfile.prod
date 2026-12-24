@@ -2,7 +2,8 @@
 # Multi-stage build: build toolchain only in builder, lean runtime image
 
 # Stage 1: Install dependencies
-FROM node:24-alpine AS builder
+# Debian, not Alpine: leveldown has no ARM build for Alpine and crashes there
+FROM node:24-slim AS builder
 
 WORKDIR /app
 
@@ -10,10 +11,13 @@ COPY package*.json ./
 
 # Native deps need build tools; npm ci for a reproducible install,
 # without dev-only packages (nodemon)
-RUN apk add --no-cache python3 make g++ && npm ci --omit=dev
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && npm ci --omit=dev
 
 # Stage 2: Runtime
-FROM node:24-alpine
+FROM node:24-slim
+
+# wget is used by the health checks
+RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -25,7 +29,8 @@ COPY --from=builder /app/package.json ./package.json
 COPY . .
 
 # Create non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+# Fixed IDs: the ones of the earlier Alpine image, which own the data volumes
+RUN groupadd -r -g 101 appgroup && useradd -r -m -u 100 -g appgroup appuser
 RUN mkdir -p /app/data && chown -R appuser:appgroup /app
 
 USER appuser

@@ -23,7 +23,8 @@ async function start() {
       await new Promise(r => setTimeout(r, 3000));
     }
   }
-  app.listen(PORT, '0.0.0.0', () => console.log('Institution API on port ' + PORT));
+  // No host: listens on IPv4 and IPv6. The health check's "localhost" is IPv6 first.
+  app.listen(PORT, () => console.log('Institution API on port ' + PORT));
 }
 
 start();
