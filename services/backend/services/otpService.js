@@ -6,7 +6,7 @@ const { maskEmail } = require("../utils/institutionId");
 
 class OTPService {
   constructor() {
-    this.OTP_LENGTH = 6;
+    this.OTP_LENGTH = 8;
     this.OTP_EXPIRY_MINUTES = 10;
     this.MAX_ATTEMPTS = 3;
     this.COOLDOWN_SECONDS = 60;
@@ -14,16 +14,16 @@ class OTPService {
     this.startCleanup();
   }
 
-  generateOTP(length = this.OTP_LENGTH) {
-    const min = Math.pow(10, length - 1);
-    const max = Math.pow(10, length) - 1;
+  generateOTP() {
+    const min = Math.pow(10, this.OTP_LENGTH - 1);
+    const max = Math.pow(10, this.OTP_LENGTH) - 1;
     const randomBytes = crypto.randomBytes(4);
     const randomNumber = randomBytes.readUInt32BE(0);
     const otp = min + (randomNumber % (max - min + 1));
     return otp.toString();
   }
 
-  async createOTP(institutionId, email, length = this.OTP_LENGTH) {
+  async createOTP(institutionId, email) {
     const normalizedId = institutionId.toUpperCase();
     const now = Date.now();
 
@@ -54,7 +54,7 @@ class OTPService {
       }
     }
 
-    const code = this.generateOTP(length);
+    const code = this.generateOTP();
 
     await pool.query(
       `INSERT INTO otp_codes (institution_id, code, email, expires_at, created_at, attempts, verified)

@@ -59,10 +59,10 @@
           v-model="code"
           type="text"
           inputmode="numeric"
-          maxlength="6"
+          maxlength="8"
           class="form-input"
           autocomplete="one-time-code"
-          placeholder="6-digit code"
+          placeholder="8-digit code"
           aria-label="Verification code"
           :disabled="busy"
         />
@@ -78,7 +78,7 @@
         <button
           type="submit"
           class="btn btn-primary"
-          :disabled="busy || !password || code.length !== 6"
+          :disabled="busy || !password || code.length !== 8"
         >
           {{ busy ? "Setting up..." : "Set up this device" }}
         </button>
