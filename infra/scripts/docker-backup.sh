@@ -65,12 +65,36 @@ if ! tail -n 1 "${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql" | grep -q "Dump complete
 fi
 echo -e "${GREEN}✓ MySQL backup saved to: ${BACKUP_DIR}/${BACKUP_NAME}_mysql.sql${NC}"
 
-# Backup blockchain data of every node
+# Backup blockchain data of every node. The LevelDB files of a running node can
+# give an unreadable copy, so each node is stopped, archived and started again,
+# one at a time.
 echo -e "${BLUE}Backing up blockchain data...${NC}"
+echo -e "${YELLOW}Each node is stopped while it is copied. The backend uses node 1 (blockchain-node): voting returns \"try again\" while that one is stopped.${NC}"
+RUNNING=$(compose ps --status running --services)
+STOPPED_NODE=""
+start_stopped_node() {
+    if [ -n "$STOPPED_NODE" ]; then
+        compose start "$STOPPED_NODE" ||
+            echo -e "${RED}Error: ${STOPPED_NODE} is still stopped. Start it: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE start ${STOPPED_NODE}${NC}"
+    fi
+}
+# Also when the archive fails or the script is interrupted
+trap start_stopped_node EXIT
+
 NODE_ARCHIVES=""
 for svc in $NODE_SERVICES; do
     archive="${BACKUP_NAME}_${svc}.tar.gz"
-    compose exec -T "$svc" tar czf - /app/data > "${BACKUP_DIR}/${archive}"
+    # A node that was already stopped is copied and left stopped
+    if echo "$RUNNING" | grep -qx "$svc"; then
+        STOPPED_NODE="$svc"
+        compose stop "$svc"
+    fi
+    compose run --rm --no-deps -T --entrypoint sh "$svc" -c 'tar czf - /app/data' > "${BACKUP_DIR}/${archive}"
+    if [ -n "$STOPPED_NODE" ]; then
+        # --wait: healthy again before the next node is stopped
+        compose up -d --wait --no-deps --no-recreate "$svc"
+        STOPPED_NODE=""
+    fi
     if ! tar tzf "${BACKUP_DIR}/${archive}" > /dev/null 2>&1; then
         echo -e "${RED}Error: blockchain archive for ${svc} is unreadable. Backup aborted.${NC}"
         exit 1
@@ -94,7 +118,7 @@ Docker Compose Version: $(docker compose version --short)
 Docker Version: $(docker version --format '{{.Server.Version}}')
 
 Service Versions:
-$(compose ps --format json | jq -r '.[] | "  \(.Service): \(.State)"')
+$(compose ps --format '  {{.Service}}: {{.State}}' || echo "  not available")
 EOF
 
 echo -e "${GREEN}✓ Metadata saved to: ${BACKUP_DIR}/${BACKUP_NAME}_metadata.txt${NC}"

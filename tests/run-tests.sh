@@ -90,6 +90,11 @@ run_selected() {
 full_reset() {
   echo -e "\n${YELLOW}→ Full stack reset (down -v, up -d, seed)...${NC}"
   docker compose -f "$COMPOSE_FILE" down -v 2>/dev/null
+  # Test containers left over from when this stack shared the project name
+  # "docker" would block the fixed container names
+  local old
+  old=$(docker ps -aq --filter label=com.docker.compose.project=docker --filter name=voting-test- 2>/dev/null)
+  [ -z "$old" ] || docker rm -f $old >/dev/null
   docker compose -f "$COMPOSE_FILE" up -d --build 2>/dev/null
   echo -n "Waiting for backend..."
   for i in $(seq 1 30); do

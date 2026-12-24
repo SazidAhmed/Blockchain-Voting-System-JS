@@ -47,14 +47,17 @@ if not exist %ENV_FILE% (
     if exist .env.example (
         copy .env.example %ENV_FILE%
         echo [OK] %ENV_FILE% created
-        echo [WARNING] Edit %ENV_FILE% and update JWT_SECRET and passwords!
-        echo.
+        goto need_secrets
     ) else (
         echo [ERROR] .env.example not found!
         pause
         exit /b 1
     )
 )
+
+REM Placeholder secrets would become the real database passwords on first start
+findstr /r /c:"^[A-Z0-9_]*=change-me" %ENV_FILE% >nul
+if not errorlevel 1 goto need_secrets
 
 REM Show menu
 echo What would you like to do?
@@ -65,6 +68,7 @@ echo 4) View logs
 echo 5) Restart services
 echo 6) Clean up (remove containers and volumes)
 echo.
+set "choice="
 set /p choice="Enter your choice (1-6): "
 
 if "%choice%"=="1" goto build_start
@@ -81,6 +85,7 @@ echo [INFO] Building and starting all services...
 echo This may take 5-10 minutes on first run...
 echo.
 docker compose -f %COMPOSE_FILE% --env-file %ENV_FILE% up --build -d
+if errorlevel 1 goto failed
 echo.
 echo [OK] All services started!
 echo.
@@ -91,11 +96,8 @@ echo   - Backend API:  http://localhost:3000
 echo   - Blockchain:   http://localhost:3001
 echo   - phpMyAdmin:   http://localhost:8080
 echo.
-echo [INFO] Bootstrapping database with admin/validator data...
-timeout /t 5 /nobreak >nul
-docker compose -f %COMPOSE_FILE% --env-file %ENV_FILE% exec -T backend node scripts/seed.js
-echo.
-echo [OK] Database bootstrapped!
+echo First admin (deletes nothing, prints a random password once):
+echo   docker compose -f %COMPOSE_FILE% --env-file %ENV_FILE% exec -e ADMIN_ID=ADMIN001 -e ADMIN_EMAIL=admin@example.edu backend npm run admin:create
 echo.
 echo Run health check: docker compose -f %COMPOSE_FILE% --env-file %ENV_FILE% ps
 goto end
@@ -104,6 +106,7 @@ goto end
 echo.
 echo [INFO] Starting all services...
 docker compose -f %COMPOSE_FILE% --env-file %ENV_FILE% up -d
+if errorlevel 1 goto failed
 echo.
 echo [OK] All services started!
 echo.
@@ -139,6 +142,7 @@ goto end
 :cleanup
 echo.
 echo [WARNING] This will delete all data (database, blockchain, etc.)
+set "confirm="
 set /p confirm="Are you sure? (yes/no): "
 if "%confirm%"=="yes" (
     echo.
@@ -153,6 +157,21 @@ goto end
 :invalid
 echo [ERROR] Invalid choice
 goto end
+
+:failed
+echo.
+echo [ERROR] Docker Compose failed, see the messages above.
+pause
+exit /b 1
+
+:need_secrets
+echo.
+echo [ERROR] %ENV_FILE% has no generated secrets yet. Nothing was started.
+echo In Git Bash, from the project folder, run:
+echo   bash infra/scripts/generate-secrets.sh .env
+echo Then run this script again.
+pause
+exit /b 1
 
 :end
 echo.

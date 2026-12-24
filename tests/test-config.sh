@@ -55,7 +55,6 @@ SEED_VOTER_EMAIL="${SEED_VOTER_EMAIL:-demo-voter@university.edu}"
 
 # Docker
 COMPOSE_FILE="${TEST_COMPOSE_FILE:-infra/docker/docker-compose.test.yml}"
-COMPOSE_PROJECT="${TEST_COMPOSE_PROJECT:-voting-test}"
 
 # Colors
 GREEN='\033[0;32m'

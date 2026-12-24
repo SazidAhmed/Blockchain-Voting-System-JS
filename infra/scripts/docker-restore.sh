@@ -79,9 +79,7 @@ fi
 echo -e "${YELLOW}Checking if containers are running...${NC}"
 if ! compose ps --status running --services | grep -qx mysql; then
     echo -e "${YELLOW}MySQL container is not running. Starting services...${NC}"
-    compose up -d mysql
-    echo "Waiting for MySQL to be ready..."
-    sleep 10
+    compose up -d --wait mysql
 fi
 
 # The database and the chain must be restored together: stop everything that
