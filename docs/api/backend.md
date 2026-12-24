@@ -326,7 +326,7 @@ Set a new password with the emailed code. The code works once (3 guesses per cod
 
 ## Elections
 
-Election routes are split into four files under `routes/elections/`: `crud.js` (create/update/delete, status transitions), `candidates.js` (candidate management), `voting.js` (vote casting, registration, double-vote prevention), `results.js` (admin audit logs, security logs, result release). All routes are mounted under `/api/elections`.
+Election routes are split into four files under `routes/elections/`: `crud.js` (create/update/delete, status transitions), `candidates.js` (candidate management), `voting.js` (vote casting, registration, double-vote prevention), `results.js` (admin election list, admin audit logs, result release). All routes are mounted under `/api/elections`.
 
 Election status follows a state machine: `pending → active → completed`. Status transitions are enforced — invalid transitions return 403. A scheduler completes an active election within a minute of its end date and releases its results.
 
@@ -350,7 +350,7 @@ IDs of the elections the caller has voted in.
 
 ### `GET /api/elections/:id`
 
-Get a single election with candidates and, once results are released, the vote tally. Nothing is decrypted before release. After release the tally is computed from the blockchain ledger (authority signatures re-verified, one ballot per nullifier, only ballots for this election's candidates) and cached; the response adds `totalVotes` and an `integrity` object (`source`, `ledgerVotes`, `recordedVotes`, `consistent`, `invalidBallots`, …). If the ledger is unreachable the response carries `tallyError` and null counts.
+Get a single election with candidates and, once results are released, the vote tally. Nothing is decrypted before release. After release the tally is computed from the blockchain ledger (authority signatures re-verified, one ballot per nullifier, only ballots for this election's candidates) and cached; the response adds `totalVotes` and an `integrity` object (`source`, `ledgerVotes`, `recordedVotes`, `consistent`, `invalidBallots`, `rejectedSignatures`, `duplicateNullifiers`). `consistent: false` means the ledger and the database disagree; the web apps show a warning. If the ledger is unreachable the response carries `tallyError` and null counts.
 
 **Auth:** none
 
@@ -369,8 +369,6 @@ Get a single election with candidates and, once results are released, the vote t
   "candidates": [
     { "id": 1, "name": "Alice", "description": "...", "votes_count": null }
   ],
-  "totalVotes": null,
-  "encryptedTally": "base64-aes-256-gcm-ciphertext",
   "resultsReleased": false
 }
 ```
@@ -440,9 +438,15 @@ Update a **pending, unlocked** election that has not started. The new start date
 
 Update election status. Valid transitions: `pending → active`, `active → completed`. `completed` has no further transitions.
 
+Activation needs at least 2 candidates and an end date in the future.
+
 **Auth:** adminAuth
 
 **Body:** `{ "status": "active"|"completed" }`
+
+**Response 400:** unknown status, fewer than 2 candidates, or the end date has passed.
+
+**Response 403:** transition not allowed.
 
 ### `PATCH /api/elections/:id/lock`
 
@@ -511,7 +515,7 @@ Check if current user is registered for an election.
 
 ### `POST /api/elections/:id/candidates`
 
-Add a candidate. Allowed only while the election is pending and not locked; otherwise 403.
+Add a candidate. Allowed only while the election is pending and not locked; otherwise 403. `name` is 2-255 characters, `description` is optional and at most 1000, and an election holds at most 50 candidates; otherwise 400.
 
 **Auth:** adminAuth
 
@@ -600,21 +604,19 @@ All admin endpoints pass through audit logging middleware that records admin act
 
 ### `GET /api/elections/admin/all`
 
-Get all elections with statistics (candidates count, registrations, votes, per-candidate tallies). Results are encrypted per-election based on `results_released` status — each election includes `encryptedTally` (base64 AES-256-GCM) or plaintext `votes_count` accordingly.
+Get all elections with statistics (`candidates_count`, `registrations_count`, `votes_count`) and their candidates. Nothing is tallied here: each candidate's `votes_count` is `null`. Use `GET /api/elections/:id` for one election's counts, `integrity` and `tallyError`.
 
 **Auth:** adminAuth
 
 ### `GET /api/elections/admin/audit-logs`
 
-**Auth:** adminAuth
-
-**Query:** `?adminId=&limit=100&offset=0`
-
-### `GET /api/elections/admin/security-logs`
+Audit rows of all admins, newest first, each with the admin's name (`admin_name`).
 
 **Auth:** adminAuth
 
-**Query:** `?limit=100&offset=0`
+**Query:** `?adminId=&action=&status=&limit=100&offset=0`. All filters are optional. `action` is an action type such as `CREATE_ELECTION`; `status` is `success` or `failed` (anything else returns 400); `limit` is at most 200.
+
+**Response 200:** `{ "logs": [...], "total": 42 }`; `total` counts the rows matching the filters.
 
 ### `POST /api/elections/admin/verify-audit-integrity/:logId`
 

@@ -21,7 +21,7 @@
 | Security event logging      | `admin_security_logs` table, severity levels    | Verified |
 | Mutation locking            | Elections lock on activation, 403 on mutation   | Verified |
 | Hash integrity verification | Recalculate the keyed hash, walk the `audit_logs` chain | Verified |
-| Frontend audit viewer       | AdminAuditLogs.vue with filter/paginate/verify  | Verified |
+| Frontend audit viewer       | AdminAuditLogs.vue: all admins' rows, server-side filter/paginate, verify | Verified |
 
 ### Phase 3: Blockchain Node Monitoring (Completed)
 

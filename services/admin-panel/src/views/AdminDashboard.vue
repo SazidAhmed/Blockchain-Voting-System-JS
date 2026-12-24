@@ -318,7 +318,7 @@
                     <h4>{{ candidate.name }}</h4>
                     <p>{{ candidate.description }}</p>
                     <div class="candidate-stats">
-                      <span>Votes: {{ candidate.votes_count || 0 }}</span>
+                      <span>Votes: {{ candidate.votes_count ?? "--" }}</span>
                     </div>
                     <button
                       v-if="canEditCandidates(selectedElection)"
@@ -411,7 +411,7 @@
                     <div class="stat-card">
                       <h4>Total Votes</h4>
                       <p class="stat-value">
-                        {{ selectedResultsElection.votes_count || 0 }}
+                        {{ selectedResultsElection.votes_count ?? "--" }}
                       </p>
                     </div>
                     <div class="stat-card">
@@ -438,56 +438,76 @@
 
                   <div class="results-chart">
                     <h3>Vote Distribution</h3>
-                    <div
-                      v-if="
-                        selectedResultsElection.candidates &&
-                        selectedResultsElection.candidates.length > 0
-                      "
-                      class="candidates-results"
-                    >
+                    <div v-if="resultsError" class="alert alert-danger">
+                      {{ resultsError }}
+                    </div>
+                    <div v-else-if="!resultsDetail" class="loading">
+                      Loading results...
+                    </div>
+                    <template v-else>
                       <div
-                        v-for="(
-                          candidate, index
-                        ) in sortedSelectedResultsCandidates"
-                        :key="candidate.id"
-                        class="candidate-result"
+                        v-if="resultsDetail.tallyError"
+                        class="alert alert-danger"
                       >
-                        <div class="result-header">
-                          <span class="candidate-rank"> {{ index + 1 }}. </span>
-                          <h4>{{ candidate.name }}</h4>
-                          <span class="vote-count"
-                            >{{ candidate.votes_count || 0 }} votes</span
-                          >
-                        </div>
-                        <div class="result-bar">
-                          <div
-                            class="bar-fill"
-                            :style="{
-                              width: selectedResultsElection.votes_count
-                                ? ((candidate.votes_count || 0) /
-                                    selectedResultsElection.votes_count) *
-                                    100 +
-                                  '%'
-                                : '0',
-                            }"
-                          ></div>
-                        </div>
-                        <div class="result-percentage">
-                          {{
-                            selectedResultsElection.votes_count
-                              ? Math.round(
-                                  ((candidate.votes_count || 0) /
-                                    selectedResultsElection.votes_count) *
-                                    100,
-                                )
-                              : 0
-                          }}%
+                        The votes could not be counted:
+                        {{ resultsDetail.tallyError }}
+                      </div>
+                      <div
+                        v-else-if="resultsDetail.integrity?.consistent === false"
+                        class="alert alert-danger"
+                      >
+                        <strong>These results failed the integrity check.</strong>
+                        Votes on the blockchain ledger:
+                        {{ resultsDetail.integrity.ledgerVotes }}. Votes recorded
+                        in the database:
+                        {{ resultsDetail.integrity.recordedVotes }}. Ballots that
+                        could not be counted:
+                        {{ resultsDetail.integrity.invalidBallots }}. Votes with a
+                        rejected signature:
+                        {{ resultsDetail.integrity.rejectedSignatures }}. Repeat
+                        votes ignored:
+                        {{ resultsDetail.integrity.duplicateNullifiers }}.
+                      </div>
+
+                      <div
+                        v-if="sortedSelectedResultsCandidates.length > 0"
+                        class="candidates-results"
+                      >
+                        <div
+                          v-for="(
+                            candidate, index
+                          ) in sortedSelectedResultsCandidates"
+                          :key="candidate.id"
+                          class="candidate-result"
+                        >
+                          <div class="result-header">
+                            <span class="candidate-rank">
+                              {{ index + 1 }}.
+                            </span>
+                            <h4>{{ candidate.name }}</h4>
+                            <span class="vote-count"
+                              >{{ candidate.votes_count ?? "--" }} votes</span
+                            >
+                          </div>
+                          <template v-if="candidate.votes_count !== null">
+                            <div class="result-bar">
+                              <div
+                                class="bar-fill"
+                                :style="{
+                                  width: votePercent(candidate) + '%',
+                                }"
+                              ></div>
+                            </div>
+                            <div class="result-percentage">
+                              {{ Math.round(votePercent(candidate)) }}%
+                            </div>
+                          </template>
                         </div>
                       </div>
-                    </div>
-                    <div v-else class="alert alert-info">
-                      No voting data available yet.
-                    </div>
+                      <div v-else class="alert alert-info">
+                        No voting data available yet.
+                      </div>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -650,10 +670,44 @@ export default {
       );
     });
 
-    const sortedSelectedResultsCandidates = computed(() => {
-      if (!selectedResultsElection.value?.candidates) return [];
+    // The election list carries no per-candidate counts; they are loaded for
+    // the selected election only
+    const resultsDetail = ref(null);
+    const resultsError = ref(null);
+    let resultsRequest = 0;
 
-      return [...selectedResultsElection.value.candidates].sort((a, b) => {
+    const loadResults = async () => {
+      const request = ++resultsRequest;
+      const id = selectedResultsElectionId.value;
+      resultsDetail.value = null;
+      resultsError.value = null;
+      if (!id) return;
+
+      try {
+        const { data } = await api.get(`/elections/${id}`);
+        if (request === resultsRequest) resultsDetail.value = data;
+      } catch (err) {
+        if (request === resultsRequest) {
+          resultsError.value =
+            err.displayMessage ||
+            err.response?.data?.message ||
+            "Failed to load results.";
+        }
+      }
+    };
+
+    // Also runs when the list is fetched again, e.g. after a release
+    watch(selectedResultsElection, loadResults);
+
+    const votePercent = (candidate) =>
+      resultsDetail.value?.totalVotes
+        ? (candidate.votes_count / resultsDetail.value.totalVotes) * 100
+        : 0;
+
+    const sortedSelectedResultsCandidates = computed(() => {
+      if (!resultsDetail.value?.candidates) return [];
+
+      return [...resultsDetail.value.candidates].sort((a, b) => {
         const voteDiff = (b.votes_count || 0) - (a.votes_count || 0);
         if (voteDiff !== 0) return voteDiff;
         return (a.name || "").localeCompare(b.name || "");
@@ -809,7 +863,8 @@ export default {
         description: election.description,
         startDate: toLocalInput(election.start_date),
         endDate: toLocalInput(election.end_date),
-        candidates: election.candidates || [],
+        // Copies: editing or removing in the form must not change the list
+        candidates: (election.candidates || []).map((c) => ({ ...c })),
       };
       activeTab.value = "create";
     };
@@ -919,6 +974,9 @@ export default {
       selectedElection,
       selectedResultsElection,
       sortedSelectedResultsCandidates,
+      resultsDetail,
+      resultsError,
+      votePercent,
       showActivateModal,
       pendingActivateElection,
       releasing,

@@ -101,6 +101,9 @@
           <template
             v-else-if="current.candidates && current.candidates.length > 0"
           >
+            <div v-if="integrityWarning(current)" class="alert alert-danger">
+              {{ integrityWarning(current) }}
+            </div>
             <div
               v-for="(candidate, idx) in sortedCandidates"
               :key="candidate.id"
@@ -149,6 +152,7 @@ import {
   sortCandidates,
   displayCount,
   candidatePercent,
+  integrityWarning,
 } from "@/utils/electionFormat";
 import {
   PhChartBar,
@@ -189,6 +193,7 @@ export default {
     formatStatus,
     displayCount,
     candidatePercent,
+    integrityWarning,
     async loadMore() {
       this.loadingMore = true;
       try {
