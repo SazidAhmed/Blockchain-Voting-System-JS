@@ -228,8 +228,10 @@ services:
       - "--mysqld.address=${DB_HOST:?DB_HOST is required}:${DB_PORT:?DB_PORT is required}"
       - "--mysqld.username=${MYSQL_USER:?MYSQL_USER is required}"
       - "--collect.global_status"
-      - "--collect.info_schema.innodb_cmp"
-      - "--collect.info_schema.innodb_cmpmem"
+      # On by default, but they need rights the application's MySQL user lacks
+      - "--no-collect.info_schema.innodb_cmp"
+      - "--no-collect.info_schema.innodb_cmpmem"
+      - "--no-collect.slave_status"
     logging:
       driver: json-file
       options:
