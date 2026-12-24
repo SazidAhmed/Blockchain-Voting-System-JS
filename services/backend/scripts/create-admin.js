@@ -23,6 +23,9 @@ function passwordProblem(password) {
   if (typeof password !== "string" || password.length < 8) {
     return "Password must be at least 8 characters";
   }
+  if (password.length > 255) {
+    return "Password too long";
+  }
   if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(password)) {
     return "Password must contain uppercase, lowercase, and number";
   }
@@ -59,8 +62,8 @@ async function createAdmin(connection, options) {
     );
   }
   const email = typeof options.email === "string" ? options.email.trim() : "";
-  if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error("ADMIN_EMAIL must be a valid email address (max 100 characters)");
+  if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("ADMIN_EMAIL must be a valid email address (max 120 characters)");
   }
   const name = String(options.name || "").trim();
   if (!name || name.length > 100) {

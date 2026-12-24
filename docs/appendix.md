@@ -338,7 +338,7 @@ Express middleware setting security HTTP headers: CSP, HSTS, X-Frame-Options, X-
 Header telling browsers to only use HTTPS. Configured with 1-year max-age and preload. Prevents protocol downgrade attacks.
 
 **Rate Limiting**
-Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. 6 tiers: register (5/15min), login (30 failed/15min), vote (10/hr), admin (30/15min), OTP (5/15min), general (20,000/15min per IP). Returns `429 Too Many Requests` with headers showing limit state.
+Cap on requests per time window per IP. Prevents brute force, vote stuffing, API abuse. Uses `express-rate-limit` with in-memory store. Sign-in and code limits are counted per address and account (main ones below). Returns `429 Too Many Requests` with headers showing limit state.
 
 | Endpoint     | Window | Max |
 | ------------ | ------ | --- |
@@ -509,7 +509,7 @@ Standard protocol for sending email. Configured via `SMTP_HOST`, `SMTP_PORT`, `S
 Fake SMTP service for development. Emails never delivered to real recipients — stored in Ethereal's web interface. Institutional emails (`@university.edu`) always route to Ethereal regardless of SMTP config.
 
 **OTP (One-Time Password)**
-6-digit code sent to institutional email during registration. Constant-time comparison via `OTPService`. 10-minute expiry, 3 attempts max, 60-second cooldown between sends. In-memory storage — no DB persistence.
+8-digit code sent to institutional email during registration. Constant-time comparison via `OTPService`. 10-minute expiry, 3 attempts max, 60-second cooldown between sends. Stored in the `otp_codes` table.
 
 ---
 

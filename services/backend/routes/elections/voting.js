@@ -438,10 +438,13 @@ router.post("/:id/vote", auth, voteLimiter, validateVote, async (req, res) => {
     // Submit to the blockchain while holding the lock — fail closed (H-09)
     let receipt;
     try {
-      const response = await blockchainApi.post("/vote", {
-        ...ledgerTx,
-        authoritySignature,
-      });
+      // Shorter than the client default: the row lock and a pooled connection
+      // are held while waiting, and a retry after a timeout is safe
+      const response = await blockchainApi.post(
+        "/vote",
+        { ...ledgerTx, authoritySignature },
+        { timeout: 5000 },
+      );
       receipt = response.data.receipt || {};
     } catch (blockchainError) {
       const status = blockchainError.response?.status;

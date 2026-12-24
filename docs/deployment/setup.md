@@ -59,6 +59,7 @@ docker compose -f infra/docker/docker-compose.yml --env-file .env exec backend n
 - **005** widens the audit hash columns and keeps milliseconds. Until it has run, MySQL refuses new `audit_logs` and `admin_audit_logs` rows: requests still work, but those events are only in the backend's console log.
 - **006** adds `users.password_changed_at` (password change and reset) and widens `otp_codes.institution_id` to 64 characters for the `RESET:<ID>` key. Until it has run, every authenticated request fails, because the auth middleware reads the new column. If you start the backend without the compose files, run the migrations first.
 - **007** adds `admin_audit_logs.previous_hash`, which links each admin audit row to the one before it. Until it has run, MySQL refuses new `admin_audit_logs` rows. Rows written before it stay as they are (unlinked); they are accepted only before the first linked row.
+- **008** widens `users.email` to 120 characters, the length the institutional directory allows. Until it has run, a member with a longer address cannot register.
 
 Audit rows written before the upgrade show as "cannot be checked". `NULLIFIER_SECRET` now also keys the audit hashes, so changing it makes every existing row fail the check. Do not go back to an older version and then forward again: unkeyed rows after keyed ones count as tampering.
 

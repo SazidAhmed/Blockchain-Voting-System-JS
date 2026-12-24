@@ -4,6 +4,9 @@ const CSRF_EXEMPT_PATHS = [
   "/api/users/login",
   "/api/users/register",
   "/api/users/verify-otp",
+  "/api/users/send-otp",
+  "/api/users/password-reset/code",
+  "/api/users/password-reset",
 ];
 
 function csrfProtection(req, res, next) {

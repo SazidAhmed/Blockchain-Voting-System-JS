@@ -60,7 +60,7 @@ Every port is configurable via `.env`. Defaults shown below:
 | `TRUST_PROXY`          | _(unset = off)_                                        | Set to `1` only when a reverse proxy (nginx) is in front and overwrites `X-Forwarded-For`. When off, client-supplied `X-Forwarded-For` is ignored |
 | `RATE_LIMIT_GENERAL_MAX` | `100000`                                             | Requests per IP per 15 min. Sized for a campus that shares one public address |
 | `RATE_LIMIT_AUTH_IP_MAX` | `6000`                                               | Login, registration and email-code requests per IP per 15 min (per-account limits apply on top) |
-| `RATE_LIMIT_LOOKUP_MAX` | `100`                                                 | Directory lookups per IP per 15 min |
+| `RATE_LIMIT_LOOKUP_MAX` | `6000`                                                | Directory lookups per IP per 15 min |
 | `RATE_LIMIT_VOTE_MAX`  | `10`                                                   | Vote attempts per **account** per hour |
 
 ### MySQL

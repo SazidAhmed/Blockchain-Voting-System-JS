@@ -142,7 +142,7 @@
               class="otp-icon"
             />
             <h3>Check Your Email</h3>
-            <p>We sent a 6-digit verification code to:</p>
+            <p>We sent an 8-digit verification code to:</p>
             <p class="masked-email">{{ maskedEmail }}</p>
           </div>
 
@@ -153,8 +153,8 @@
               id="otpCode"
               v-model="otpCode"
               class="form-input otp-input"
-              placeholder="Enter 6-digit code"
-              maxlength="6"
+              placeholder="Enter 8-digit code"
+              maxlength="8"
               autocomplete="one-time-code"
               inputmode="numeric"
               @keyup.enter="verifyOTP"
@@ -370,7 +370,7 @@ export default {
       return PASSWORD_PATTERN.test(this.password) && this.password.length >= 8;
     },
     otpValid() {
-      return this.otpCode.length === 6 && /^\d{6}$/.test(this.otpCode);
+      return /^\d{8}$/.test(this.otpCode);
     },
   },
   methods: {

@@ -232,7 +232,7 @@ test("admin, board, suspended and unknown accounts: same answer, no mail, no cha
 
   // Even a code planted for an admin cannot change the password
   const before = admin.password;
-  await otpService.createOTP("RESET:ADMINRS", admin.email, 8);
+  await otpService.createOTP("RESET:ADMINRS", admin.email);
   const planted = otpRows.get("RESET:ADMINRS").code;
   const res = await call("POST", "/api/users/password-reset", { institutionId: "ADMINRS", code: planted, newPassword: "Takeover123" });
   assert.strictEqual(res.status, 400);
@@ -247,7 +247,7 @@ test("wrong reset guesses leave the new-device code alone", async () => {
   mails.length = 0;
   await requestReset("DEVICE1");
   const resetCode = mails[0].code;
-  assert.match(device.code, /^\d{6}$/, "new-device codes stay at 6 digits");
+  assert.match(device.code, /^\d{8}$/);
   assert.match(resetCode, /^\d{8}$/);
   const wrong = resetCode === "11111111" ? "22222222" : "11111111";
   for (let i = 0; i < 3; i++) {
@@ -261,7 +261,7 @@ test("wrong reset guesses leave the new-device code alone", async () => {
 
   // and guesses at the public /verify-otp for a registered ID never reach otp_codes
   for (let i = 0; i < 4; i++) {
-    const res = await call("POST", "/api/users/verify-otp", { institutionId: "DEVICE1", code: "123456" });
+    const res = await call("POST", "/api/users/verify-otp", { institutionId: "DEVICE1", code: "12345678" });
     assert.strictEqual(res.status, 400);
   }
   assert.strictEqual(otpRows.get("DEVICE1").attempts, 0);

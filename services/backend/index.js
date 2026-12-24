@@ -185,21 +185,27 @@ const autoReleaseInterval = setInterval(async () => {
   }
 }, 60000);
 
+// Stop accepting, let running requests (a vote mid-transaction) finish, then
+// close the pool
+let shuttingDown = false;
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("\nShutting down...");
   clearInterval(autoReleaseInterval);
   console.log("Election end scheduler stopped");
-  pool.end().catch((err) => console.error("Error closing pool:", err));
+  // docker kills the container 10 seconds after SIGTERM
+  setTimeout(() => process.exit(1), 8000).unref();
+  server.close(async () => {
+    await pool.end().catch((err) => console.error("Error closing pool:", err));
+    process.exit(0);
+  });
+  // A connection that was busy just now must not stay open once it is idle
+  server.keepAliveTimeout = 1;
+  server.closeIdleConnections();
 }
-process.on("SIGINT", () => {
-  console.log("\nShutting down...");
-  shutdown();
-  process.exit(0);
-});
-process.on("SIGTERM", () => {
-  console.log("\nShutting down...");
-  shutdown();
-  process.exit(0);
-});
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 // Global error handler - sanitize error messages
 app.use((err, req, res, next) => {
