@@ -7,7 +7,7 @@
 Triggers on push/PR to `main` or `dev`. Runs:
 
 1. **`scripts/ci.sh`** — single source of truth, runs locally and in CI:
-   - Secrets scan of all tracked files, including database URLs with passwords (`scripts/check-secrets.sh`)
+   - Secrets scan of all tracked files: PEM private keys, database URLs with passwords, quoted secrets, and unquoted ones in env and YAML files (`scripts/check-secrets.sh`)
    - JS syntax check (`scripts/check-syntax.sh`)
    - Branch name validation (`scripts/check-branch-name.sh`)
    - `.env.example` check (`scripts/check-env-example.sh`)

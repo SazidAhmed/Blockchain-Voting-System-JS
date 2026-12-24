@@ -15,8 +15,15 @@ check_pattern() {
   local file="$1"
   local pattern="$2"
   local label="$3"
+  local ignore="${4:-}"
+  local status=0
 
-  MATCHES=$(grep -niE "$pattern" "$file" 2>/dev/null || true)
+  # -e: a pattern may start with "-". Status 1 is "no match", above that an error
+  MATCHES=$(grep -niE -e "$pattern" -- "$file") || status=$?
+  if [ "$status" -gt 1 ]; then
+    echo -e "${RED}grep failed${NC} on $file ($label)"
+    exit 2
+  fi
   if [ -z "$MATCHES" ]; then
     return
   fi
@@ -26,7 +33,7 @@ check_pattern() {
     CONTENT=$(echo "$line" | sed 's/^[0-9]*://')
     [[ "$CONTENT" =~ ^[[:space:]]*(//|#|/\*|\*|\*\*) ]] && continue
     [[ "$CONTENT" =~ console\.(log|warn|error|info) ]] && continue
-    [[ ! "$CONTENT" =~ [:=\"] ]] && continue
+    [ -n "$ignore" ] && echo "$CONTENT" | grep -qiE -e "$ignore" && continue
     REAL_HITS="${REAL_HITS}${line}\n"
   done <<< "$MATCHES"
 
@@ -36,6 +43,11 @@ check_pattern() {
     FOUND=1
   fi
 }
+
+# Unquoted values, only looked for in env and YAML files (in code they are
+# variable names). Values starting with $ { < * & are references or templates.
+UNQUOTED="^[[:space:]]*(-[[:space:]]+)?(export[[:space:]]+)?[A-Za-z0-9_.-]*(password|passwd|secret|api_?key|private_?key|encryption_key|token)[[:space:]]*[:=][[:space:]]*[^][[:space:]\"'\$<{}*&|>][^[:space:]]{7,}([[:space:]]+#.*)?[[:space:]]*\$"
+PLACEHOLDER="[:=][[:space:]]*(change[-_]?(me|this)|your[-_]|example|placeholder|dummy|redacted|x{8})"
 
 echo "Checking for secrets..."
 
@@ -56,9 +68,13 @@ for file in $STAGED; do
     *package-lock.json|*yarn.lock|*pnpm-lock.yaml|*.lock) continue ;;
   esac
   # Binary files (images, fonts, archives, ...)
-  grep -Iq . "$file" 2>/dev/null || continue
+  status=0
+  grep -Iq -e . -- "$file" || status=$?
+  [ "$status" -eq 1 ] && continue
+  [ "$status" -gt 1 ] && exit 2
 
-  check_pattern "$file" "-----BEGIN.*PRIVATE KEY-----" "PEM key block"
+  # Key text or the end of the line must follow: code that only names the header is fine
+  check_pattern "$file" "-----BEGIN[A-Z ]*PRIVATE KEY-----([[:space:]]*$|(\\\\r)?(\\\\n)?[A-Za-z0-9+/]{16})" "PEM key block"
   check_pattern "$file" "password\s*[:=]\s*[\"'][^\"']{8,}" "hardcoded password"
   check_pattern "$file" "API_KEY\s*[:=]\s*[\"'][^\"']{8,}" "hardcoded API key"
   check_pattern "$file" "SECRET\s*[:=]\s*[\"'][^\"']{8,}" "hardcoded secret"
@@ -67,6 +83,11 @@ for file in $STAGED; do
   check_pattern "$file" "mongodb(\+srv)?://[^\"' \t]+:[^\"' \t]+@" "MongoDB connection string"
   check_pattern "$file" "AKIA[0-9A-Z]{16}" "AWS access key"
   check_pattern "$file" "privateKey\s*[:=]\s*[\"'][A-Za-z0-9+/=]{20,}" "hardcoded private key"
+  case "${file##*/}" in
+    .env | .env.* | *.env | *.yml | *.yaml)
+      check_pattern "$file" "$UNQUOTED" "unquoted secret" "$PLACEHOLDER"
+      ;;
+  esac
 done
 
 if [ "$FOUND" -eq 1 ]; then
