@@ -9,6 +9,7 @@
           <option value="">All Actions</option>
           <option value="CREATE_ELECTION">Create Election</option>
           <option value="UPDATE_ELECTION">Update Election</option>
+          <option value="UPDATE_ELECTION_STATUS">Other Status Change</option>
           <option value="ADD_CANDIDATE">Add Candidate</option>
           <option value="DELETE_CANDIDATE">Delete Candidate</option>
           <option value="ACTIVATE_ELECTION">Activate Election</option>
@@ -16,6 +17,9 @@
           <option value="LOCK_ELECTION">Lock Election</option>
           <option value="DELETE_ELECTION">Delete Election</option>
           <option value="RELEASE_RESULTS">Release Results</option>
+          <option value="CREATE_INSTITUTION_MEMBER">Create Member</option>
+          <option value="UPDATE_INSTITUTION_MEMBER">Update Member</option>
+          <option value="DELETE_INSTITUTION_MEMBER">Delete Member</option>
         </select>
       </div>
 
@@ -37,12 +41,12 @@
     <div v-else-if="fetchError" class="alert alert-danger">
       {{ fetchError }}
     </div>
-    <div v-else-if="filteredLogs.length === 0" class="alert alert-info">
+    <div v-else-if="logs.length === 0" class="alert alert-info">
       No audit logs found
     </div>
     <div v-else class="logs-container">
       <div
-        v-for="log in filteredLogs"
+        v-for="log in logs"
         :key="log.id"
         class="log-entry"
         :class="`status-${log.status}`"
@@ -62,6 +66,10 @@
         </div>
 
         <div class="log-details">
+          <div class="detail-row">
+            <span class="label">Admin:</span>
+            <span class="value">{{ log.admin_name || `#${log.admin_id}` }}</span>
+          </div>
           <div class="detail-row">
             <span class="label">Resource:</span>
             <span class="value"
@@ -107,7 +115,7 @@
       >
         Previous
       </button>
-      <span>Page {{ currentPage }} of {{ totalPages }}</span>
+      <span>Page {{ currentPage }} of {{ totalPages || 1 }}</span>
       <button
         @click="nextPage"
         class="btn btn-secondary btn-small"
@@ -133,6 +141,8 @@ export default {
     tabActive(active) {
       if (active) this.fetchLogs();
     },
+    selectedAction: "applyFilters",
+    selectedStatus: "applyFilters",
   },
   data() {
     return {
@@ -144,6 +154,7 @@ export default {
       limit: 20,
       offset: 0,
       total: 0,
+      request: 0,
     };
   },
   computed: {
@@ -153,34 +164,38 @@ export default {
     totalPages() {
       return Math.ceil(this.total / this.limit);
     },
-    filteredLogs() {
-      return this.logs.filter((log) => {
-        const actionMatch =
-          !this.selectedAction || log.action_type === this.selectedAction;
-        const statusMatch =
-          !this.selectedStatus || log.status === this.selectedStatus;
-        return actionMatch && statusMatch;
-      });
-    },
   },
   methods: {
+    applyFilters() {
+      this.offset = 0;
+      this.fetchLogs();
+    },
     async fetchLogs() {
+      // Only the newest request may fill the list
+      const request = ++this.request;
       this.loading = true;
       this.fetchError = null;
       try {
-        const { data } = await api.get(
-          `/elections/admin/audit-logs?limit=${this.limit}&offset=${this.offset}`,
-        );
+        const { data } = await api.get("/elections/admin/audit-logs", {
+          params: {
+            limit: this.limit,
+            offset: this.offset,
+            action: this.selectedAction || undefined,
+            status: this.selectedStatus || undefined,
+          },
+        });
+        if (request !== this.request) return;
         this.logs = data.logs;
         this.total = data.total;
       } catch (err) {
+        if (request !== this.request) return;
         this.fetchError =
           err.displayMessage ||
           err.response?.data?.message ||
           "Failed to load audit logs. Please try again.";
         console.error("Error fetching logs:", err);
       } finally {
-        this.loading = false;
+        if (request === this.request) this.loading = false;
       }
     },
     async verifyIntegrity(logId) {
